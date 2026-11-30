@@ -143,11 +143,26 @@ test('resumes a queued quiz after reload and opens its source citations', async 
 
   await page.goto('/study');
   await page.getByLabel('Difficulty').selectOption('medium');
+  const queueGate = Promise.withResolvers<void>();
+  await page.route(`**/api/study-sets/${id}/quizzes`, async route => {
+    if (route.request().method() === 'POST') await queueGate.promise;
+    await route.continue();
+  });
   await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  try {
+    await expect(page.getByRole('status').filter({ hasText: 'Generating your quiz' }).locator('svg'))
+      .toBeVisible();
+  } finally {
+    queueGate.resolve();
+  }
   await expect(page.getByText('Medium · Queued')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Quiz queued' }).locator('svg'))
+    .toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: /Generating your quiz|Quiz queued/ }))
+    .toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Objective coverage' })).toBeVisible();
   await page.getByText('What signals a change from baseline?', { exact: true }).click();
   await expect(page.getByText('Lecture objectives · Notes')).toBeVisible();

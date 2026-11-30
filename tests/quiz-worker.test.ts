@@ -74,7 +74,6 @@ function stub(payload: unknown) {
 function runWorker(database: PGlite, fetcher: typeof fetch) {
   return processNextQuiz({
     database: database as unknown as Pick<Pool, 'query'>,
-    supabaseUrl: 'https://example.invalid',
     apiKey: 'local-test-key',
     model: 'gemini-flash-latest',
     fetcher,
@@ -115,56 +114,60 @@ test('queues once, persists ordered questions, and keeps jobs private', async co
   assert.equal(await enqueue(database, alias), id);
 });
 
-test('passes a PowerPoint original through Gemini document input and labels visual evidence',
+test('uses extracted slide text and preserves its reference without reading the file',
   async context => {
     const database = await fixture();
     context.after(() => database.close());
     const deck = randomUUID();
-    const token = 'opaque-test-storage-token-with-more-than-forty-characters';
+    const slideText = 'The checklist starts with a comparison against baseline.';
     const storagePath = `${owner}/${deck}`;
     await database.query('select public.save_study_source($1, $2, $3, $4, $5, $6::jsonb)',
       [deck, studySet, 'Lecture deck', 'pptx', storagePath, JSON.stringify([
-        { position: 1, label: 'Slide 1', body: null, status: 'needs_visual_read' },
+        { position: 1, label: 'Slide 1', body: slideText, status: 'ready' },
       ])]);
-    const id = await enqueue(database, randomUUID(), [source, deck], { [deck]: token });
+    const id = await enqueue(database, randomUUID(), [source, deck]);
     await database.exec('reset role');
-    const deckMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
     const offer = rawQuiz();
     const fixtureResult = {
       ...offer,
       questions: [{
         ...offer.questions[0], originalPrompt: null, originalOrder: null,
-        citations: [{ sourceId: deck, position: 1, evidenceType: 'visual',
-          evidence: 'The flow chart starts with a comparison against baseline.' }],
+        citations: [{ sourceId: deck, position: 1, evidenceType: 'quote', evidence: slideText }],
       }],
       objectives: [],
     };
     let observed = false;
     await runWorker(database, async (url, init) => {
       const endpoint = new URL(String(url));
-      if (endpoint.hostname === 'example.invalid') {
-        assert.equal(endpoint.pathname, `/storage/v1/object/sign/study-materials/${storagePath}`);
-        assert.equal(endpoint.searchParams.get('token'), token);
-        return new Response('synthetic-deck', { headers: { 'Content-Type': deckMime } });
-      }
-      assert.equal(endpoint.pathname, '/v1beta/interactions');
-      assert.equal(endpoint.searchParams.has('token'), false);
+      assert.equal(endpoint.hostname, 'generativelanguage.googleapis.com');
+      assert.ok(endpoint.pathname.endsWith(':generateContent'));
       const body = JSON.parse(String(init?.body));
-      assert.ok(body.input.some((part: { type: string; mime_type?: string }) =>
-        part.type === 'document' && part.mime_type === deckMime,
-      ));
+      const parts: Record<string, string>[] = body.contents[0].parts;
+      assert.ok(parts.every(part => Object.keys(part).length === 1 && typeof part.text === 'string'));
+      assert.ok(parts.some(part => part.text.includes(slideText) && part.text.includes('Slide 1')));
+      assert.ok(!String(init?.body).includes(storagePath));
       observed = true;
-      return Response.json({ status: 'completed', steps: [{
-        type: 'model_output', content: [{ type: 'text', text: JSON.stringify(fixtureResult) }],
-      }] });
+      return stub(fixtureResult);
     });
     assert.ok(observed);
     const result = await database.query<{ status: string; quiz: IGeneratedQuiz }>(
       'select status, quiz from quiz_generation_jobs where id = $1', [id],
     );
     assert.equal(result.rows[0].status, 'completed');
-    assert.equal(result.rows[0].quiz.questions[0].citations[0].evidenceType, 'visual');
+    assert.equal(result.rows[0].quiz.questions[0].citations[0].label, 'Slide 1');
   });
+
+test('rejects generations with only image sources', async context => {
+  const database = await fixture();
+  context.after(() => database.close());
+  const image = randomUUID();
+  await database.query('update study_sources set is_selected = false where id = $1', [source]);
+  await database.query('select public.save_study_source($1, $2, $3, $4, $5, $6::jsonb)',
+    [image, studySet, 'Photographed notes', 'image', `${owner}/${image}`, JSON.stringify([
+      { position: 1, label: 'Image 1', body: null, status: 'needs_visual_read' },
+    ])]);
+  await assert.rejects(enqueue(database, randomUUID(), [image]), { code: '22000' });
+});
 
 test('retries temporary provider failures and rejects a fabricated citation', async context => {
   const database = await fixture();

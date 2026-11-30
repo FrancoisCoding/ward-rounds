@@ -4,6 +4,10 @@ import { createServer } from 'node:http';
 const accounts = new Map();
 const sets = new Map();
 const uploads = new Set();
+const uploadTickets = new Map();
+const signatures = new Map();
+const resumableUploads = new Map();
+const storedFiles = new Map();
 const jobs = new Map();
 const googleCodes = new Map();
 
@@ -33,9 +37,75 @@ function session(user) {
   };
 }
 
+async function handleResumable(request, response, url) {
+  response.setHeader('Access-Control-Allow-Origin', '*');
+  response.setHeader('Access-Control-Allow-Methods', 'OPTIONS, POST, PATCH, HEAD');
+  response.setHeader('Access-Control-Allow-Headers', request.headers[
+    'access-control-request-headers'
+  ] || '*');
+  response.setHeader('Access-Control-Expose-Headers', 'Location, Upload-Offset, Upload-Length');
+  response.setHeader('Tus-Resumable', '1.0.0');
+  if (request.method === 'OPTIONS') {
+    response.writeHead(204).end();
+    return;
+  }
+  const object = signatures.get(request.headers['x-signature']);
+  if (!object) return send(response, 401, { message: 'Unknown upload signature.' });
+  if (request.method === 'POST') {
+    const metadata = Object.fromEntries(String(request.headers['upload-metadata']).split(',')
+      .map(item => {
+        const [name, encoded] = item.trim().split(' ');
+        return [name, Buffer.from(encoded ?? '', 'base64').toString('utf8')];
+      }));
+    const data = await body(request);
+    const length = Number(request.headers['upload-length']);
+    if (metadata.objectName !== object || metadata.bucketName !== 'study-materials'
+      || length <= 0 || length > 50000000 || data.length !== Math.min(length, 6 * 1024 * 1024)) {
+      return send(response, 400, { message: 'Invalid first upload chunk.' });
+    }
+    const id = randomUUID();
+    resumableUploads.set(id, { object, length, type: metadata.contentType, data });
+    if (data.length === length) {
+      storedFiles.set(object, { type: metadata.contentType, data });
+      uploads.add(object);
+    }
+    response.writeHead(201, {
+      Location: `${url.pathname}/${id}`,
+      'Upload-Offset': data.length,
+    }).end();
+    return;
+  }
+  const upload = resumableUploads.get(url.pathname.split('/').at(-1));
+  if (!upload || upload.object !== object) return send(response, 404, { message: 'No upload.' });
+  if (request.method === 'HEAD') {
+    response.writeHead(200, {
+      'Upload-Offset': upload.data.length, 'Upload-Length': upload.length,
+    }).end();
+    return;
+  }
+  const data = await body(request);
+  if (request.method !== 'PATCH' || Number(request.headers['upload-offset']) !== upload.data.length
+    || data.length !== Math.min(upload.length - upload.data.length, 6 * 1024 * 1024)) {
+    return send(response, 400, { message: 'Invalid subsequent upload chunk.' });
+  }
+  if (!upload.didRetry) {
+    upload.didRetry = true;
+    return send(response, 503, { message: 'Temporary upload interruption.' });
+  }
+  upload.data = Buffer.concat([upload.data, data]);
+  if (upload.data.length === upload.length) {
+    storedFiles.set(object, upload);
+    uploads.add(object);
+  }
+  response.writeHead(204, { 'Upload-Offset': upload.data.length }).end();
+}
+
 async function handleRequest(request, response) {
   const url = new URL(request.url, 'http://localhost');
   if (url.pathname === '/health') return send(response, 200, {});
+  if (url.pathname.startsWith('/storage/v1/upload/resumable/sign')) {
+    return handleResumable(request, response, url);
+  }
   if (url.pathname === '/auth/v1/authorize') {
     const challenge = url.searchParams.get('code_challenge');
     if (url.searchParams.get('provider') !== 'google' || !challenge
@@ -91,16 +161,50 @@ async function handleRequest(request, response) {
       ...entry.set,
       ...(idFilter ? { study_sources: entry.sources.map(source => ({
         ...source,
-        study_source_sections: source.study_source_sections.map(({ label, position, status }) =>
-          ({ label, position, status }),
+        study_source_sections: source.study_source_sections.map(({ label, position, status, body }) =>
+          ({ label, position, status, has_text: Boolean(body?.trim()) }),
         ),
       })) } : {}),
     })));
   }
+  if (url.pathname === '/rest/v1/study_source_uploads') {
+    if (request.method === 'POST') {
+      const ticket = JSON.parse(await body(request));
+      if (sets.get(ticket.study_set_id)?.owner !== owner) {
+        return send(response, 403, { message: 'Not the study set owner.' });
+      }
+      uploadTickets.set(ticket.id, { ...ticket, owner });
+      return send(response, 201, null);
+    }
+    const id = url.searchParams.get('id')?.slice(3);
+    const setId = url.searchParams.get('study_set_id')?.slice(3);
+    const ticket = uploadTickets.get(id);
+    return send(response, 200, ticket?.owner === owner && ticket.study_set_id === setId
+      ? [ticket] : []);
+  }
+  if (url.pathname.startsWith(`/storage/v1/object/upload/sign/study-materials/${owner}/`)) {
+    const object = url.pathname.split('/').slice(-2).join('/');
+    const token = randomUUID();
+    signatures.set(token, object);
+    return send(response, 200, { url: `/object/upload/sign/study-materials/${object}?token=${token}` });
+  }
+  if (url.pathname.startsWith(`/storage/v1/object/info/study-materials/${owner}/`)) {
+    const object = url.pathname.split('/').slice(-2).join('/');
+    const file = storedFiles.get(object);
+    return file ? send(response, 200, { size: file.data.length })
+      : send(response, 404, { message: 'No such object.' });
+  }
   if (url.pathname.startsWith(`/storage/v1/object/study-materials/${owner}/`)) {
+    const key = url.pathname.split('/').slice(-2).join('/');
+    if (request.method === 'GET') {
+      const file = storedFiles.get(key);
+      if (!file) return send(response, 404, { message: 'No such object.' });
+      response.writeHead(200, { 'Content-Type': file.type });
+      response.end(file.data);
+      return;
+    }
     const data = await body(request);
     if (!data.length) return send(response, 400, { message: 'File is empty.' });
-    const key = url.pathname.split('/').slice(-2).join('/');
     uploads.add(key);
     return send(response, 200, { Key: `study-materials/${key}` });
   }
@@ -135,8 +239,9 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/rest/v1/study_sources') {
     const entry = sets.get(url.searchParams.get('study_set_id')?.slice(3));
+    const id = url.searchParams.get('id')?.slice(3);
     const sources = entry?.owner === owner
-      ? entry.sources.filter(source => source.is_selected)
+      ? entry.sources.filter(source => id ? source.id === id : source.is_selected)
       : [];
     return send(response, 200, sources.map(source => ({
       id: source.id, kind: source.kind, object_path: null,

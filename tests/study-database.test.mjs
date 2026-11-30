@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStudyDatabase } from './study-database-fixture.mjs';
+import { randomUUID } from 'node:crypto';
 
 const student = '10000000-0000-4000-8000-000000000001';
 const classmate = '10000000-0000-4000-8000-000000000002';
@@ -61,4 +62,28 @@ test('database keeps saved materials, source selection, and objects private', as
   ]);
   await database.exec('set role anon');
   await assert.rejects(database.query('select id from study_sets'), { code: '42501' });
+});
+
+test('limits chunked uploads to 50 MB and keeps their receipts private', async context => {
+  const database = await createStudyDatabase(false, false, true);
+  context.after(() => database.close());
+  const bucket = await database.query("select file_size_limit,public from storage.buckets "
+    + "where id = 'study-materials'");
+  assert.deepEqual(bucket.rows, [{ file_size_limit: 50000000, public: false }]);
+  await database.query('insert into auth.users values ($1), ($2)', [student, classmate]);
+  await database.exec('set role authenticated');
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [student]);
+  await database.query('insert into study_sets (id, title) values ($1, $2)', [set, 'Exam one']);
+  const prepare = (size) => database.query(
+    'insert into study_source_uploads (id,study_set_id,filename,title,byte_count) '
+    + 'values ($1,$2,$3,$4,$5)',
+    [randomUUID(), set, 'Lecture.pptx', 'Lecture', size],
+  );
+  await prepare(50_000_000);
+  await assert.rejects(prepare(50_000_001), { code: '23514' });
+  assert.equal((await database.query('select id from study_source_uploads')).rows.length, 1);
+
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [classmate]);
+  assert.deepEqual((await database.query('select id from study_source_uploads')).rows, []);
+  await assert.rejects(prepare(12_000_000), { code: '23503' });
 });

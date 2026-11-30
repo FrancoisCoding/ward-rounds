@@ -46,37 +46,21 @@ export async function POST(request: Request,
   if (previous) return reply({ id: previous.job_id }, 202);
 
   const { data: sources, error: sourceError } = await supabase.from('study_sources')
-    .select('id,kind,object_path').eq('study_set_id', setId).eq('is_selected', true)
+    .select('id').eq('study_set_id', setId).eq('is_selected', true)
     .order('created_at').order('id').limit(25);
   if (sourceError) return fail('Could not load selected sources.', 503);
   if (!sources.length || sources.length > 24) return fail('Select 1 to 24 sources.', 422);
-
-  const originals = sources.filter(source => source.kind !== 'text');
-  const tokens: Record<string, string> = {};
-  if (originals.length) {
-    const bucket = supabase.storage.from('study-materials');
-    const { data: signed, error } = await bucket.createSignedUrls(
-      originals.map(source => source.object_path), 24 * 60 * 60,
-    );
-    if (error) return fail('Could not prepare original sources. Try again.', 503);
-    for (const source of originals) {
-      const link = signed.find(item => item.path === source.object_path)?.signedUrl;
-      if (!link) return fail('An original file is unavailable. Replace it and try again.', 422);
-      const token = new URL(link).searchParams.get('token');
-      if (!token) return fail('Could not prepare an original source.', 503);
-      tokens[source.id] = token;
-    }
-  }
 
   const { data, error } = await supabase.rpc('enqueue_quiz_generation', {
     request_id: input.data.requestId,
     set_id: setId,
     quiz_difficulty: input.data.difficulty,
     selected_ids: sources.map(source => source.id),
-    tokens,
+    tokens: {},
   });
   if (error?.code === 'P0002') return fail('Study set not found.', 404);
   if (error?.code === '22023') return fail('Sources changed. Check the selection and retry.', 409);
+  if (error?.code === '22000') return fail('Select at least one source with extracted text.', 422);
   if (error?.code === '54000') return fail('Wait for an active quiz to finish first.', 429);
   return error ? fail('Could not queue the quiz.', 503) : reply({ id: data }, 202);
 }
