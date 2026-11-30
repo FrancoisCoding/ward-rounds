@@ -1,4 +1,5 @@
 export const difficulties = ['easy', 'medium', 'hard'] as const;
+export const MAX_QUIZ_QUESTIONS = 80;
 export type TDifficulty = typeof difficulties[number];
 
 export interface IQuizCitation {
