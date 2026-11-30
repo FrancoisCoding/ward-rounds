@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import type { PGlite } from '@electric-sql/pglite';
+import type { Pool } from 'pg';
+import { createStudyDatabase } from './study-database-fixture.mjs';
+import { processNextQuiz } from '../lib/server/quiz-worker';
+import type { IGeneratedQuiz } from '../lib/quiz-contract';
+
+const owner = '10000000-0000-4000-8000-000000000001';
+const stranger = '10000000-0000-4000-8000-000000000002';
+const studySet = '20000000-0000-4000-8000-000000000001';
+const source = '20000000-0000-4000-8000-000000000002';
+const firstPrompt = 'Which cue should you assess first?';
+const secondPrompt = 'Which note describes a change from baseline?';
+const evidence = 'Assess changes from the documented baseline.';
+
+async function fixture() {
+  const database: PGlite = await createStudyDatabase(true);
+  await database.query('insert into auth.users values ($1), ($2)', [owner, stranger]);
+  await database.exec('set role authenticated');
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [owner]);
+  await database.query('insert into study_sets (id, title) values ($1, $2)', [studySet, 'Exam']);
+  await database.query(
+    'select public.save_study_source($1, $2, $3, $4, null, $5::jsonb)',
+    [source, studySet, 'Lecture notes', 'text', JSON.stringify([{
+      position: 1, label: 'Notes', body: `${firstPrompt} ${secondPrompt} ${evidence}`,
+      status: 'ready',
+    }])],
+  );
+  return database;
+}
+
+async function enqueue(database: PGlite, requestId = randomUUID(), ids = [source], tokens = {}) {
+  const result = await database.query<{ id: string }>(`
+    select public.enqueue_quiz_generation($1, $2, $3, $4::uuid[], $5::jsonb) as id
+  `, [requestId, studySet, 'easy', ids, JSON.stringify(tokens)]);
+  return result.rows[0].id;
+}
+
+function rawQuiz() {
+  const baseQuestion = {
+    format: 'multiple_choice',
+    topic: 'Assessment',
+    skill: 'Recognizing cues',
+    choices: ['A new change', 'A routine reminder'],
+    correctChoices: [1],
+    rubric: [],
+    rationale: 'Compare the change against the documented baseline.',
+    tip: 'Look for a change from the usual pattern.',
+    citations: [{ sourceId: source, position: 1, evidenceType: 'quote', evidence }],
+  };
+  return {
+    title: 'Assessment basics',
+    questions: [
+      { ...baseQuestion, prompt: secondPrompt, originalPrompt: secondPrompt, originalOrder: 1 },
+      { ...baseQuestion, prompt: firstPrompt, originalPrompt: firstPrompt, originalOrder: 2 },
+    ],
+    objectives: [{
+      title: 'Recognize changes', status: 'covered', detail: 'Practice baseline comparisons.',
+      questionNumbers: [1, 2],
+    }],
+    sourceIssues: [],
+    supplemental: [],
+  };
+}
+
+function stub(payload: unknown) {
+  return Response.json({
+    candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(payload) }] } }],
+  });
+}
+
+function runWorker(database: PGlite, fetcher: typeof fetch) {
+  return processNextQuiz({
+    database: database as unknown as Pick<Pool, 'query'>,
+    supabaseUrl: 'https://example.invalid',
+    apiKey: 'local-test-key',
+    model: 'gemini-flash-latest',
+    fetcher,
+  });
+}
+
+test('queues once, persists ordered questions, and keeps jobs private', async context => {
+  const database = await fixture();
+  context.after(() => database.close());
+  const id = await enqueue(database);
+  const alias = randomUUID();
+  assert.equal(await enqueue(database, alias), id);
+  await assert.rejects(database.query('select storage_tokens from quiz_generation_jobs'),
+    { code: '42501' });
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [stranger]);
+  assert.deepEqual((await database.query('select id from quiz_generation_jobs')).rows, []);
+
+  await database.exec('reset role');
+  let calls = 0;
+  const provider: typeof fetch = async (url, init) => {
+    calls += 1;
+    assert.ok(String(url).endsWith('gemini-flash-latest:generateContent'));
+    assert.ok(String(init?.body).includes('Lecture notes'));
+    return stub(rawQuiz());
+  };
+  const workers = await Promise.all([runWorker(database, provider), runWorker(database, provider)]);
+  assert.deepEqual(workers.sort(), [false, true]);
+  assert.equal(calls, 1);
+  const result = await database.query<{ status: string; quiz: IGeneratedQuiz }>(
+    'select status, quiz from quiz_generation_jobs where id = $1', [id],
+  );
+  assert.equal(result.rows[0].status, 'completed');
+  assert.deepEqual(result.rows[0].quiz.questions.map(item => item.prompt),
+    [firstPrompt, secondPrompt]);
+  assert.equal(result.rows[0].quiz.questions[0].citations[0].sourceTitle, 'Lecture notes');
+  await database.exec('set role authenticated');
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [owner]);
+  assert.equal(await enqueue(database, alias), id);
+});
+
+test('passes a PowerPoint original through Gemini document input and labels visual evidence',
+  async context => {
+    const database = await fixture();
+    context.after(() => database.close());
+    const deck = randomUUID();
+    const token = 'opaque-test-storage-token-with-more-than-forty-characters';
+    const storagePath = `${owner}/${deck}`;
+    await database.query('select public.save_study_source($1, $2, $3, $4, $5, $6::jsonb)',
+      [deck, studySet, 'Lecture deck', 'pptx', storagePath, JSON.stringify([
+        { position: 1, label: 'Slide 1', body: null, status: 'needs_visual_read' },
+      ])]);
+    const id = await enqueue(database, randomUUID(), [source, deck], { [deck]: token });
+    await database.exec('reset role');
+    const deckMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    const offer = rawQuiz();
+    const fixtureResult = {
+      ...offer,
+      questions: [{
+        ...offer.questions[0], originalPrompt: null, originalOrder: null,
+        citations: [{ sourceId: deck, position: 1, evidenceType: 'visual',
+          evidence: 'The flow chart starts with a comparison against baseline.' }],
+      }],
+      objectives: [],
+    };
+    let observed = false;
+    await runWorker(database, async (url, init) => {
+      const endpoint = new URL(String(url));
+      if (endpoint.hostname === 'example.invalid') {
+        assert.equal(endpoint.pathname, `/storage/v1/object/sign/study-materials/${storagePath}`);
+        assert.equal(endpoint.searchParams.get('token'), token);
+        return new Response('synthetic-deck', { headers: { 'Content-Type': deckMime } });
+      }
+      assert.equal(endpoint.pathname, '/v1beta/interactions');
+      assert.equal(endpoint.searchParams.has('token'), false);
+      const body = JSON.parse(String(init?.body));
+      assert.ok(body.input.some((part: { type: string; mime_type?: string }) =>
+        part.type === 'document' && part.mime_type === deckMime,
+      ));
+      observed = true;
+      return Response.json({ status: 'completed', steps: [{
+        type: 'model_output', content: [{ type: 'text', text: JSON.stringify(fixtureResult) }],
+      }] });
+    });
+    assert.ok(observed);
+    const result = await database.query<{ status: string; quiz: IGeneratedQuiz }>(
+      'select status, quiz from quiz_generation_jobs where id = $1', [id],
+    );
+    assert.equal(result.rows[0].status, 'completed');
+    assert.equal(result.rows[0].quiz.questions[0].citations[0].evidenceType, 'visual');
+  });
+
+test('retries temporary provider failures and rejects a fabricated citation', async context => {
+  const database = await fixture();
+  context.after(() => database.close());
+  const id = await enqueue(database);
+  await database.exec('reset role');
+  await runWorker(database, async () => new Response(null, { status: 503 }));
+  const query = 'select status, attempts, quiz from quiz_generation_jobs where id = $1';
+  assert.deepEqual((await database.query(query, [id])).rows,
+    [{ status: 'queued', attempts: 1, quiz: null }]);
+
+  await database.query('update quiz_generation_jobs set available_at = now() where id = $1', [id]);
+  const quiz = rawQuiz();
+  quiz.questions[0].citations[0].evidence = 'This phrase is absent from the notes.';
+  await runWorker(database, async () => stub(quiz));
+  assert.deepEqual((await database.query(query, [id])).rows,
+    [{ status: 'failed', attempts: 2, quiz: null }]);
+});

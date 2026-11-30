@@ -55,7 +55,7 @@ test('creates a study set and persists source selection and replacement', async 
   await page.reload();
   await expect(source).not.toBeChecked();
 
-  await page.getByRole('button', { name: 'Replace Lecture objectives' }).click();
+  await page.getByRole('button', { name: 'Replace source Lecture objectives' }).click();
   await expect(page.getByRole('heading', { name: 'Replace source' })).toBeFocused();
   await page.getByLabel('Source title').fill('Revised objectives');
   await page.getByLabel('Notes or learning objectives').fill('Recognize changes from baseline.');
@@ -127,4 +127,32 @@ test('extracts addressable sections from PDF and PPTX uploads', async ({ request
     { title: 'Reading.pdf', study_source_sections: [{ label: 'Page 1', status: 'ready' }] },
     { title: 'Lecture.pptx', study_source_sections: [{ label: 'Slide 1', status: 'ready' }] },
   ]);
+});
+
+test('resumes a queued quiz after reload and opens its source citations', async ({ page }) => {
+  const session = await page.request.post('/api/session', {
+    data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
+  });
+  expect(session.status()).toBe(200);
+  const created = await page.request.post('/api/study-sets', { data: { title: 'Quiz exam' } });
+  const { id } = await created.json();
+  const added = await page.request.post(`/api/study-sets/${id}`, {
+    multipart: { title: 'Lecture objectives', text: 'Compare findings with baseline.' },
+  });
+  expect(added.status()).toBe(201);
+
+  await page.goto('/study');
+  await page.getByLabel('Difficulty').selectOption('medium');
+  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await expect(page.getByText('Medium · Queued')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Open quiz' }).click();
+  await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Objective coverage' })).toBeVisible();
+  await page.getByText('What signals a change from baseline?', { exact: true }).click();
+  await expect(page.getByText('Lecture objectives · Notes')).toBeVisible();
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
 });

@@ -7,6 +7,8 @@ import { BookOpen, FileUp, LibraryBig, NotebookPen } from 'lucide-react';
 import {
   MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, SUPPORTED_FILES, type IStudySet, type IStudySource,
 } from '@/lib/study-contract';
+import QuizPanel from './quiz-panel';
+import { json, send } from './requests';
 
 interface ISession {
   email: string | null;
@@ -21,21 +23,6 @@ const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 const field = 'mb-4 grid gap-1.5 text-sm font-bold';
 const inputStyle = 'min-h-11 w-full rounded-md border border-[#74887f] bg-ward-paper px-3 py-2';
 const sessionKey = ['pilot-session'];
-
-async function send<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error || 'The request could not be completed.');
-  return body as T;
-}
-
-function json(method: string, data: unknown): RequestInit {
-  return {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  };
-}
 
 function ErrorMessage({ error }: { error: Error | null }) {
   return error && <p className="font-bold text-[#9b302a]" role="alert">{error.message}</p>;
@@ -150,7 +137,7 @@ function SourceList({ detail, onReplace }: {
             <button className="ml-8 min-h-11 cursor-pointer border-0 bg-transparent p-0
                 text-sm font-bold text-ward-teal underline underline-offset-4"
               onClick={event => onReplace(source, event.currentTarget)}
-              aria-label={`Replace ${source.title}`}>
+              aria-label={`Replace source ${source.title}`}>
               Replace source
             </button>
           </li>
@@ -289,6 +276,8 @@ function StudyLibrary({ email }: { email: string }) {
     onSuccess: (session) => {
       client.removeQueries({ queryKey: ['study-set'] });
       client.removeQueries({ queryKey: ['study-sets'] });
+      client.removeQueries({ queryKey: ['quiz-jobs'] });
+      client.removeQueries({ queryKey: ['quiz-preview'] });
       client.setQueryData(sessionKey, session);
     },
   });
@@ -368,6 +357,9 @@ function StudyLibrary({ email }: { email: string }) {
                   setReplacement(null);
                   requestAnimationFrame(() => replacementTrigger.current?.focus());
                 }} />
+              <QuizPanel key={details.data.id} setId={details.data.id}
+                selectedCount={details.data.study_sources.filter(source => source.is_selected)
+                  .length} />
             </>
           )}
         </div>

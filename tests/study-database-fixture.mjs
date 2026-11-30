@@ -1,0 +1,32 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+
+export async function createStudyDatabase(includeQuiz = false) {
+  const database = new PGlite();
+  await database.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create schema storage;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable
+      as $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$;
+    create table storage.buckets (
+      id text primary key, name text, public boolean, file_size_limit integer,
+      allowed_mime_types text[]
+    );
+    create table storage.objects (name text, bucket_id text);
+    create function storage.foldername(name text) returns text[] language sql immutable
+      as $$select string_to_array(name, '/')$$;
+    grant usage on schema auth, storage to authenticated;
+    grant select, insert, delete on storage.objects to authenticated;
+    alter table storage.objects enable row level security;
+  `);
+  const migrations = new URL('../supabase/migrations/', import.meta.url);
+  const scripts = ['202611290001_study_sets.sql'];
+  if (includeQuiz) scripts.push('202611300001_quiz_generation.sql');
+  for (const script of scripts) {
+    await database.exec(await readFile(new URL(script, migrations), 'utf8'));
+  }
+  return database;
+}

@@ -14,10 +14,12 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
 
 ## Set up the private pilot
 
-1. Copy the variable names from [.env.example](.env.example) into an ignored environment file.
+1. Copy the variable names from [.env.example](.env.example) into `.env`.
    Set `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISHABLE_KEY` for the application.
-2. Apply the [study-set migration](supabase/migrations/202611290001_study_sets.sql) using your
-   Supabase migration workflow. It creates owner-scoped tables and a private storage bucket.
+2. Apply the [migrations](supabase/migrations) using your Supabase migration workflow.
+   For a fresh pilot database, set `SUPABASE_DIRECT_CONNECT_STRING` and run `npm run db:migrate`.
+   On a database that already has manually applied migrations, continue through the same migration
+   workflow so an applied migration is not run twice.
 3. Enable email and password sign-in in Supabase Auth and disable public sign-ups. Create
    or invite pilot users through Supabase so they can sign in with a provisioned account.
 4. Open **Study library**, create a set for an exam, and add files or paste notes.
@@ -25,6 +27,23 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
 Each file can be up to 6 MB. Use selected pages or chapters for larger documents. Source
 sections retain slide, page, or image labels for later quiz generation. Image-only sections
 show a pending visual reading status. The database password is for administrative access.
+
+## Generate quizzes
+
+Set `GEMINI_API_KEY` and start the worker with `npm run worker` in a separate process. Keep the
+worker running when the web app is deployed. It polls the saved queue, so students can leave
+the study library while Gemini is working. Set `GEMINI_MODEL` to override the default Flash model.
+On hosts without access to the direct database address, set `QUIZ_WORKER_DATABASE_URL` to the
+project's **session** pooler connection string. This value can also be used by `db:migrate`.
+Remote database connections use verified TLS. If needed, set `SUPABASE_DATABASE_CA` to the
+project's server CA PEM with escaped newlines. Keep database connection strings server-side.
+
+Select the sources and a difficulty in **Study library**, then choose **Generate quiz**.
+A generation can read up to 24 selected sources and 12 MB of combined document and image files.
+The quiz review includes questions, citations, instructor wording, objective coverage, and gaps.
+A file-backed job that waits longer than 24 hours needs a new generation request so the worker
+receives fresh access to the original files.
+A single worker iteration is available with `npm run worker -- --once`.
 
 ## Verify
 

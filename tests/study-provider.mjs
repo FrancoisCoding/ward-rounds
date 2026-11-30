@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 const accounts = new Map();
 const sets = new Map();
 const uploads = new Set();
+const jobs = new Map();
 
 function send(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json' });
@@ -106,6 +107,61 @@ async function handleRequest(request, response) {
     const update = JSON.parse(await body(request));
     source.is_selected = update.is_selected;
     return send(response, 200, [{ id, is_selected: source.is_selected }]);
+  }
+  if (url.pathname === '/rest/v1/study_sources') {
+    const entry = sets.get(url.searchParams.get('study_set_id')?.slice(3));
+    const sources = entry?.owner === owner
+      ? entry.sources.filter(source => source.is_selected)
+      : [];
+    return send(response, 200, sources.map(source => ({
+      id: source.id, kind: source.kind, object_path: null,
+    })));
+  }
+  if (url.pathname === '/rest/v1/rpc/enqueue_quiz_generation') {
+    const input = JSON.parse(await body(request));
+    const entry = sets.get(input.set_id);
+    if (entry?.owner !== owner) return send(response, 404, { message: 'Study set not found.' });
+    jobs.set(input.request_id, {
+      owner, setId: input.set_id, reads: 0,
+      difficulty: input.quiz_difficulty, id: input.request_id,
+    });
+    return send(response, 200, input.request_id);
+  }
+  if (url.pathname === '/rest/v1/quiz_generation_requests') {
+    const setId = url.searchParams.get('study_set_id')?.slice(3);
+    const id = url.searchParams.get('request_id')?.slice(3);
+    const job = jobs.get(id);
+    return send(response, 200, job?.owner === owner && job.setId === setId ? [{ job_id: id }] : []);
+  }
+  if (url.pathname === '/rest/v1/quiz_generation_jobs') {
+    const setId = url.searchParams.get('study_set_id')?.slice(3);
+    const id = url.searchParams.get('id')?.slice(3);
+    const visible = [...jobs.values()].filter(job => job.owner === owner && job.setId === setId
+      && (!id || job.id === id));
+    return send(response, 200, visible.map(job => {
+      job.reads += 1;
+      const time = new Date().toISOString();
+      return {
+        id: job.id, difficulty: job.difficulty, status: job.reads > 1 ? 'completed' : 'queued',
+        created_at: time, updated_at: time, error_message: null,
+        ...(id ? { quiz: {
+          title: 'Clinical cues practice',
+          objectives: [{ title: 'Recognize changes', status: 'covered',
+            detail: 'Reviews changes from baseline.', questionIds: ['question-1'] }],
+          sourceIssues: [],
+          supplemental: [],
+          questions: [{
+            id: 'question-1', prompt: 'What signals a change from baseline?',
+            choices: [{ id: 'choice-1', text: 'A new symptom' }], correctChoiceIds: ['choice-1'],
+            rubric: [], topic: 'Clinical cues', skill: 'Assessment',
+            rationale: 'Compare the finding with the previous assessment.',
+            tip: 'Find what changed.',
+            citations: [{ sourceId: setId, sourceTitle: 'Lecture objectives',
+              position: 1, label: 'Notes', evidence: 'Compare findings with baseline.' }],
+          }],
+        } } : {}),
+      };
+    }));
   }
   return send(response, 404, { message: 'Test provider route not found.' });
 }
