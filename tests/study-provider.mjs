@@ -1,0 +1,115 @@
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+
+const accounts = new Map();
+const sets = new Map();
+const uploads = new Set();
+
+function send(response, status, body) {
+  response.writeHead(status, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(body));
+}
+
+async function body(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+function session(user) {
+  const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+  const header = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'HS256' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ sub: user.id, exp: expiresAt }))
+    .toString('base64url');
+  return {
+    access_token: `${header}.${payload}.test-signature`,
+    refresh_token: 'test-refresh-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: expiresAt,
+    user,
+  };
+}
+
+async function handleRequest(request, response) {
+  const url = new URL(request.url, 'http://localhost');
+  if (url.pathname === '/health') return send(response, 200, {});
+  if (url.pathname === '/auth/v1/token' && request.method === 'POST') {
+    const { email } = JSON.parse(await body(request));
+    let account = accounts.get(email);
+    if (!account) {
+      const user = { id: randomUUID(), email, aud: 'authenticated' };
+      account = session(user);
+      accounts.set(email, account);
+    }
+    return send(response, 200, account);
+  }
+  const account = [...accounts.values()].find(value =>
+    request.headers.authorization === `Bearer ${value.access_token}`,
+  );
+  if (!account) return send(response, 401, { code: 'invalid_token', message: 'Sign in first.' });
+  const owner = account.user.id;
+  if (url.pathname === '/auth/v1/user') return send(response, 200, account.user);
+  if (url.pathname === '/auth/v1/logout') return send(response, 200, {});
+  if (url.pathname === '/rest/v1/study_sets') {
+    if (request.method === 'POST') {
+      const { title } = JSON.parse(await body(request));
+      const set = { id: randomUUID(), title, created_at: new Date().toISOString() };
+      sets.set(set.id, { owner, set, sources: [] });
+      return send(response, 201, set);
+    }
+    const idFilter = url.searchParams.get('id')?.slice(3);
+    const visible = [...sets.values()].filter(entry => entry.owner === owner
+      && (!idFilter || entry.set.id === idFilter));
+    return send(response, 200, visible.map(entry => ({
+      ...entry.set,
+      ...(idFilter ? { study_sources: entry.sources.map(source => ({
+        ...source,
+        study_source_sections: source.study_source_sections.map(({ label, position, status }) =>
+          ({ label, position, status }),
+        ),
+      })) } : {}),
+    })));
+  }
+  if (url.pathname.startsWith(`/storage/v1/object/study-materials/${owner}/`)) {
+    const data = await body(request);
+    if (!data.length) return send(response, 400, { message: 'File is empty.' });
+    const key = url.pathname.split('/').slice(-2).join('/');
+    uploads.add(key);
+    return send(response, 200, { Key: `study-materials/${key}` });
+  }
+  if (url.pathname === '/rest/v1/rpc/save_study_source') {
+    const input = JSON.parse(await body(request));
+    const entry = sets.get(input.set_id);
+    if (entry?.owner !== owner || (input.source_path && !uploads.has(input.source_path))) {
+      return send(response, 403, { message: 'Could not save source.' });
+    }
+    if (input.replaces_id) {
+      const older = entry.sources.find(source => source.id === input.replaces_id);
+      if (!older) return send(response, 404, { code: 'P0002', message: 'Source not found.' });
+      older.is_selected = false;
+    }
+    entry.sources.push({
+      id: input.source_id,
+      title: input.source_title,
+      kind: input.source_kind,
+      is_selected: true,
+      study_source_sections: input.sections,
+    });
+    return send(response, 200, null);
+  }
+  if (url.pathname === '/rest/v1/study_sources' && request.method === 'PATCH') {
+    const entry = sets.get(url.searchParams.get('study_set_id')?.slice(3));
+    const id = url.searchParams.get('id')?.slice(3);
+    const source = entry?.owner === owner ? entry.sources.find(item => item.id === id) : null;
+    if (!source) return send(response, 200, []);
+    const update = JSON.parse(await body(request));
+    source.is_selected = update.is_selected;
+    return send(response, 200, [{ id, is_selected: source.is_selected }]);
+  }
+  return send(response, 404, { message: 'Test provider route not found.' });
+}
+
+createServer((request, response) => {
+  handleRequest(request, response).catch(() => send(response, 500, { message: 'Invalid fixture.' }));
+}).listen(3139, '127.0.0.1');

@@ -8,7 +8,7 @@ export default function HomePage() {
     <>
       <header className="topbar">
         <Link className="brand" href="/"><Activity aria-hidden="true" /> Ward Rounds</Link>
-        <Link className="toplink" href="/sample">Sample ward</Link>
+        <Link className="toplink" href="/study">Study library</Link>
       </header>
       <main className="home" id="main">
         <section className="hero">

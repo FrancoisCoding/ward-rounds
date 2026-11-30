@@ -1,0 +1,50 @@
+export function reply(value: unknown, status = 200) {
+  return Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
+}
+
+export function fail(message: string, status: number) {
+  return reply({ error: message }, status);
+}
+
+export function isSameOrigin(request: Request) {
+  const origin = request.headers.get('origin');
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return false;
+  if (origin === null) return true;
+  try {
+    const requestUrl = new URL(request.url);
+    const requestHost = request.headers.get('host') ?? requestUrl.host;
+    const originUrl = new URL(origin);
+    return originUrl.host === requestHost && originUrl.protocol === requestUrl.protocol;
+  } catch {
+    return false;
+  }
+}
+
+export async function readBody(request: Request, limit: number) {
+  if (Number(request.headers.get('content-length')) > limit || !request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return new Response(Buffer.concat(chunks, size), {
+    headers: { 'Content-Type': request.headers.get('content-type') ?? '' },
+  });
+}
+
+export async function readJson(request: Request) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) return null;
+  return (await readBody(request, 4096))?.json().catch(() => null);
+}

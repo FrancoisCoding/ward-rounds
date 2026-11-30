@@ -1,0 +1,130 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { strToU8, zipSync } from 'fflate';
+import { randomUUID } from 'node:crypto';
+
+test('the study library requires sign-in', async ({ page, request }) => {
+  const response = await request.get('/api/study-sets');
+  expect(response.status()).toBe(401);
+  await page.goto('/study');
+  await expect(page.getByRole('heading', { name: 'Sign in to Ward Rounds' })).toBeVisible();
+
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
+});
+
+test('rejects cross-origin sign-in posts', async ({ request }) => {
+  const response = await request.post('/api/session', {
+    headers: { Origin: 'https://example.invalid' },
+    data: { email: 'student@example.invalid', password: 'example-password' },
+  });
+  expect(response.status()).toBe(403);
+});
+
+test('requires authentication before accepting private uploads', async ({ request }) => {
+  const response = await request.post('/api/study-sets/00000000-0000-4000-8000-000000000000', {
+    multipart: { title: 'Lecture notes', text: 'Course objectives' },
+  });
+  expect(response.status()).toBe(401);
+});
+
+test('creates a study set and persists source selection and replacement', async ({ page }) => {
+  await page.goto('/study');
+  await page.getByLabel('Email').fill(`student-${randomUUID()}@example.test`);
+  await page.getByLabel('Password').fill('student-test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Study library' })).toBeFocused();
+  expect((await page.context().cookies()).some(cookie =>
+    cookie.name.includes('auth-token') && cookie.httpOnly,
+  )).toBe(true);
+
+  await page.getByLabel('New study set name').fill('Exam one');
+  await page.getByRole('button', { name: 'Create study set' }).click();
+  await page.getByRole('radio', { name: 'Paste notes' }).check();
+  await page.getByLabel('Source title').fill('Lecture objectives');
+  await page.getByLabel('Notes or learning objectives').fill('Explain priorities and cues.');
+  await page.getByRole('button', { name: 'Add source', exact: true }).click();
+  const source = page.getByRole('checkbox', { name: 'Lecture objectives', exact: true });
+  await expect(source).toBeChecked();
+  const savedSelection = page.waitForResponse(response => response.request().method() === 'PATCH');
+  await source.click();
+  expect((await savedSelection).ok()).toBe(true);
+  await expect(page.getByText('0 selected for quiz generation')).toBeVisible();
+  await page.reload();
+  await expect(source).not.toBeChecked();
+
+  await page.getByRole('button', { name: 'Replace Lecture objectives' }).click();
+  await expect(page.getByRole('heading', { name: 'Replace source' })).toBeFocused();
+  await page.getByLabel('Source title').fill('Revised objectives');
+  await page.getByLabel('Notes or learning objectives').fill('Recognize changes from baseline.');
+  await page.getByRole('button', { name: 'Save replacement' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Revised objectives' })).toBeChecked();
+  await expect(source).not.toBeChecked();
+});
+
+function samplePdf() {
+  const stream = 'BT /F1 14 Tf 72 700 Td (Lecture objectives) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R '
+      + '/Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n`;
+  pdf += offsets.map(value => `${String(value).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, 'ascii');
+}
+
+test('extracts addressable sections from PDF and PPTX uploads', async ({ request }) => {
+  const session = await request.post('/api/session', {
+    data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
+  });
+  expect(session.status()).toBe(200);
+  const created = await request.post('/api/study-sets', { data: { title: 'Document exam' } });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  const endpoint = `/api/study-sets/${id}`;
+
+  const presentation = zipSync({
+    'ppt/presentation.xml': strToU8(
+      '<deck:presentation xmlns:deck="urn:presentation" xmlns:links="urn:relationships">'
+      + '<deck:sldIdLst><deck:sldId id="256" links:id="rId1"/></deck:sldIdLst>'
+      + '</deck:presentation>',
+    ),
+    'ppt/_rels/presentation.xml.rels': strToU8(
+      '<Relationships><Relationship Id="rId1" Target="/ppt/slides/slide1.xml"/></Relationships>',
+    ),
+    'ppt/slides/slide1.xml': strToU8(
+      '<deck:sld xmlns:deck="urn:presentation" xmlns:drawing="urn:drawing">'
+      + '<drawing:t>Slide &#x2265; 1</drawing:t></deck:sld>',
+    ),
+  });
+  for (const [name, mimeType, buffer] of [
+    ['Reading.pdf', 'application/pdf', samplePdf()],
+    ['Lecture.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      Buffer.from(presentation)],
+  ] as const) {
+    const response = await request.post(endpoint, { multipart: { file: { name, mimeType, buffer } } });
+    expect(response.status(), JSON.stringify(await response.json())).toBe(201);
+  }
+
+  const response = await request.get(endpoint);
+  expect(response.status()).toBe(200);
+  const detail = await response.json();
+  expect(detail.study_sources).toMatchObject([
+    { title: 'Reading.pdf', study_source_sections: [{ label: 'Page 1', status: 'ready' }] },
+    { title: 'Lecture.pptx', study_source_sections: [{ label: 'Slide 1', status: 'ready' }] },
+  ]);
+});

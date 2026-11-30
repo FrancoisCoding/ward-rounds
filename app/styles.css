@@ -1,3 +1,17 @@
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-ward-ink: var(--ink);
+  --color-ward-muted: var(--muted);
+  --color-ward-paper: var(--paper);
+  --color-ward-line: var(--line);
+  --color-ward-teal: var(--teal);
+  --color-ward-mint: var(--mint);
+}
+
+@layer base {
 :root {
   color-scheme: light;
   --ink: #142c3a;
@@ -29,6 +43,7 @@ h3 { font-size: 1.25rem; line-height: 1.2; }
 button, textarea { font: inherit; }
 a { color: inherit; }
 svg { flex: none; width: 1.25rem; height: 1.25rem; }
+}
 
 :focus-visible { outline: 3px solid #76450e; outline-offset: 4px; }
 [tabindex="-1"]:focus { outline: none; }
@@ -173,7 +188,12 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
 .correct-label { display: block; color: var(--teal); font-weight: 800; font-size: 0.875rem; }
 .incorrect-label { display: block; color: #9b302a; font-weight: 800; font-size: 0.875rem; }
 .response { display: grid; gap: 0.4rem; margin-bottom: 1rem; }
-textarea { width: 100%; padding: 0.75rem; border: 1px solid #74887f; border-radius: 0.5rem; }
+.response textarea {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #74887f;
+  border-radius: 0.5rem;
+}
 
 .feedback {
   margin-top: 1rem;
