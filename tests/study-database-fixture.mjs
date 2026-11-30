@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 
-export async function createStudyDatabase(includeQuiz = false) {
+export async function createStudyDatabase(includeQuiz = false, includeSavedPlay = false) {
   const database = new PGlite();
   await database.exec(`
     create role anon;
@@ -25,6 +25,8 @@ export async function createStudyDatabase(includeQuiz = false) {
   const migrations = new URL('../supabase/migrations/', import.meta.url);
   const scripts = ['202611290001_study_sets.sql'];
   if (includeQuiz) scripts.push('202611300001_quiz_generation.sql');
+  if (includeSavedPlay) scripts.push('202611300002_saved_ward_play.sql',
+    '202611300003_ward_start_receipts.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

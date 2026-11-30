@@ -4,7 +4,10 @@ import StudyWorkspace from './workspace';
 
 export const metadata = { title: 'Study library | Ward Rounds' };
 
-export default function StudyPage() {
+export default async function StudyPage({ searchParams }: {
+  searchParams: Promise<{ auth?: string }>;
+}) {
+  const { auth } = await searchParams;
   return (
     <>
       <header className="topbar">
@@ -12,7 +15,7 @@ export default function StudyPage() {
         <Link className="toplink" href="/sample">Sample ward</Link>
       </header>
       <main id="main" className="home">
-        <StudyWorkspace />
+        <StudyWorkspace hasGoogleError={auth === 'google_failed'} />
       </main>
     </>
   );

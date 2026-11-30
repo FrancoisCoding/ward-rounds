@@ -20,8 +20,14 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
    For a fresh pilot database, set `SUPABASE_DIRECT_CONNECT_STRING` and run `npm run db:migrate`.
    On a database that already has manually applied migrations, continue through the same migration
    workflow so an applied migration is not run twice.
-3. Enable email and password sign-in in Supabase Auth and disable public sign-ups. Create
-   or invite pilot users through Supabase so they can sign in with a provisioned account.
+3. Keep public sign-ups disabled for the pilot. Create or invite pilot users through Supabase.
+   Enable email and password and the Google provider for the sign-in methods you want.
+   Google users should use the same email as their provisioned account. In Google Cloud,
+   register the Supabase redirect URI from the Google provider settings
+   (`https://<project-ref>.supabase.co/auth/v1/callback`).
+   Add your app's exact `/auth/callback` URL to the Supabase Auth redirect allowlist.
+   For local development this is `http://localhost:3000/auth/callback`. If your host needs a
+   fixed public origin, set `WARD_ROUNDS_SITE_URL` to that origin.
 4. Open **Study library**, create a set for an exam, and add files or paste notes.
 
 Each file can be up to 6 MB. Use selected pages or chapters for larger documents. Source
@@ -35,8 +41,10 @@ worker running when the web app is deployed. It polls the saved queue, so studen
 the study library while Gemini is working. Set `GEMINI_MODEL` to override the default Flash model.
 On hosts without access to the direct database address, set `QUIZ_WORKER_DATABASE_URL` to the
 project's **session** pooler connection string. This value can also be used by `db:migrate`.
-Remote database connections use verified TLS. If needed, set `SUPABASE_DATABASE_CA` to the
-project's server CA PEM with escaped newlines. Keep database connection strings server-side.
+Remote database connections use verified TLS. Hosted Supabase endpoints use the
+[Supabase public root CA][ca].
+Set `SUPABASE_DATABASE_CA` to the project's server CA PEM with escaped newlines if your
+configuration uses a different certificate. Keep database connection strings server-side.
 
 Select the sources and a difficulty in **Study library**, then choose **Generate quiz**.
 A generation can read up to 24 selected sources and 12 MB of combined document and image files.
@@ -44,6 +52,14 @@ The quiz review includes questions, citations, instructor wording, objective cov
 A file-backed job that waits longer than 24 hours needs a new generation request so the worker
 receives fresh access to the original files.
 A single worker iteration is available with `npm run worker -- --once`.
+
+## Play and resume wards
+
+Choose **Play wards** on a finished quiz. Wards preserve source order and group up to five
+consecutive questions on one topic. A score of 80% unlocks the next ward. The optional timer
+shows elapsed time across devices. Answers and feedback save after each submission, so signed-in
+students can resume from the ward map. Hard questions use Gemini to score the saved rubric.
+The web server needs its server-side database connection and Gemini configuration for saved play.
 
 ## Verify
 
@@ -59,3 +75,5 @@ The Playwright suite exercises the sample on desktop, tablet, and phone viewport
 keyboard focus and uses axe to scan the quiz and sign-in screens. The database test runs the
 migration in isolated PostgreSQL and verifies owner access. See [the pilot specification](SPEC.md)
 for the full scope and build order.
+
+[ca]: https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
