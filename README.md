@@ -55,11 +55,13 @@ A single worker iteration is available with `npm run worker -- --once`.
 
 ## Play and resume wards
 
-Choose **Play wards** on a finished quiz. Wards preserve source order and group up to five
-consecutive questions on one topic. A score of 80% unlocks the next ward. The optional timer
-shows elapsed time across devices. Answers and feedback save after each submission, so signed-in
-students can resume from the ward map. Hard questions use Gemini to score the saved rubric.
-The web server needs its server-side database connection and Gemini configuration for saved play.
+Choose **Play wards** on a finished quiz to enter solo play. Wards preserve source order and
+group up to five consecutive questions on one topic. Reach 80% accuracy on scored questions to
+unlock the next ward. The count-up timer and answers persist across devices. Correct selections
+earn up to 100 speed points in addition to 100 accuracy points. Review the scoreboard after a ward
+to compare total points with past attempts. Short responses use an unscored rubric review.
+Saved play uses a server-side database connection and scores answers locally. Gemini generates
+quizzes. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
 ## Verify
 

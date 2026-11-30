@@ -205,6 +205,20 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
 .feedback[data-result="correct"] { background: var(--mint); }
 .source { color: var(--muted); font-size: 0.875rem; }
 
+.ward-heartbeat {
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ward-heartbeat { animation: ward-heartbeat 1.45s ease-in-out infinite; }
+}
+
+@keyframes ward-heartbeat {
+  0%, 34%, 100% { transform: scale(1); }
+  12% { transform: scale(1.18); }
+  23% { transform: scale(1.09); }
+}
+
 @media (max-width: 42rem) {
   .home, .practice { padding: 1.5rem 0; }
   .hero { grid-template-columns: 1fr; }

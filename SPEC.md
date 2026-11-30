@@ -44,7 +44,7 @@ pilot's primary audience. Other students can study from their own uploads.
 18. As a student, I want to pause and resume so that I can study across devices or in short breaks.
 19. As a student, I want friendly feedback and a rationale so that mistakes teach me something
     immediately.
-20. As a student, I want specific grading feedback so that I know which options or ideas I missed.
+20. As a student, I want choice feedback and a rubric so that I can review mistakes and written answers.
 21. As a student, I want source citations and test-taking tips so that I can verify and apply
     feedback.
 22. As a visual learner, I want illustrated cases and enlargeable diagrams so that I can study
@@ -83,8 +83,8 @@ pilot's primary audience. Other students can study from their own uploads.
   original in source review and identify the supported playable adaptation. Flag ambiguous items
   for review. Generated questions can supplement the originals.
 - Easy offers multiple choice. Medium can add select-all-that-apply. Hard can also add short
-  responses. Award full credit for exact selection sets and show option-level feedback. Use a
-  source-backed rubric for short responses, allowing equivalent wording and partial credit.
+  responses. Award full credit for exact selection sets and show option-level feedback.
+  Use the source-backed rubric for unscored short-response review.
 - Persist quiz revisions, attempt order, submitted answers, grades, current position, and timing
   preferences. An attempt stays tied to its question revision. Handle repeated submissions and
   concurrent resume without duplicating progress or silently replacing a submitted answer.
@@ -140,6 +140,9 @@ Record automated checks separately from manual screen-reader and keyboard result
 - Public registration, billing, and a dedicated medical-school curriculum track.
 
 ## Further Notes
+
+- See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md)
+  for the next play and scoreboard extension.
 
 - The initial checkout is empty and has no configured issue tracker. This file is the local spec.
 - Pilot validation uses representative deck, PDF, notes, diagram, and handwriting fixtures.

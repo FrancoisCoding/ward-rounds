@@ -2,18 +2,21 @@
 
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient }
   from '@tanstack/react-query';
-import { Check, ClipboardList, LockKeyhole, Timer } from 'lucide-react';
+import { Check, ClipboardList, LockKeyhole, Timer, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import QuizCitations from '@/app/components/quiz-citations';
+import HeartbeatLoading from '@/app/components/heartbeat-loading';
 import { json, send } from '@/app/study/requests';
-import { WARD_PASS_SCORE, type IAttemptView, type IWardMap } from '@/lib/ward-contract';
+import { soloUrl } from '@/lib/solo-url';
+import {
+  WARD_PASS_SCORE, type IAttemptView, type IWardMap, type IWardScoreboard,
+} from '@/lib/ward-contract';
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
 function WardMap({ quizId }: { quizId: string }) {
-  const [timed, setTimed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const pendingStart = useRef<{ wardIndex: number; requestId: string } | null>(null);
   const router = useRouter();
@@ -21,11 +24,11 @@ function WardMap({ quizId }: { quizId: string }) {
   const map = useQuery({ queryKey: ['wards', quizId], queryFn: () => send<IWardMap>(endpoint) });
   const start = useMutation({
     mutationFn: (input: { wardIndex: number; requestId: string }) => send<{ id: string }>(
-      endpoint, json('POST', { ...input, timed }),
+      endpoint, json('POST', { ...input, timed: true }),
     ),
     onSuccess: ({ id }) => {
       pendingStart.current = null;
-      router.push(`/play/${quizId}?attempt=${id}`);
+      router.push(soloUrl(quizId, id));
     },
   });
   const isReady = map.isSuccess;
@@ -33,7 +36,7 @@ function WardMap({ quizId }: { quizId: string }) {
     if (isReady) heading.current?.focus();
   }, [isReady]);
 
-  if (map.isPending) return <p role="status">Opening ward map…</p>;
+  if (map.isPending) return <HeartbeatLoading />;
   if (map.isError) {
     return <p role="alert">{map.error.message} <Link href="/study">Study library</Link></p>;
   }
@@ -47,23 +50,15 @@ function WardMap({ quizId }: { quizId: string }) {
 
   return (
     <>
-      <p className="eyebrow"><ClipboardList aria-hidden="true" /> Ward map</p>
+      <p className="eyebrow"><ClipboardList aria-hidden="true" /> Solo ward map</p>
       <h1 ref={heading} tabIndex={-1}>{map.data.title}</h1>
       <p className="capitalize text-ward-muted">{map.data.difficulty} difficulty</p>
-      <p>Score {WARD_PASS_SCORE}% in a ward to unlock the next one.</p>
+      <p>Reach {WARD_PASS_SCORE}% accuracy in a scored ward to unlock the next one.</p>
       {!map.data.wards.length && <p>This quiz has no playable questions. Review its sources.</p>}
       {map.data.wards.length > 0 && (
-        <div className="mb-4">
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 font-bold">
-            <input type="checkbox" className="size-5 accent-ward-teal" checked={timed}
-              aria-describedby="timer-description"
-              onChange={event => setTimed(event.target.checked)} />
-            Show an elapsed timer for new wards
-          </label>
-          <p id="timer-description" className="text-sm text-ward-muted">
-            It includes time away. There is no time limit.
-          </p>
-        </div>
+        <p className="text-ward-muted">
+          Earn up to 100 extra points for a fast, correct answer. There is no time limit.
+        </p>
       )}
       {start.error && <p role="alert">{start.error.message}</p>}
       <ol className="grid gap-3 p-0 [list-style:none]">
@@ -75,17 +70,18 @@ function WardMap({ quizId }: { quizId: string }) {
               <p className="m-0 text-ward-muted">
                 Ward {ward.index + 1} · {ward.questionCount}
                 {ward.questionCount === 1 ? ' question' : ' questions'}
+                {ward.scoredQuestionCount === 0 && ' · Self-review'}
                 {ward.bestScore !== null && ` · Best ${ward.bestScore}%`}
               </p>
             </div>
             {ward.activeAttemptId ? (
-              <Link className="primary" href={`/play/${quizId}?attempt=${ward.activeAttemptId}`}>
+              <Link className="primary" href={soloUrl(quizId, ward.activeAttemptId)}>
                 Resume ward
               </Link>
             ) : ward.isUnlocked ? (
               <button className="primary" onClick={() => handleStart(ward.index)}
                 disabled={start.isPending}>
-                {ward.bestScore !== null ? 'Retry ward' : 'Start ward'}
+                {ward.hasFinished ? 'Retry ward' : 'Start ward'}
               </button>
             ) : (
               <span className="inline-flex items-center gap-2 text-ward-muted">
@@ -99,17 +95,25 @@ function WardMap({ quizId }: { quizId: string }) {
   );
 }
 
-function ElapsedTimer({ startedAt }: { startedAt: string }) {
-  const [seconds, setSeconds] = useState(0);
+function ElapsedTimer({ elapsedAtRead, elapsedMs, paused }: {
+  elapsedAtRead: number;
+  elapsedMs?: number | null;
+  paused: boolean;
+}) {
+  const [elapsed, setElapsed] = useState(elapsedAtRead);
+  const anchor = useRef({ elapsed: elapsedAtRead, time: 0 });
   useEffect(() => {
-    const update = () => setSeconds(Math.max(0, Math.floor(
-      (Date.now() - Date.parse(startedAt)) / 1000,
-    )));
+    anchor.current = { elapsed: elapsedAtRead, time: performance.now() };
+  }, [elapsedAtRead]);
+  useEffect(() => {
+    if (elapsedMs != null || paused) return;
+    const update = () => setElapsed(anchor.current.elapsed + performance.now() - anchor.current.time);
     update();
-    const interval = setInterval(update, 1000);
+    const interval = setInterval(update, 250);
     return () => clearInterval(interval);
-  }, [startedAt]);
-  const value = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }, [elapsedAtRead, elapsedMs, paused]);
+  const shownSeconds = Math.floor((elapsedMs ?? elapsed) / 1000);
+  const value = `${Math.floor(shownSeconds / 60)}:${String(shownSeconds % 60).padStart(2, '0')}`;
   return <span className="inline-flex items-center gap-2"><Timer aria-hidden="true" />
     <span role="timer" aria-label="Elapsed time" aria-live="off"
       className="tabular-nums">{value}</span></span>;
@@ -137,15 +141,23 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
       <section className={panel} aria-labelledby="ward-question">
         <div className="flex flex-wrap justify-between gap-2 text-ward-muted">
           <span>Question {attempt.cursor + 1} of {attempt.questionCount}</span>
-          {attempt.timed && <ElapsedTimer startedAt={attempt.startedAt} />}
+          {attempt.questionElapsedMs !== null && (!isShort || !attempt.usesSpeedPoints) && (
+            <ElapsedTimer elapsedAtRead={attempt.questionElapsedMs}
+              elapsedMs={feedback?.elapsedMs} paused={isSaving} />
+          )}
         </div>
         <progress className="mb-4" aria-label="Ward progress" max={attempt.questionCount}
           value={attempt.cursor + Number(hasFeedback)} />
         <h2 ref={promptRef} id="ward-question" tabIndex={-1}>{question.prompt}</h2>
         {allowsMultiple && <p>Select all that apply.</p>}
+        {isShort && !feedback?.previousGrade && (
+          <p className="text-ward-muted">Unscored self-review</p>
+        )}
         <form onSubmit={event => {
           event.preventDefault();
-          if (!isSaving && canSubmit && !feedback) onAnswer(choices, response.trim());
+          if (!isSaving && canSubmit && !feedback) {
+            onAnswer(choices, response.trim());
+          }
         }}>
           {isShort ? (
             <label className="mb-4 grid gap-2 font-bold">
@@ -187,25 +199,40 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
           )}
           {!feedback && (
             <button className="primary" disabled={!canSubmit} aria-disabled={isSaving}>
-              {isSaving ? 'Saving answer…' : 'Check answer'}
+              {isSaving ? 'Saving answer…' : isShort ? 'Review response' : 'Check answer'}
             </button>
           )}
         </form>
         {feedback && (
           <section className="feedback" aria-labelledby="ward-feedback"
-            data-result={feedback.score >= WARD_PASS_SCORE ? 'correct' : 'incorrect'}>
+            data-result={isShort || feedback.score >= WARD_PASS_SCORE ? 'correct' : 'incorrect'}>
             <h3 id="ward-feedback" ref={feedbackRef} tabIndex={-1}>
-              {feedback.score === 100 ? 'Correct' : feedback.score === 0
-                ? 'Not quite' : 'Partial credit'} · {Math.floor(feedback.score * 100) / 100}%
+              {feedback.previousGrade ? `Saved grade · ${feedback.score}%` : isShort
+                ? 'Compare your response' : feedback.score === 100 ? 'Correct' : 'Not quite'}
             </h3>
-            <p>{feedback.score === 100 ? 'Clinical radar online.' : 'Every shift is practice.'}</p>
+            {isShort ? <p>Use the rationale and rubric to check your own work.</p> : (
+              <p>{feedback.score === 100 ? 'Clinical radar online.' : 'Every shift is practice.'}</p>
+            )}
+            {!isShort && attempt.usesSpeedPoints && (
+              <p className="font-bold">
+                +{feedback.score} accuracy points · +{feedback.speedPoints ?? 0} speed points
+              </p>
+            )}
             <p>{feedback.rationale}</p>
-            {feedback.rubric.length > 0 && (
+            {feedback.previousGrade ? (
               <ul className="list-disc pl-5">
-                {feedback.rubric.map((grade, index) => (
+                {feedback.previousGrade.map((grade, index) => (
                   <li key={index}>
                     <strong>{grade.criterion}</strong> · {grade.earned} of {grade.weight} points
                     <p>{grade.explanation}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : isShort && feedback.rubric.length > 0 && (
+              <ul className="list-disc pl-5">
+                {feedback.rubric.map((grade, index) => (
+                  <li key={index}>
+                    <strong>{grade.criterion}</strong>
                   </li>
                 ))}
               </ul>
@@ -222,27 +249,125 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
   );
 }
 
+function ScoreTotals({ attempt }: { attempt: IAttemptView }) {
+  return (
+    <section className="my-4 rounded-xl bg-[#143c37] px-4 py-3 text-[#fffdfa]"
+      aria-label="Current score">
+      <p className="mb-2 inline-flex items-center gap-2 font-bold">
+        <Trophy aria-hidden="true" className="text-[#f7ce72]" /> Solo scoreboard
+      </p>
+      <dl className="m-0 grid grid-cols-3 gap-2 text-sm">
+        <div>
+          <dt className="text-[#d9ecdf]">Accuracy points</dt>
+          <dd className="m-0 text-xl font-bold tabular-nums">{attempt.accuracyPoints}</dd>
+        </div>
+        <div>
+          <dt className="text-[#d9ecdf]">Speed points</dt>
+          <dd className="m-0 text-xl font-bold tabular-nums">{attempt.speedPoints}</dd>
+        </div>
+        <div>
+          <dt className="text-[#f7ce72]">Total points</dt>
+          <dd className="m-0 text-xl font-bold tabular-nums">{attempt.totalPoints}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
+  const [page, setPage] = useState(0);
+  const board = useQuery({
+    queryKey: ['ward-scoreboard', attempt.quizId, attempt.wardIndex, attempt.id, page],
+    queryFn: () => send<IWardScoreboard>(
+      `/api/quizzes/${attempt.quizId}/wards?board=${attempt.wardIndex}&page=${page}`,
+    ),
+  });
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+  return (
+    <section className="mb-5" aria-labelledby="scoreboard-heading">
+      {attempt.totalPoints !== null && <ScoreTotals attempt={attempt} />}
+      <h3 id="scoreboard-heading" className="mt-4">{page === 0 ? 'Recent attempts' : 'Attempt history'}</h3>
+      {board.isPending && <p role="status">Loading scoreboard…</p>}
+      {board.error && <p role="alert">{board.error.message}</p>}
+      {board.data?.bestPoints != null && (
+        <p><strong>Personal best</strong> · {board.data.bestPoints} points</p>
+      )}
+      {!!board.data?.recentAttempts.length && (
+        <div className="overflow-x-auto rounded-lg border border-ward-line">
+          <table className="w-full border-collapse text-left text-sm">
+            <caption className="sr-only">Recent attempts on this ward</caption>
+            <thead className="bg-ward-mint text-ward-ink">
+              <tr>
+                <th scope="col" className="px-3 py-2">Attempt</th>
+                <th scope="col" className="px-3 py-2 text-right">Accuracy</th>
+                <th scope="col" className="px-3 py-2 text-right">Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board.data.recentAttempts.map(row => (
+                <tr key={row.id} className="border-t border-ward-line">
+                  <th scope="row" className="px-3 py-2 font-medium">
+                    {row.id === attempt.id ? 'This attempt' : formatter.format(
+                      new Date(row.completedAt),
+                    )}
+                  </th>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {row.accuracy === null ? 'Review' : `${row.accuracy}%`}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {row.points ?? (row.accuracy === null ? '—' : 'Accuracy only')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {(page > 0 || board.data?.hasOlderAttempts) && (
+        <nav className="mt-3 flex flex-wrap items-center gap-3" aria-label="Attempt history">
+          <button type="button" className="min-h-11 underline" disabled={page === 0 || board.isPending}
+            onClick={() => setPage(current => current - 1)}>
+            Newer attempts
+          </button>
+          <span className="text-sm text-ward-muted" aria-live="polite">Page {page + 1}</span>
+          <button type="button" className="min-h-11 underline"
+            disabled={!board.data?.hasOlderAttempts} onClick={() => setPage(current => current + 1)}>
+            Older attempts
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
 function WardResults({ attempt, quizId }: { attempt: IAttemptView; quizId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  const passed = (attempt.score ?? 0) >= WARD_PASS_SCORE;
+  const reviewOnly = attempt.scoredQuestionCount === 0;
+  const passed = reviewOnly || (attempt.score ?? 0) >= WARD_PASS_SCORE;
+  const title = reviewOnly ? 'Review complete' : passed ? 'Ward cleared' : 'Keep practicing';
   return (
     <section className={panel} aria-labelledby="ward-result">
       <p className="eyebrow"><Check aria-hidden="true" /> Ward results</p>
       <h2 id="ward-result" ref={heading} tabIndex={-1}>
-        {passed ? 'Ward cleared' : 'Keep practicing'}
+        {title}
       </h2>
-      <p>{attempt.score}% · {passed ? 'Your progress is saved.'
-        : `Reach ${WARD_PASS_SCORE}% to clear this ward.`}</p>
-      <Link href={`/play/${quizId}`} className="primary">Return to ward map</Link>
+      <p>
+        {attempt.score !== null && `${attempt.score}% accuracy · `}
+        {passed ? 'Your progress is saved.' : `Reach ${WARD_PASS_SCORE}% to clear this ward.`}
+      </p>
+      <WardScoreboard attempt={attempt} />
+      <Link href={soloUrl(quizId)} className="primary">Return to ward map</Link>
     </section>
   );
 }
 
 function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }) {
-  const endpoint = `/api/quiz-attempts/${attemptId}`;
+  const endpoint = `/api/quiz-attempts/${attemptId}?quizId=${quizId}`;
   const client = useQueryClient();
-  const key = ['attempt', attemptId];
+  const key = ['attempt', attemptId, quizId];
   const attempt = useQuery({ queryKey: key, queryFn: () => send<IAttemptView>(endpoint) });
   const update = useMutation({
     mutationFn: (action: object) => send<IAttemptView>(endpoint, json('PATCH', action)),
@@ -252,7 +377,7 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
     },
     onError: () => client.invalidateQueries({ queryKey: key }),
   });
-  if (attempt.isPending) return <p role="status">Opening saved ward…</p>;
+  if (attempt.isPending) return <HeartbeatLoading />;
   if (attempt.isError) return <p role="alert">{attempt.error.message}</p>;
   const saved = attempt.data;
   if (saved.quizId !== quizId) return <p role="alert">This attempt belongs to another quiz.</p>;
@@ -260,8 +385,9 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
     <>
       <p className="eyebrow">Ward {saved.wardIndex + 1}</p>
       <h1>{saved.title}</h1>
-      {!saved.completedAt && <Link href={`/play/${quizId}`} className="toplink">Ward map</Link>}
+      {!saved.completedAt && <Link href={soloUrl(quizId)} className="toplink">Ward map</Link>}
       {update.error && <p role="alert">{update.error.message}</p>}
+      {!saved.completedAt && saved.totalPoints !== null && <ScoreTotals attempt={saved} />}
       {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} /> : (
         <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
           onAnswer={(choiceIds, response) => update.mutate({

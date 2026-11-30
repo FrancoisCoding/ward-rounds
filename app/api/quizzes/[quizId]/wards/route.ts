@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { fail, isSameOrigin, readJson, reply } from '@/lib/server/http';
 import { withWardAccount } from '@/lib/server/ward-http';
-import { getWardMap, startWard } from '@/lib/server/ward-play';
+import { getWardMap, getWardScoreboard, startWard } from '@/lib/server/ward-play';
 
 const inputSchema = z.object({
   wardIndex: z.number().int().min(0).max(79),
@@ -9,10 +9,18 @@ const inputSchema = z.object({
   requestId: z.uuid(),
 });
 
-export async function GET(_request: Request, context: RouteContext<'/api/quizzes/[quizId]/wards'>) {
+export async function GET(request: Request, context: RouteContext<'/api/quizzes/[quizId]/wards'>) {
   const { quizId } = await context.params;
   if (!z.uuid().safeParse(quizId).success) return fail('Quiz not found.', 404);
-  return withWardAccount(async (database, owner) => reply(await getWardMap(database, owner, quizId)));
+  return withWardAccount(async (database, owner) => {
+    const query = new URL(request.url).searchParams;
+    const board = query.get('board');
+    if (board === null) return reply(await getWardMap(database, owner, quizId));
+    if (!/^\d{1,2}$/.test(board) || Number(board) > 79) return fail('Ward not found.', 404);
+    const page = query.get('page') ?? '0';
+    if (!/^\d{1,5}$/.test(page)) return fail('Scoreboard page not found.', 404);
+    return reply(await getWardScoreboard(database, owner, quizId, Number(board), Number(page)));
+  });
 }
 
 export async function POST(request: Request, context: RouteContext<'/api/quizzes/[quizId]/wards'>) {

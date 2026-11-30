@@ -14,11 +14,13 @@ const actionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-export async function GET(_request: Request, context: RouteContext<'/api/quiz-attempts/[attemptId]'>) {
+export async function GET(request: Request, context: RouteContext<'/api/quiz-attempts/[attemptId]'>) {
   const { attemptId } = await context.params;
   if (!z.uuid().safeParse(attemptId).success) return fail('Saved attempt not found.', 404);
+  const expected = z.uuid().nullable().safeParse(new URL(request.url).searchParams.get('quizId'));
+  if (!expected.success) return fail('Quiz not found.', 404);
   return withWardAccount(async (database, owner) =>
-    reply(await getAttempt(database, owner, attemptId)),
+    reply(await getAttempt(database, owner, attemptId, expected.data ?? undefined)),
   );
 }
 

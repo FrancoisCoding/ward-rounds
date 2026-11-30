@@ -7,7 +7,9 @@ export interface IWardSummary {
   index: number;
   title: string;
   questionCount: number;
+  scoredQuestionCount: number;
   isUnlocked: boolean;
+  hasFinished: boolean;
   bestScore: number | null;
   activeAttemptId: string | null;
 }
@@ -18,15 +20,26 @@ export interface IWardMap {
   wards: IWardSummary[];
 }
 
-export interface IAnswerGrade {
-  score: number;
-  rubric: { criterion: string; weight: number; earned: number; explanation: string }[];
+export interface IWardScoreboard {
+  bestPoints: number | null;
+  hasOlderAttempts: boolean;
+  recentAttempts: {
+    id: string;
+    accuracy: number | null;
+    points: number | null;
+    completedAt: string;
+  }[];
 }
 
-export interface ISavedAnswer extends IAnswerGrade {
+export interface ISavedAnswer {
   questionId: string;
   choiceIds: string[];
   response: string;
+  score: number;
+  speedPoints?: number;
+  elapsedMs?: number | null;
+  isReview?: boolean;
+  rubric?: { criterion: string; weight: number; earned: number; explanation: string }[];
 }
 
 export type TAttemptQuestion = Pick<IQuizQuestion, 'id' | 'prompt' | 'format' | 'topic' | 'choices'>;
@@ -38,11 +51,18 @@ export interface IAttemptView {
   title: string;
   cursor: number;
   questionCount: number;
-  timed: boolean;
-  startedAt: string;
+  scoredQuestionCount: number;
+  questionStartedAt: string | null;
+  questionElapsedMs: number | null;
   completedAt: string | null;
   score: number | null;
+  accuracyPoints: number;
+  speedPoints: number;
+  totalPoints: number | null;
+  usesSpeedPoints: boolean;
   question: TAttemptQuestion;
-  feedback: (ISavedAnswer & Pick<IQuizQuestion,
-    'correctChoiceIds' | 'rationale' | 'tip' | 'citations'>) | null;
+  feedback: (Omit<ISavedAnswer, 'rubric'> & Pick<IQuizQuestion,
+    'correctChoiceIds' | 'rationale' | 'tip' | 'citations' | 'rubric'> & {
+    previousGrade?: ISavedAnswer['rubric'];
+  }) | null;
 }
