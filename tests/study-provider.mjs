@@ -254,9 +254,21 @@ async function handleRequest(request, response) {
     jobs.set(input.request_id, {
       owner, setId: input.set_id, reads: 0,
       difficulty: input.quiz_difficulty, id: input.request_id,
-      status: entry.set.title === 'Manage generation exam' ? 'queued' : null,
+      status: entry.set.title === 'Manage generation exam' ? 'queued'
+        : entry.set.title === 'Retry generation exam' ? 'failed' : null,
     });
     return send(response, 200, input.request_id);
+  }
+  if (url.pathname === '/rest/v1/rpc/retry_quiz_generation') {
+    const input = JSON.parse(await body(request));
+    const job = jobs.get(input.quiz_id);
+    if (job?.owner !== owner || job?.setId !== input.set_id) {
+      return send(response, 404, { code: 'P0002' });
+    }
+    if (job.status !== 'failed') return send(response, 409, { code: '55000' });
+    job.status = null;
+    job.reads = 0;
+    return send(response, 200, job.id);
   }
   if (url.pathname === '/rest/v1/rpc/manage_quiz_generation') {
     const input = JSON.parse(await body(request));

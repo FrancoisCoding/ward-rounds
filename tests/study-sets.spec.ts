@@ -74,6 +74,38 @@ test('rejects cross-origin sign-in posts', async ({ request }) => {
   expect(response.status()).toBe(403);
 });
 
+test('retries a failed quiz from history using the same job', async ({ page }) => {
+  const session = await page.request.post('/api/session', {
+    data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
+  });
+  expect(session.status()).toBe(200);
+  const created = await page.request.post('/api/study-sets', {
+    data: { title: 'Retry generation exam' },
+  });
+  const { id } = await created.json();
+  const added = await page.request.post(`/api/study-sets/${id}`, {
+    multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
+  });
+  expect(added.status()).toBe(201);
+  const endpoint = `/api/study-sets/${id}/quizzes`;
+  const started = await page.request.post(endpoint, { data: {
+    requestId: randomUUID(), difficulty: 'medium',
+  } });
+  expect(started.status()).toBe(202);
+  const quiz = await started.json();
+  await page.goto('/study');
+  await expect(page.getByText('Medium · Generation failed')).toBeVisible();
+  const response = page.waitForResponse(result => result.url().endsWith(endpoint)
+    && result.request().method() === 'PATCH');
+  await page.getByRole('button', { name: 'Retry generation', exact: true }).click();
+  const retried = await response;
+  expect(retried.status()).toBe(202);
+  expect(await retried.json()).toEqual(quiz);
+  await expect(page.getByRole('region', { name: /Notifications/ }).getByText('Retry queued.'))
+    .toBeVisible();
+  await expect(page.getByText('Medium · Ready')).toBeVisible();
+});
+
 test('requires authentication before accepting private uploads', async ({ request }) => {
   const response = await request.post('/api/study-sets/00000000-0000-4000-8000-000000000000', {
     multipart: { title: 'Lecture notes', text: 'Course objectives' },

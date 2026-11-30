@@ -33,6 +33,9 @@ function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
     <section className="mt-6 border-t border-ward-line pt-5" aria-labelledby="quiz-preview-heading">
       <h3 id="quiz-preview-heading" tabIndex={-1} ref={heading}>{quiz.title}</h3>
       <p className="text-ward-muted">{quiz.questions.length} sourced practice questions</p>
+      {quiz.coverageNotes?.map(note => (
+        <p key={note} className="text-ward-muted">{note}</p>
+      ))}
       {quiz.questions.length === 0 && (
         <p>The selected sources did not support enough detail for a practice question.</p>
       )}
@@ -159,12 +162,15 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
     },
   });
   const manageQuiz = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'delete' }) =>
+    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'delete' | 'retry' }) =>
       send(endpoint, json('PATCH', { id, action })),
     onSuccess: (_result, { id, action }) => {
       if (id === openQuizId) setOpenQuizId(null);
       client.removeQueries({ queryKey: ['quiz-preview', setId, id] });
-      toast.success(action === 'cancel' ? 'Quiz generation cancelled.' : 'Quiz deleted.');
+      const notices = {
+        cancel: 'Quiz generation cancelled.', delete: 'Quiz deleted.', retry: 'Retry queued.',
+      };
+      toast.success(notices[action]);
     },
     onError: error => toast.error(error.message, { duration: 7000 }),
     onSettled: async (_result, error) => {
@@ -174,12 +180,13 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   });
   const activeJob = jobs.data?.find(isActive);
   const recoveryError = recoveryFailure?.id === activeJob?.id ? recoveryFailure?.message : null;
-  const isGenerating = generate.isPending || Boolean(activeJob && !recoveryError);
+  const isRetrying = manageQuiz.isPending && manageQuiz.variables?.action === 'retry';
+  const isGenerating = generate.isPending || isRetrying || Boolean(activeJob && !recoveryError);
   const canGenerate = selectedTextCount > 0 && selectedCount <= 24
     && !generate.isPending && !activeJob && !manageQuiz.isPending;
 
-  function handleManageQuiz(id: string, action: 'cancel' | 'delete') {
-    const confirmed = action === 'cancel'
+  function handleManageQuiz(id: string, action: 'cancel' | 'delete' | 'retry') {
+    const confirmed = action !== 'delete'
       || window.confirm('Delete this quiz? This also deletes its saved attempts and scores.');
     if (!confirmed) return;
     manageQuiz.mutate({ id, action });
@@ -249,6 +256,13 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
               </p>
               {job.error_message && <p className="m-0 text-ward-muted">{job.error_message}</p>}
               <div className="flex flex-wrap items-center gap-4">
+                {job.status === 'failed' && (
+                  <button className="primary" type="button"
+                    disabled={manageQuiz.isPending || generate.isPending || Boolean(activeJob)}
+                    onClick={() => handleManageQuiz(job.id, 'retry')}>
+                    Retry generation
+                  </button>
+                )}
                 {job.status === 'completed' && (
                   <>
                     <Link href={soloUrl(job.id)} className="primary">Play wards</Link>

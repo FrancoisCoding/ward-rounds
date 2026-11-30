@@ -32,6 +32,7 @@ export interface IGeneratedQuiz {
   objectives: { title: string; status: 'covered' | 'gap'; detail: string; questionIds: string[] }[];
   sourceIssues: { citation: IQuizCitation; detail: string }[];
   supplemental: { title: string; detail: string; citations: IQuizCitation[] }[];
+  coverageNotes?: string[];
 }
 
 export interface IQuizJob {
