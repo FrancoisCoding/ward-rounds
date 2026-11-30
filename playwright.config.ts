@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  use: { baseURL: 'http://127.0.0.1:3137' },
+  testMatch: '**/*.spec.ts',
+  use: { baseURL: 'http://127.0.0.1:3141' },
   projects: [
     { name: 'desktop', use: devices['Desktop Chrome'] },
     { name: 'tablet', use: { ...devices['Desktop Chrome'], viewport: {
@@ -10,9 +11,20 @@ export default defineConfig({
     }, hasTouch: true } },
     { name: 'phone', use: devices['Pixel 7'] },
   ],
-  webServer: {
-    command: 'npm run dev -- --hostname 127.0.0.1 --port 3137',
-    url: 'http://127.0.0.1:3137',
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'node tests/study-provider.mjs',
+      url: 'http://127.0.0.1:3139/health',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3141',
+      url: 'http://127.0.0.1:3141',
+      env: {
+        SUPABASE_PROJECT_URL: 'http://127.0.0.1:3139',
+        SUPABASE_PUBLISHABLE_KEY: 'local-browser-test',
+      },
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });
