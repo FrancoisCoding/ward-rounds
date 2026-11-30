@@ -26,7 +26,7 @@ export async function createStudyDatabase(includeQuiz = false, includeSavedPlay 
   const scripts = ['202611290001_study_sets.sql'];
   if (includeQuiz) scripts.push('202611300001_quiz_generation.sql');
   if (includeSavedPlay) scripts.push('202611300002_saved_ward_play.sql',
-    '202611300003_ward_start_receipts.sql');
+    '202611300003_ward_start_receipts.sql', '202611300004_solo_scoreboard.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

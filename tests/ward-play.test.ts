@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
 import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
-import { changeAttempt, getAttempt, getWardMap, startWard } from '../lib/server/ward-play';
+import {
+  changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
+} from '../lib/server/ward-play';
 import { createStudyDatabase } from './study-database-fixture.mjs';
 
 const owner = '10000000-0000-4000-8000-000000000001';
@@ -36,6 +38,7 @@ async function fixture() {
       ...[3, 4, 5].map(index => ({ ...base, id: `question-${index}` })),
       { ...base, id: 'question-6', format: 'short_response', topic: 'Teaching', choices: [],
         correctChoiceIds: [], rubric: [{ criterion: 'Describe a relevant change', weight: 100 }] },
+      { ...base, id: 'question-7', topic: 'Follow-up' },
     ],
   };
   await database.query(`
@@ -46,7 +49,7 @@ async function fixture() {
   return { database, server: database as unknown as Pick<Pool, 'query'> };
 }
 
-test('resumes one saved ward, grades exact selections, and unlocks at 80%', async context => {
+test('saves timers and points, keeps older history, and unlocks by accuracy', async context => {
   const { database, server } = await fixture();
   context.after(() => database.close());
   assert.equal((await getWardMap(server, owner, quizId)).wards[1].isUnlocked, false);
@@ -58,10 +61,19 @@ test('resumes one saved ward, grades exact selections, and unlocks at 80%', asyn
   ]);
   assert.equal(ids[0], ids[1]);
   const id = ids[0];
+  await assert.rejects(getAttempt(server, owner, id, studySet), { status: 404 });
+  await assert.rejects(changeAttempt(server, owner, id, {
+    action: 'answer', questionId: 'question-1', choiceIds: ['choice-1'], response: '',
+  }), { status: 409 });
   const started = await getAttempt(server, owner, id);
-  assert.equal(started.timed, true);
+  assert.ok(started.questionStartedAt);
+  assert.ok(started.questionElapsedMs !== null);
+  assert.equal((await getAttempt(server, owner, id)).questionStartedAt, started.questionStartedAt);
   assert.equal(started.feedback, null);
   assert.equal('correctChoiceIds' in started.question, false);
+  await assert.rejects(changeAttempt(server, owner, id, {
+    action: 'answer', questionId: 'question-1', choiceIds: ['choice-1'], response: '',
+  }, new Date(Date.parse(started.questionStartedAt) - 1)), { status: 409 });
   await assert.rejects(getAttempt(server, stranger, id), { status: 404 });
   await assert.rejects(getWardMap(server, stranger, quizId), { status: 404 });
   await assert.rejects(changeAttempt(server, owner, id,
@@ -69,10 +81,16 @@ test('resumes one saved ward, grades exact selections, and unlocks at 80%', asyn
 
   for (let index = 1; index <= 5; index += 1) {
     const questionId = `question-${index}`;
+    const current = await getAttempt(server, owner, id);
+    assert.ok(current.questionStartedAt);
+    const elapsed = index === 1 ? 15000 : index === 2 ? 200 : 46000;
+    const submittedAt = new Date(Date.parse(current.questionStartedAt) + elapsed);
     const grade = await changeAttempt(server, owner, id, {
       action: 'answer', questionId, choiceIds: ['choice-1'], response: '',
-    });
+    }, submittedAt);
     assert.equal(grade.feedback?.score, index === 2 ? 0 : 100);
+    assert.equal(grade.feedback?.speedPoints, index === 1 ? 50 : 0);
+    assert.equal(grade.feedback?.elapsedMs, elapsed);
     const resumed = await getAttempt(server, owner, id);
     assert.equal(resumed.cursor, index - 1);
     assert.equal(resumed.feedback?.citations[0].label, 'Notes');
@@ -84,36 +102,70 @@ test('resumes one saved ward, grades exact selections, and unlocks at 80%', asyn
     }
     await changeAttempt(server, owner, id, { action: 'advance', questionId });
   }
-  assert.equal((await getAttempt(server, owner, id)).score, 80);
+  const result = await getAttempt(server, owner, id);
+  assert.equal(result.score, 80);
+  assert.equal(result.totalPoints, 450);
   assert.equal(await startWard(server, owner, quizId, 0, false, repeatedStart), id);
   assert.equal((await getWardMap(server, owner, quizId)).wards[1].isUnlocked, true);
 
-  const hard = await startWard(server, owner, quizId, 1, false);
-  const answer = { action: 'answer', questionId: 'question-6', choiceIds: [],
-    response: 'Explain the new symptom.' } as const;
-  const request = { ...answer, choiceIds: [] };
-  await assert.rejects(changeAttempt(server, owner, hard, request, async () => {
-    throw new Error('Unavailable');
-  }), { status: 503 });
-  assert.equal((await getAttempt(server, owner, hard)).feedback, null);
-  const begun = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-  const grading = changeAttempt(server, owner, hard, request, async () => {
-    begun.resolve();
-    await finish.promise;
-    return { score: 60, rubric: [{ criterion: 'Describe a relevant change', weight: 100,
-      earned: 60, explanation: 'Name the change and what to monitor.' }] };
+  const legacyId = randomUUID();
+  await database.query(`
+    insert into quiz_attempts (id, quiz_id, owner_id, ward_index, question_start, question_count,
+      cursor, timed, answers, score, completed_at, scoring_version)
+    values ($1, $2, $3, 0, 0, 5, 4, false, '[{},{},{},{},{}]', 100, '2025-01-01', 0)
+  `, [legacyId, quizId, owner]);
+  const board = await getWardScoreboard(server, owner, quizId, 0);
+  assert.equal(board.bestPoints, 450);
+  assert.deepEqual(board.recentAttempts.map(row => [row.id, row.accuracy, row.points]), [
+    [id, 80, 450], [legacyId, 100, null],
+  ]);
+  await assert.rejects(getWardScoreboard(server, stranger, quizId, 0), { status: 404 });
+});
+
+test('allows a completed self-review ward to advance without an accuracy score', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  await database.query(`
+    insert into quiz_attempts (quiz_id, owner_id, ward_index, question_start, question_count,
+      cursor, timed, answers, score, completed_at, scoring_version)
+    values ($1, $2, 0, 0, 5, 4, false, '[{},{},{},{},{}]', 100, now(), 0)
+  `, [quizId, owner]);
+  const review = await startWard(server, owner, quizId, 1, true);
+  assert.equal((await getAttempt(server, owner, review)).questionStartedAt, null);
+  const answer = await changeAttempt(server, owner, review, {
+    action: 'answer', questionId: 'question-6', choiceIds: [], response: 'Explain the symptom.',
   });
-  try {
-    await begun.promise;
-    await assert.rejects(changeAttempt(server, owner, hard, request, async () => {
-      assert.fail('Concurrent requests should not run a second grade.');
-    }), { status: 409 });
-  } finally {
-    finish.resolve();
-  }
-  const partial = await grading;
-  assert.equal(partial.feedback?.rubric[0].earned, 60);
-  await changeAttempt(server, owner, hard, { action: 'advance', questionId: 'question-6' });
-  assert.equal((await getAttempt(server, owner, hard)).score, 60);
+  assert.equal(answer.feedback?.rubric[0].criterion, 'Describe a relevant change');
+  assert.equal(answer.totalPoints, null);
+  const result = await changeAttempt(server, owner, review, {
+    action: 'advance', questionId: 'question-6',
+  });
+  assert.ok(result.completedAt);
+  assert.equal(result.score, null);
+  assert.equal((await getWardMap(server, owner, quizId)).wards[2].isUnlocked, true);
+  assert.ok(await startWard(server, owner, quizId, 2, true));
+});
+
+test('keeps awarded rubric grades and ward clocks for older active attempts', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const id = randomUUID();
+  const answer = [{
+    questionId: 'question-6', choiceIds: [], response: 'A prior response.', score: 60,
+    rubric: [{ criterion: 'Describe a relevant change', weight: 100, earned: 60,
+      explanation: 'Include a comparison to baseline.' }],
+  }];
+  await database.query(`
+    insert into quiz_attempts (id, quiz_id, owner_id, ward_index, question_start, question_count,
+      timed, answers, started_at, scoring_version)
+    values ($1, $2, $3, 1, 5, 1, true, $4, now() - interval '10 seconds', 0)
+  `, [id, quizId, owner, JSON.stringify(answer)]);
+  const saved = await getAttempt(server, owner, id);
+  assert.equal(saved.usesSpeedPoints, false);
+  assert.ok(saved.questionElapsedMs !== null && saved.questionElapsedMs >= 10000);
+  assert.equal(saved.feedback?.previousGrade?.[0].earned, 60);
+  const completed = await changeAttempt(server, owner, id,
+    { action: 'advance', questionId: 'question-6' });
+  assert.equal(completed.score, 60);
+  assert.equal(completed.totalPoints, null);
 });

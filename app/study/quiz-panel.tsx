@@ -8,6 +8,7 @@ import {
   difficulties, type IGeneratedQuiz, type IQuizJob, type TDifficulty,
 } from '@/lib/quiz-contract';
 import QuizCitations from '@/app/components/quiz-citations';
+import { soloUrl } from '@/lib/solo-url';
 import { json, send } from './requests';
 
 const labels = {
@@ -192,7 +193,7 @@ export default function QuizPanel({ setId, selectedCount }: {
               {job.error_message && <p className="m-0 text-ward-muted">{job.error_message}</p>}
               {job.status === 'completed' && (
                 <div className="flex flex-wrap items-center gap-4">
-                  <Link href={`/play/${job.id}`} className="primary">Play wards</Link>
+                  <Link href={soloUrl(job.id)} className="primary">Play wards</Link>
                   <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
                       font-bold text-ward-teal underline underline-offset-4"
                     onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
