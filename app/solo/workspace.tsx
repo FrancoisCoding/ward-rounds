@@ -53,12 +53,17 @@ function WardMap({ quizId }: { quizId: string }) {
       <p className="eyebrow"><ClipboardList aria-hidden="true" /> Solo ward map</p>
       <h1 ref={heading} tabIndex={-1}>{map.data.title}</h1>
       <p className="capitalize text-ward-muted">{map.data.difficulty} difficulty</p>
-      <p>Reach {WARD_PASS_SCORE}% accuracy in a scored ward to unlock the next one.</p>
-      {!map.data.wards.length && <p>This quiz has no playable questions. Review its sources.</p>}
+      {!map.data.wards.length && (
+        <p>Wards need at least two questions. Open the quiz in your
+          {' '}<Link href="/study" className="toplink">study library</Link> to review it.</p>
+      )}
       {map.data.wards.length > 0 && (
-        <p className="text-ward-muted">
-          Earn up to 100 extra points for a fast, correct answer. There is no time limit.
-        </p>
+        <>
+          <p>Reach {WARD_PASS_SCORE}% accuracy in a scored ward to unlock the next one.</p>
+          <p className="text-ward-muted">
+            Earn up to 100 extra points for a fast, correct answer. There is no time limit.
+          </p>
+        </>
       )}
       {start.error && <p role="alert">{start.error.message}</p>}
       <ol className="grid gap-3 p-0 [list-style:none]">
@@ -68,8 +73,7 @@ function WardMap({ quizId }: { quizId: string }) {
             <div>
               <h2 className="text-xl">{ward.title}</h2>
               <p className="m-0 text-ward-muted">
-                Ward {ward.index + 1} · {ward.questionCount}
-                {ward.questionCount === 1 ? ' question' : ' questions'}
+                Ward {ward.index + 1} · {ward.questionCount} questions
                 {ward.scoredQuestionCount === 0 && ' · Self-review'}
                 {ward.bestScore !== null && ` · Best ${ward.bestScore}%`}
               </p>
@@ -91,6 +95,20 @@ function WardMap({ quizId }: { quizId: string }) {
           </li>
         ))}
       </ol>
+      {!!map.data.previousAttempts?.length && (
+        <section aria-labelledby="previous-attempts-heading">
+          <h2 id="previous-attempts-heading">Previous attempts</h2>
+          <ul className="grid list-none gap-2 p-0">
+            {map.data.previousAttempts.map(attempt => (
+              <li className={panel} key={attempt.id}>
+                <Link href={soloUrl(quizId, attempt.id)} className="toplink">
+                  {attempt.isComplete ? 'View results' : 'Resume attempt'} · {attempt.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
@@ -279,7 +297,8 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   const board = useQuery({
     queryKey: ['ward-scoreboard', attempt.quizId, attempt.wardIndex, attempt.id, page],
     queryFn: () => send<IWardScoreboard>(
-      `/api/quizzes/${attempt.quizId}/wards?board=${attempt.wardIndex}&page=${page}`,
+      `/api/quizzes/${attempt.quizId}/wards?board=${attempt.wardIndex}&page=${page}`
+        + `&attempt=${attempt.id}`,
     ),
   });
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -383,7 +402,8 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
   if (saved.quizId !== quizId) return <p role="alert">This attempt belongs to another quiz.</p>;
   return (
     <>
-      <p className="eyebrow">Ward {saved.wardIndex + 1}</p>
+      <p className="eyebrow">{saved.isPreviousLayout ? 'Previous attempt'
+        : `Ward ${saved.wardIndex + 1}`}</p>
       <h1>{saved.title}</h1>
       {!saved.completedAt && <Link href={soloUrl(quizId)} className="toplink">Ward map</Link>}
       {update.error && <p role="alert">{update.error.message}</p>}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { IGeneratedQuiz, IQuizQuestion, TDifficulty } from '../quiz-contract';
 import {
-  MAX_WARD_QUESTIONS, WARD_PASS_SCORE, type IAttemptView, type ISavedAnswer,
+  MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, type IAttemptView, type ISavedAnswer,
   type IWardMap, type IWardScoreboard,
 } from '../ward-contract';
 import { scoreSelectedAnswer } from '../solo-scoring';
@@ -39,19 +39,52 @@ const attemptFields = 'id,quiz_id,ward_index,question_start,question_count,curso
   + 'answers,question_started_at,completed_at,score,scoring_version,points_total,'
   + 'clock_timestamp() as read_at';
 
+interface IWardGroup {
+  title: string;
+  start: number;
+  count: number;
+  scoredCount: number;
+}
+
 function groupWards(questions: IQuizQuestion[]) {
-  const wards: { title: string; start: number; count: number; scoredCount: number }[] = [];
-  for (const [index, question] of questions.entries()) {
-    const current = wards.at(-1);
-    const isScored = Number(question.format !== 'short_response');
-    if (current && current.title === question.topic && current.count < MAX_WARD_QUESTIONS) {
-      current.count += 1;
-      current.scoredCount += isScored;
-    } else {
-      wards.push({ title: question.topic, start: index, count: 1, scoredCount: isScored });
+  interface IPlan {
+    next?: IWardGroup;
+    mixedWards: number;
+    wardCount: number;
+  }
+
+  const plans: (IPlan | undefined)[] = [];
+  plans[questions.length] = { mixedWards: 0, wardCount: 0 };
+  for (let start = questions.length - MIN_WARD_QUESTIONS; start >= 0; start -= 1) {
+    for (let count = Math.min(MAX_WARD_QUESTIONS, questions.length - start);
+      count >= MIN_WARD_QUESTIONS; count -= 1) {
+      const remainder = plans[start + count];
+      if (!remainder) continue;
+      const group = questions.slice(start, start + count);
+      const isMixed = group.some(question => question.topic !== group[0].topic);
+      const mixedWards = remainder.mixedWards + Number(isMixed);
+      const wardCount = remainder.wardCount + 1;
+      const previous = plans[start];
+      if (!previous || mixedWards < previous.mixedWards
+        || (mixedWards === previous.mixedWards && wardCount < previous.wardCount)) {
+        plans[start] = {
+          next: { title: isMixed ? 'Mixed topics' : group[0].topic, start, count,
+            scoredCount: group.filter(question => question.format !== 'short_response').length },
+          mixedWards,
+          wardCount,
+        };
+      }
     }
   }
+  const wards: IWardGroup[] = [];
+  for (let ward = plans[0]?.next; ward; ward = plans[ward.start + ward.count]?.next) {
+    wards.push(ward);
+  }
   return wards;
+}
+
+function rangeKey(start: number, count: number) {
+  return `${start}:${count}`;
 }
 
 async function loadQuiz(database: TDatabase, owner: string, id: string) {
@@ -67,47 +100,68 @@ export async function getWardMap(database: TDatabase, owner: string,
   quizId: string): Promise<IWardMap> {
   const { quiz, difficulty } = await loadQuiz(database, owner, quizId);
   const { rows } = await database.query<{
-    ward_index: number; best_score: number | null; active_id: string | null; has_finished: boolean;
+    question_start: number; question_count: number; id: string; best_score: number | null;
+    completed_at: Date | null; has_finished: boolean;
   }>(`
-    select ward_index, max(score) as best_score,
-      bool_or(completed_at is not null) as has_finished,
-      max(id::text) filter (where completed_at is null) as active_id
-    from public.quiz_attempts where owner_id = $1 and quiz_id = $2 group by ward_index
+    select distinct on (question_start, question_count) question_start, question_count,
+      id, completed_at, max(score) over ward as best_score,
+      bool_or(completed_at is not null) over ward as has_finished
+    from public.quiz_attempts where owner_id = $1 and quiz_id = $2
+    window ward as (partition by question_start, question_count)
+    order by question_start, question_count, completed_at desc nulls first, id
   `, [owner, quizId]);
-  const marks = new Map(rows.map(row => [row.ward_index, row]));
+  const marks = new Map(rows.map(row => [rangeKey(row.question_start, row.question_count), row]));
   const wards = groupWards(quiz.questions);
+  const groupedRanges = new Set(wards.map(ward => rangeKey(ward.start, ward.count)));
   return {
     title: quiz.title,
     difficulty,
-    wards: wards.map((ward, index) => ({
-      title: ward.title,
-      index,
-      questionCount: ward.count,
-      scoredQuestionCount: ward.scoredCount,
-      isUnlocked: index === 0 || (wards[index - 1].scoredCount === 0
-        ? marks.get(index - 1)?.has_finished === true
-        : (marks.get(index - 1)?.best_score ?? -1) >= WARD_PASS_SCORE),
-      hasFinished: marks.get(index)?.has_finished ?? false,
-      bestScore: marks.get(index)?.best_score ?? null,
-      activeAttemptId: marks.get(index)?.active_id ?? null,
+    wards: wards.map((ward, index) => {
+      const mark = marks.get(rangeKey(ward.start, ward.count));
+      const priorWard = wards[index - 1];
+      const prior = priorWard && marks.get(rangeKey(priorWard.start, priorWard.count));
+      return {
+        title: ward.title,
+        index,
+        questionCount: ward.count,
+        scoredQuestionCount: ward.scoredCount,
+        isUnlocked: !priorWard || (priorWard.scoredCount === 0
+          ? prior?.has_finished === true : (prior?.best_score ?? -1) >= WARD_PASS_SCORE),
+        hasFinished: mark?.has_finished ?? false,
+        bestScore: mark?.best_score ?? null,
+        activeAttemptId: mark && !mark.completed_at ? mark.id : null,
+      };
+    }),
+    previousAttempts: rows.filter(row => !groupedRanges.has(
+      rangeKey(row.question_start, row.question_count),
+    )).map(row => ({
+      id: row.id,
+      title: quiz.questions[row.question_start]?.topic ?? 'Practice',
+      isComplete: Boolean(row.completed_at),
     })),
   };
 }
 
 export async function getWardScoreboard(database: TDatabase, owner: string, quizId: string,
-  wardIndex: number, page = 0): Promise<IWardScoreboard> {
+  wardIndex: number, page = 0, attemptId?: string): Promise<IWardScoreboard> {
   const { quiz } = await loadQuiz(database, owner, quizId);
-  if (!groupWards(quiz.questions)[wardIndex]) throw new WardPlayError('Ward not found.', 404);
+  const attempt = attemptId ? await readAttempt(database, owner, attemptId) : null;
+  if (attempt && attempt.quiz_id !== quizId) throw new WardPlayError('Ward not found.', 404);
+  const ward = attempt
+    ? { start: attempt.question_start, count: attempt.question_count }
+    : groupWards(quiz.questions)[wardIndex];
+  if (!ward) throw new WardPlayError('Ward not found.', 404);
   const { rows } = await database.query<{
     id: string; score: number | null; points_total: number | null; completed_at: Date;
     best_points: number | null;
   }>(`
     select id, score, points_total, completed_at, max(points_total) over() as best_points
     from public.quiz_attempts
-    where owner_id = $1 and quiz_id = $2 and ward_index = $3 and completed_at is not null
+    where owner_id = $1 and quiz_id = $2 and question_start = $3 and question_count = $4
+      and completed_at is not null
     order by completed_at desc, id
-    limit 6 offset $4
-  `, [owner, quizId, wardIndex, page * 5]);
+    limit 6 offset $5
+  `, [owner, quizId, ward.start, ward.count, page * 5]);
   return {
     bestPoints: rows[0]?.best_points ?? null,
     hasOlderAttempts: rows.length > 5,
@@ -127,12 +181,13 @@ export async function startWard(database: TDatabase, owner: string, quizId: stri
   const ward = wards[wardIndex];
   if (!ward) throw new WardPlayError('Ward not found.', 404);
   if (wardIndex > 0) {
+    const previous = wards[wardIndex - 1];
     const prior = await database.query(`
       select 1 from public.quiz_attempts
-      where owner_id = $1 and quiz_id = $2 and ward_index = $3 and completed_at is not null
-        and (score >= $4 or $5::boolean)
+      where owner_id = $1 and quiz_id = $2 and question_start = $3 and question_count = $4
+        and completed_at is not null and (score >= $5 or $6::boolean)
       limit 1
-    `, [owner, quizId, wardIndex - 1, WARD_PASS_SCORE, wards[wardIndex - 1].scoredCount === 0]);
+    `, [owner, quizId, previous.start, previous.count, WARD_PASS_SCORE, previous.scoredCount === 0]);
     if (!prior.rows.length) throw new WardPlayError('Clear the previous ward first.', 409);
   }
   const { rows } = await database.query<{ id: string }>(
@@ -175,6 +230,10 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     currentQuestion(attempt, quiz);
   const answer = attempt.answers[attempt.cursor];
   const totals = wardTotals(attempt, quiz);
+  const wards = groupWards(quiz.questions);
+  const wardIndex = wards.findIndex(ward =>
+    ward.start === attempt.question_start && ward.count === attempt.question_count,
+  );
   const usesSpeedPoints = attempt.scoring_version === 1;
   const clockStart = attempt.question_started_at ?? (!usesSpeedPoints && attempt.timed
     ? attempt.started_at : null);
@@ -183,8 +242,9 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
   return {
     id: attempt.id,
     quizId: attempt.quiz_id,
-    wardIndex: attempt.ward_index,
-    title: topic,
+    wardIndex: wardIndex < 0 ? attempt.ward_index : wardIndex,
+    isPreviousLayout: wardIndex < 0,
+    title: wards[wardIndex]?.title ?? topic,
     cursor: attempt.cursor,
     questionCount: attempt.question_count,
     questionStartedAt: clockStart ? new Date(clockStart).toISOString() : null,
