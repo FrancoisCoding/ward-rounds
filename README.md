@@ -30,9 +30,10 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
    fixed public origin, set `WARD_ROUNDS_SITE_URL` to that origin.
 4. Open **Study library**, create a set for an exam, and add files or paste notes.
 
-Each file can be up to 6 MB. Use selected pages or chapters for larger documents. Source
-sections retain slide, page, or image labels for later quiz generation. Image-only sections
-show a pending visual reading status. The database password is for administrative access.
+Each file can be up to 50 MB. Files upload directly to private Supabase Storage in resumable
+chunks. The browser shows upload progress before processing the original file. Extracted text
+keeps slide or page references. For scans, photos, and handwritten material, paste a transcript
+as notes to include that content in a quiz. The database password is for administrative access.
 
 ## Generate quizzes
 
@@ -47,10 +48,9 @@ Set `SUPABASE_DATABASE_CA` to the project's server CA PEM with escaped newlines 
 configuration uses a different certificate. Keep database connection strings server-side.
 
 Select the sources and a difficulty in **Study library**, then choose **Generate quiz**.
-A generation can read up to 24 selected sources and 12 MB of combined document and image files.
+The generation spinner stays visible while the quiz is queued or processing. A generation can
+use extracted text from up to 24 selected sources.
 The quiz review includes questions, citations, instructor wording, objective coverage, and gaps.
-A file-backed job that waits longer than 24 hours needs a new generation request so the worker
-receives fresh access to the original files.
 A single worker iteration is available with `npm run worker -- --once`.
 
 ## Play and resume wards

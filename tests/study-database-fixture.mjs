@@ -1,7 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 
-export async function createStudyDatabase(includeQuiz = false, includeSavedPlay = false) {
+export async function createStudyDatabase(includeQuiz = false, includeSavedPlay = false,
+  includeUploads = false) {
   const database = new PGlite();
   await database.exec(`
     create role anon;
@@ -27,6 +28,8 @@ export async function createStudyDatabase(includeQuiz = false, includeSavedPlay 
   if (includeQuiz) scripts.push('202611300001_quiz_generation.sql');
   if (includeSavedPlay) scripts.push('202611300002_saved_ward_play.sql',
     '202611300003_ward_start_receipts.sql', '202611300004_solo_scoreboard.sql');
+  if (includeUploads) scripts.push('202611300005_chunked_source_uploads.sql');
+  if (includeQuiz) scripts.push('202611300006_text_quiz_sources.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

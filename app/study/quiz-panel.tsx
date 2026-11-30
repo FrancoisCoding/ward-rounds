@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpenCheck } from 'lucide-react';
+import { BookOpenCheck, LoaderCircle } from 'lucide-react';
 import Link from 'next/link';
 import {
   difficulties, type IGeneratedQuiz, type IQuizJob, type TDifficulty,
@@ -121,9 +121,10 @@ function isActive(job: IQuizJob) {
   return job.status === 'queued' || job.status === 'processing';
 }
 
-export default function QuizPanel({ setId, selectedCount }: {
+export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   setId: string;
   selectedCount: number;
+  selectedTextCount: number;
 }) {
   const [difficulty, setDifficulty] = useState<TDifficulty>('easy');
   const [openQuizId, setOpenQuizId] = useState<string | null>(null);
@@ -150,15 +151,16 @@ export default function QuizPanel({ setId, selectedCount }: {
       return client.invalidateQueries({ queryKey: jobKey });
     },
   });
-  const canGenerate = selectedCount > 0 && selectedCount <= 24
-    && !jobs.data?.some(isActive) && !generate.isPending;
+  const activeJob = jobs.data?.find(isActive);
+  const isGenerating = generate.isPending || Boolean(activeJob);
+  const canGenerate = selectedTextCount > 0 && selectedCount <= 24 && !isGenerating;
 
   return (
     <section className="rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6"
       aria-labelledby="generation-heading">
       <p className="eyebrow"><BookOpenCheck aria-hidden="true" /> Quiz generation</p>
       <h2 id="generation-heading">Build a practice quiz</h2>
-      <p className="text-ward-muted">Uses the sources selected in this study set.</p>
+      <p className="text-ward-muted">Uses extracted text from your selected sources.</p>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
         event.preventDefault();
         if (canGenerate) {
@@ -177,8 +179,18 @@ export default function QuizPanel({ setId, selectedCount }: {
           {generate.isPending ? 'Queueing…' : 'Generate quiz'}
         </button>
       </form>
-      {(selectedCount === 0 || selectedCount > 24) && (
-        <p className="mt-3 text-ward-muted">Select 1 to 24 sources to generate a quiz.</p>
+      {isGenerating && (
+        <div className="mt-4 flex items-center gap-3 rounded-lg bg-ward-mint px-3 py-2
+            font-bold text-ward-teal" role="status">
+          <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+          {activeJob?.status === 'queued' ? 'Quiz queued. You can come back later.'
+            : 'Generating your quiz…'}
+        </div>
+      )}
+      {(selectedTextCount === 0 || selectedCount > 24) && (
+        <p className="mt-3 text-ward-muted">
+          Select up to 24 sources, including at least one with extracted text.
+        </p>
       )}
       {generate.error && <p role="alert">{generate.error.message}</p>}
       {jobs.error && <p role="alert">{jobs.error.message}</p>}

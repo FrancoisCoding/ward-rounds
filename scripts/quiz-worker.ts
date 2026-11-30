@@ -14,10 +14,9 @@ async function run() {
   const connectionString = process.env.QUIZ_WORKER_DATABASE_URL
     || process.env.SUPABASE_DIRECT_CONNECT_STRING;
   const apiKey = process.env.GEMINI_API_KEY;
-  const supabaseUrl = process.env.SUPABASE_PROJECT_URL;
   const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-  if (!connectionString || !apiKey || !supabaseUrl) {
-    console.error('Set the database URL, Gemini API key, and Supabase project URL.');
+  if (!connectionString || !apiKey) {
+    console.error('Set the database URL and Gemini API key.');
     process.exitCode = 1;
     return;
   }
@@ -31,7 +30,7 @@ async function run() {
   try {
     do {
       try {
-        const processed = await processNextQuiz({ database, apiKey, supabaseUrl, model });
+        const processed = await processNextQuiz({ database, apiKey, model });
         if (once) console.info(processed ? 'Processed one quiz job.' : 'No queued jobs.');
         if (didReportFailure) console.info('Quiz worker reconnected.');
         didReportFailure = false;

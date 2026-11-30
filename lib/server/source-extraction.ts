@@ -1,17 +1,9 @@
 import { XMLParser } from 'fast-xml-parser';
 import { unzipSync } from 'fflate';
 import { getDocumentProxy } from 'unpdf';
-import { MAX_NOTE_LENGTH, type ISourceSection, type IStudySource } from '@/lib/study-contract';
-
-const mimeTypes = {
-  pdf: 'application/pdf',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-  txt: 'text/plain',
-} as const;
+import {
+  MAX_NOTE_LENGTH, sourceMimeType, type ISourceSection, type IStudySource,
+} from '@/lib/study-contract';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const parser = new XMLParser({
@@ -145,11 +137,13 @@ function matchesPrefix(data: Uint8Array, prefix: number[]) {
 }
 
 export async function extractFile(file: File): Promise<IExtractedSource> {
-  const extension = file.name.split('.').at(-1)?.toLowerCase() ?? '';
-  if (!Object.hasOwn(mimeTypes, extension)) throw new Error('Unsupported file type.');
-  const mimeType = mimeTypes[extension as keyof typeof mimeTypes];
-  const data = new Uint8Array(await file.arrayBuffer());
+  return extractSourceBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
 
+export async function extractSourceBytes(filename: string, data: Uint8Array): Promise<IExtractedSource> {
+  const extension = filename.split('.').at(-1)?.toLowerCase() ?? '';
+  const mimeType = sourceMimeType(filename);
+  if (!mimeType) throw new Error('Unsupported file type.');
   if (extension === 'txt') {
     const text = decoder.decode(data);
     if (!text.trim() || text.includes('\u0000')) throw new Error('Expected plain text.');

@@ -3,14 +3,13 @@ import { z } from 'zod';
 import { fail, isSameOrigin, readBody, readJson, reply } from '@/lib/server/http';
 import { extractFile, extractNote } from '@/lib/server/source-extraction';
 import { createSupabase } from '@/lib/server/supabase';
-import { MAX_NOTE_LENGTH, MAX_SOURCE_BYTES } from '@/lib/study-contract';
+import { INLINE_SOURCE_BYTES, MAX_NOTE_LENGTH, STUDY_MATERIALS_BUCKET } from '@/lib/study-contract';
 
-const sourceFields = 'id,title,kind,is_selected,study_source_sections(position,label,status)';
+const sourceFields = 'id,title,kind,is_selected,study_source_sections(position,label,status,has_text)';
 const sourceSelection = z.object({ id: z.uuid(), is_selected: z.boolean() });
 const sourceTitle = z.string().trim().min(1).max(200).refine(value => !value.includes('\0'));
 const noteText = z.string().trim().min(1).max(MAX_NOTE_LENGTH)
   .refine(value => !value.includes('\0'));
-const materialsBucket = 'study-materials';
 
 export async function GET(_request: Request, context: RouteContext<'/api/study-sets/[setId]'>) {
   const { setId } = await context.params;
@@ -41,14 +40,14 @@ export async function POST(request: Request, context: RouteContext<'/api/study-s
   if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) {
     return fail('Send a file or pasted notes.', 415);
   }
-  const body = await readBody(request, MAX_SOURCE_BYTES + 64 * 1024);
-  if (!body) return fail('Choose a file up to 6 MB.', 413);
+  const body = await readBody(request, INLINE_SOURCE_BYTES + 64 * 1024);
+  if (!body) return fail('Use the chunked upload for files above 6 MB.', 413);
   const form = await body.formData().catch(() => null);
   if (!form) return fail('Choose a supported file or paste your notes.', 400);
   const fileValue = form.get('file');
   const file = fileValue instanceof File ? fileValue : null;
-  if (file && (file.size === 0 || file.size > MAX_SOURCE_BYTES)) {
-    return fail('Choose a non-empty file up to 6 MB.', 413);
+  if (file && (file.size === 0 || file.size > INLINE_SOURCE_BYTES)) {
+    return fail('Use the chunked upload for files above 6 MB. Empty files are unsupported.', 413);
   }
   const requestedTitle = form.get('title');
   const title = sourceTitle.safeParse(
@@ -73,7 +72,7 @@ export async function POST(request: Request, context: RouteContext<'/api/study-s
   if (extractedLength > 500_000) return fail('Choose a shorter excerpt.', 422);
   const sourceId = randomUUID();
   const storagePath = file ? `${auth.user.id}/${sourceId}` : null;
-  const bucket = supabase.storage.from(materialsBucket);
+  const bucket = supabase.storage.from(STUDY_MATERIALS_BUCKET);
   if (file && storagePath) {
     const { error } = await bucket.upload(storagePath, file, {
       contentType: extracted.mimeType,

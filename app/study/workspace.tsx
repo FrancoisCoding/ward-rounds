@@ -5,8 +5,10 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BookOpen, FileUp, LibraryBig, NotebookPen } from 'lucide-react';
 import {
-  MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, SUPPORTED_FILES, type IStudySet, type IStudySource,
+  MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, SUPPORTED_FILES,
+  type IStudySet, type IStudySource, type TSourceUploadTicket,
 } from '@/lib/study-contract';
+import { uploadChunks } from './chunked-upload';
 import QuizPanel from './quiz-panel';
 import { json, send } from './requests';
 
@@ -108,7 +110,7 @@ function SourceList({ detail, onReplace }: {
     : source);
   const count = sources.filter(source => source.is_selected).length;
   const requiresReview = detail.study_sources.some(source =>
-    source.study_source_sections.some(section => section.status !== 'ready'),
+    source.study_source_sections.some(section => !section.has_text),
   );
 
   return (
@@ -117,7 +119,8 @@ function SourceList({ detail, onReplace }: {
       <p className="text-ward-muted" aria-live="polite">{count} selected for quiz generation</p>
       {requiresReview && (
         <p className="text-ward-muted" role="status">
-          Some sections need visual reading or a clearer source. Open a source to review it.
+          Some sections have no extracted text. For scans or photos, paste the text as notes
+          to include it in a quiz.
         </p>
       )}
       <ErrorMessage error={selection.error} />
@@ -143,11 +146,10 @@ function SourceList({ detail, onReplace }: {
                 {source.study_source_sections.toSorted((a, b) => a.position - b.position)
                   .map(section => (
                     <li key={section.position}>
-                      {section.label} · {section.status === 'ready'
-                        ? source.kind === 'pdf' ? 'Text extracted, visual details pending'
-                          : 'Text extracted'
+                      {section.label} · {section.has_text
+                        ? 'Text extracted'
                         : section.status === 'unreadable' ? 'Could not read'
-                        : 'Visual reading pending'}
+                        : 'No extracted text'}
                     </li>
                   ))}
               </ul>
@@ -171,19 +173,48 @@ function AddSource({ setId, replacement, onReplaceFinished }: {
   onReplaceFinished: () => void;
 }) {
   const [mode, setMode] = useState<'file' | 'text'>(replacement?.kind === 'text' ? 'text' : 'file');
+  const [progress, setProgress] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const activeUpload = useRef<AbortController | null>(null);
+  const pendingUpload = useRef<{ signature: string; id: string } | null>(null);
   const client = useQueryClient();
   const addSource = useMutation({
-    mutationFn: (data: FormData) => send(`/api/study-sets/${setId}`, {
-      method: 'POST',
-      body: data,
-    }),
+    mutationFn: async (data: FormData) => {
+      const controller = new AbortController();
+      activeUpload.current = controller;
+      const { signal } = controller;
+      const setEndpoint = `/api/study-sets/${setId}`;
+      const file = data.get('file');
+      setProgress(null);
+      if (!(file instanceof File)) {
+        return send(setEndpoint, { method: 'POST', body: data, signal });
+      }
+      const details = {
+        filename: file.name,
+        title: String(data.get('title') ?? '').trim(),
+        byteCount: file.size,
+        replacesId: replacement?.id ?? null,
+      };
+      const signature = JSON.stringify([details, file.lastModified]);
+      if (pendingUpload.current?.signature !== signature) {
+        pendingUpload.current = { signature, id: crypto.randomUUID() };
+      }
+      setProgress(0);
+      const uploadEndpoint = `${setEndpoint}/uploads`;
+      const ticket = await send<TSourceUploadTicket>(uploadEndpoint, {
+        ...json('POST', { ...details, id: pendingUpload.current.id }), signal,
+      });
+      if (!ticket.isStored) await uploadChunks(file, ticket, signal, setProgress);
+      setProgress(100);
+      return send(uploadEndpoint, { ...json('PATCH', { id: ticket.id }), signal });
+    },
     onSuccess: () => client.invalidateQueries({ queryKey: ['study-set', setId] }),
   });
 
   useEffect(() => {
     if (replacement) heading.current?.focus();
   }, [replacement]);
+  useEffect(() => () => activeUpload.current?.abort(), []);
 
   function handleAddSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -192,6 +223,8 @@ function AddSource({ setId, replacement, onReplaceFinished }: {
     if (replacement) data.set('replacesId', replacement.id);
     addSource.mutate(data, {
       onSuccess: () => {
+        pendingUpload.current = null;
+        setProgress(null);
         form.reset();
         if (replacement) onReplaceFinished();
       },
@@ -226,22 +259,22 @@ function AddSource({ setId, replacement, onReplaceFinished }: {
         <label className={field}>
           {mode === 'file' ? 'Source title (optional)' : 'Source title'}
           <input className={inputStyle} name="title" maxLength={200} required={mode === 'text'}
-            defaultValue={replacement?.title} />
+            defaultValue={replacement?.title} readOnly={addSource.isPending} />
         </label>
         {mode === 'file' ? (
           <label className={field}>
             File
             <input className={`${inputStyle} file:mr-3 file:font-bold`} type="file"
-              name="file" accept={SUPPORTED_FILES} required
+              name="file" accept={SUPPORTED_FILES} required disabled={addSource.isPending}
               aria-describedby="file-types"
               onChange={event => {
                 const size = event.target.files?.[0]?.size ?? 0;
                 event.target.setCustomValidity(size > MAX_SOURCE_BYTES
-                  ? 'Choose a file up to 6 MB.'
+                  ? 'Choose a file up to 50 MB.'
                   : '');
               }} />
             <span className="font-normal text-ward-muted" id="file-types">
-              PPTX, PDF, JPG, PNG, WebP, or TXT. Up to 6 MB per file.
+              PPTX, PDF, JPG, PNG, WebP, or TXT. Up to 50 MB per file.
             </span>
           </label>
         ) : (
@@ -250,6 +283,14 @@ function AddSource({ setId, replacement, onReplaceFinished }: {
             <textarea className={inputStyle} name="text" maxLength={MAX_NOTE_LENGTH}
               required rows={5} />
           </label>
+        )}
+        {addSource.isPending && progress !== null && (
+          <div className="mb-3">
+            <p role="status" className="mb-1 text-sm font-bold">
+              {progress === 100 ? 'Processing your file…' : 'Uploading in chunks…'}
+            </p>
+            <progress aria-label="File upload progress" max={100} value={progress} />
+          </div>
         )}
         <ErrorMessage error={addSource.error} />
         {addSource.isSuccess && <p role="status">Source added.</p>}
@@ -377,7 +418,9 @@ function StudyLibrary({ email }: { email: string }) {
                 }} />
               <QuizPanel key={details.data.id} setId={details.data.id}
                 selectedCount={details.data.study_sources.filter(source => source.is_selected)
-                  .length} />
+                  .length}
+                selectedTextCount={details.data.study_sources.filter(source => source.is_selected
+                  && source.study_source_sections.some(section => section.has_text)).length} />
             </>
           )}
         </div>
