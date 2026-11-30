@@ -254,8 +254,19 @@ async function handleRequest(request, response) {
     jobs.set(input.request_id, {
       owner, setId: input.set_id, reads: 0,
       difficulty: input.quiz_difficulty, id: input.request_id,
+      status: entry.set.title === 'Manage generation exam' ? 'queued' : null,
     });
     return send(response, 200, input.request_id);
+  }
+  if (url.pathname === '/rest/v1/rpc/manage_quiz_generation') {
+    const input = JSON.parse(await body(request));
+    const job = jobs.get(input.quiz_id);
+    if (job?.owner !== owner || job?.setId !== input.set_id) {
+      return send(response, 404, { code: 'P0002' });
+    }
+    if (input.action === 'cancel') job.status = 'cancelled';
+    if (input.action === 'delete') jobs.delete(job.id);
+    return send(response, 200, null);
   }
   if (url.pathname === '/rest/v1/quiz_generation_requests') {
     const setId = url.searchParams.get('study_set_id')?.slice(3);
@@ -267,12 +278,14 @@ async function handleRequest(request, response) {
     const setId = url.searchParams.get('study_set_id')?.slice(3);
     const id = url.searchParams.get('id')?.slice(3);
     const visible = [...jobs.values()].filter(job => job.owner === owner && job.setId === setId
-      && (!id || job.id === id));
+      && (!id || job.id === id)
+      && (!url.searchParams.has('status') || (job.status ?? 'completed') === 'completed'));
     return send(response, 200, visible.map(job => {
       job.reads += 1;
-      const time = new Date().toISOString();
+      const time = new Date(Date.now() - (job.status === 'queued' ? 60_000 : 0)).toISOString();
       return {
-        id: job.id, difficulty: job.difficulty, status: job.reads > 1 ? 'completed' : 'queued',
+        id: job.id, difficulty: job.difficulty,
+        status: job.status ?? (job.reads > 1 ? 'completed' : 'queued'),
         created_at: time, updated_at: time, error_message: null,
         ...(id ? { quiz: {
           title: 'Clinical cues practice',

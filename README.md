@@ -37,9 +37,12 @@ as notes to include that content in a quiz. The database password is for adminis
 
 ## Generate quizzes
 
-Set `GEMINI_API_KEY` and start the worker with `npm run worker` in a separate process. Keep the
-worker running when the web app is deployed. It polls the saved queue, so students can leave
-the study library while Gemini is working. Set `GEMINI_MODEL` to override the default Flash model.
+Set `GEMINI_API_KEY` on the web server. The app dispatches queued work after responding, so
+students can leave the study library while Gemini is working. Reopening the library can
+recover queued work after an interruption. Set `GEMINI_MODEL` to override the default Flash model.
+When the default Flash model has a temporary error, retries use Gemini Flash-Lite.
+To use a separate queue worker, set `QUIZ_RUNNER=standalone` on the web server and keep
+`npm run worker` running in a separate process with the same database and Gemini settings.
 On hosts without access to the direct database address, set `QUIZ_WORKER_DATABASE_URL` to the
 project's **session** pooler connection string. This value can also be used by `db:migrate`.
 Remote database connections use verified TLS. Hosted Supabase endpoints use the
@@ -51,6 +54,8 @@ Select the sources and a difficulty in **Study library**, then choose **Generate
 The generation spinner stays visible while the quiz is queued or processing. A generation can
 use extracted text from up to 24 selected sources.
 The quiz review includes questions, citations, instructor wording, objective coverage, and gaps.
+Use **Cancel generation** on queued or running work. **Delete quiz** permanently removes the
+quiz and its saved attempts and scores.
 A single worker iteration is available with `npm run worker -- --once`.
 
 ## Play and resume wards

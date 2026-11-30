@@ -55,34 +55,41 @@ export async function processNextQuiz(options: {
   apiKey: string;
   model: string;
   fetcher?: typeof fetch;
+  target?: { id: string; ownerId: string; setId: string };
 }) {
-  const { database, apiKey, model, fetcher = fetch } = options;
+  const { database, apiKey, model, fetcher = fetch, target } = options;
   const lease = randomUUID();
+  const scope = [target?.id ?? null, target?.ownerId ?? null, target?.setId ?? null];
   await database.query(`
     update public.quiz_generation_jobs set status = 'failed',
       error_message = 'Generation was interrupted. Try again.', lease_id = null,
       lease_expires_at = null, storage_tokens = '{}', updated_at = now()
     where status = 'processing' and lease_expires_at <= now() and attempts >= 3
-  `);
+      and ($1::uuid is null or (id = $1 and owner_id = $2 and study_set_id = $3))
+  `, scope);
   const claim = (await database.query<IClaim>(`
     with next_job as (
       select id from public.quiz_generation_jobs
-      where (status = 'queued' and available_at <= now())
-        or (status = 'processing' and lease_expires_at <= now())
+      where ((status = 'queued' and available_at <= now())
+        or (status = 'processing' and lease_expires_at <= now()))
+        and ($2::uuid is null or (id = $2 and owner_id = $3 and study_set_id = $4))
       order by available_at, created_at
       limit 1 for update skip locked
     )
     update public.quiz_generation_jobs job set status = 'processing', lease_id = $1,
-      lease_expires_at = now() + interval '10 minutes', attempts = job.attempts + 1,
+      lease_expires_at = now() + interval '2 minutes', attempts = job.attempts + 1,
       updated_at = now()
     from next_job where job.id = next_job.id
     returning job.id, job.owner_id, job.source_ids, job.difficulty, job.attempts
-  `, [lease])).rows[0];
+  `, [lease, ...scope])).rows[0];
   if (!claim) return false;
   try {
     const sources = await loadSources(database, claim);
-    const quiz = await generateQuiz({ sources, difficulty: claim.difficulty, apiKey, model,
-      fetcher });
+    const attemptModel = model === 'gemini-flash-latest' && claim.attempts > 1
+      ? 'gemini-3.5-flash-lite' : model;
+    const quiz = await generateQuiz({
+      sources, difficulty: claim.difficulty, apiKey, model: attemptModel, fetcher,
+    });
     await database.query(`
       update public.quiz_generation_jobs set status = 'completed', quiz = $3,
         lease_id = null, lease_expires_at = null, storage_tokens = '{}', updated_at = now()
@@ -95,6 +102,8 @@ export async function processNextQuiz(options: {
     const retry = transient && claim.attempts < 3;
     const message = error instanceof SourceReadError ? error.message : transient
       ? 'Gemini is temporarily unavailable. Try again in a few minutes.'
+      : error instanceof GeminiRequestError
+        ? 'Gemini rejected this generation request. Try again later.'
       : 'Could not verify a grounded quiz. Try again with clearer material or fewer sources.';
     await database.query(`
       update public.quiz_generation_jobs set status = $3, error_message = $4,

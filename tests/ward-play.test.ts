@@ -49,6 +49,18 @@ async function fixture() {
   return { database, server: database as unknown as Pick<Pool, 'query'> };
 }
 
+test('deletes a finished quiz and its saved ward attempts', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const attempt = await startWard(server, owner, quizId, 0, false, randomUUID());
+  await database.exec('set role authenticated');
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [owner]);
+  await database.query("select public.manage_quiz_generation($1, $2, 'delete')", [studySet, quizId]);
+  await database.exec('reset role');
+  await assert.rejects(getWardMap(server, owner, quizId), { status: 404 });
+  await assert.rejects(getAttempt(server, owner, attempt), { status: 404 });
+});
+
 test('saves timers and points, keeps older history, and unlocks by accuracy', async context => {
   const { database, server } = await fixture();
   context.after(() => database.close());

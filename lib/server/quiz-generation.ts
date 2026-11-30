@@ -3,6 +3,11 @@ import type { IGeneratedQuiz, IQuizCitation, IQuizQuestion, TDifficulty } from '
 
 const title = z.string().trim().min(1).max(180);
 const paragraph = z.string().trim().min(1).max(2400);
+const formats = {
+  easy: ['multiple_choice'],
+  medium: ['multiple_choice', 'select_all'],
+  hard: ['multiple_choice', 'select_all', 'short_response'],
+} as const;
 const locator = z.object({ sourceId: z.uuid(), position: z.number().int().min(1).max(250) });
 const cited = locator.extend({
   evidence: z.string().trim().min(3).max(500),
@@ -12,7 +17,7 @@ const question = z.object({
   prompt: paragraph,
   originalPrompt: paragraph.nullable(),
   originalOrder: z.number().int().min(1).max(1000).nullable(),
-  format: z.enum(['multiple_choice', 'select_all', 'short_response']),
+  format: z.enum(formats.hard),
   topic: title,
   skill: title,
   choices: z.array(title).max(7),
@@ -75,12 +80,9 @@ function validateQuiz(raw: z.infer<typeof output>, difficulty: TDifficulty, mode
 
   const inherited = new Set<string>();
   function validateQuestion(value: TRawQuestion, index: number) {
-    const allowedFormats = difficulty === 'hard' ? ['multiple_choice', 'select_all',
-      'short_response'] : difficulty === 'medium' ? ['multiple_choice', 'select_all']
-      : ['multiple_choice'];
-    if (!allowedFormats.includes(value.format)
-      || (value.originalPrompt === null) !== (value.originalOrder === null)) {
-      throw new Error('A question format or source order was invalid.');
+    const allowedFormats: readonly string[] = formats[difficulty];
+    if (!allowedFormats.includes(value.format)) {
+      throw new Error('A question format was invalid.');
     }
     const uniqueChoices = new Set(value.choices.map(normalized));
     const correct = new Set(value.correctChoices);
@@ -98,14 +100,14 @@ function validateQuiz(raw: z.infer<typeof output>, difficulty: TDifficulty, mode
     }
     const first = sourceLocation(value.citations[0]);
     let textOffset = -1;
-    if (value.originalPrompt && value.originalOrder !== null) {
-      const key = `${first.source.id}:${first.section.position}:${value.originalOrder}`;
-      if (inherited.has(key)) throw new Error('A source question order was duplicated.');
-      inherited.add(key);
+    if (value.originalPrompt) {
       textOffset = normalized(first.section.body ?? '').indexOf(normalized(value.originalPrompt));
       if (textOffset < 0) {
         throw new Error('An instructor question did not match its source wording.');
       }
+      const key = `${first.source.id}:${first.section.position}:${textOffset}`;
+      if (inherited.has(key)) throw new Error('A source question order was duplicated.');
+      inherited.add(key);
     }
     const item: IQuizQuestion = {
       id: `question-${index + 1}`,
@@ -121,17 +123,14 @@ function validateQuiz(raw: z.infer<typeof output>, difficulty: TDifficulty, mode
       tip: value.tip,
       citations: value.citations.map(citation),
     };
-    return { item, sourceIndex: first.index, position: first.section.position,
-      originalOrder: value.originalOrder, textOffset };
+    return { item, sourceIndex: first.index, position: first.section.position, textOffset };
   }
 
   const ordered = raw.questions.map(validateQuestion).sort((left, right) => {
-    if (left.originalOrder === null) return right.originalOrder === null ? 0 : 1;
-    if (right.originalOrder === null) return -1;
+    if (left.textOffset < 0) return right.textOffset < 0 ? 0 : 1;
+    if (right.textOffset < 0) return -1;
     return left.sourceIndex - right.sourceIndex || left.position - right.position
-      || (left.textOffset >= 0 && right.textOffset >= 0
-        ? left.textOffset - right.textOffset : 0)
-      || left.originalOrder - right.originalOrder;
+      || left.textOffset - right.textOffset;
   });
   const objectives = raw.objectives.map(objective => {
     if (objective.questionNumbers.some(number => number > raw.questions.length)
@@ -188,10 +187,18 @@ export class GeminiRequestError extends Error {
   }
 }
 
-const vendorSchema = JSON.parse(JSON.stringify(z.toJSONSchema(output), (key, value) =>
-  ['$schema', 'format', 'minLength', 'maxLength', 'exclusiveMinimum'].includes(key)
-    && typeof value !== 'object' ? undefined : value,
-));
+const localOnlyConstraints = new Set([
+  '$schema', 'additionalProperties', 'format', 'pattern', 'minLength', 'maxLength',
+  'minItems', 'maxItems', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum',
+]);
+function providerSchema(difficulty: TDifficulty) {
+  const schema = output.extend({
+    questions: z.array(question.extend({ format: z.enum(formats[difficulty]) })),
+  });
+  return JSON.parse(JSON.stringify(z.toJSONSchema(schema), (key, value) =>
+    localOnlyConstraints.has(key) && typeof value !== 'object' ? undefined : value,
+  ));
+}
 
 export async function generateQuiz(options: {
   sources: IGenerationSource[];
@@ -202,11 +209,6 @@ export async function generateQuiz(options: {
 }) {
   const { sources, difficulty, apiKey, model, fetcher = fetch } = options;
   if (!/^[a-zA-Z0-9._-]{1,80}$/.test(model)) throw new Error('Invalid Gemini model name.');
-  const allowed = {
-    easy: 'multiple_choice',
-    medium: 'multiple_choice and select_all',
-    hard: 'multiple_choice, select_all, and short_response',
-  };
   const parts = sources.map(source => ({ text: JSON.stringify(source) }));
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const response = await fetcher(url, {
@@ -214,15 +216,17 @@ export async function generateQuiz(options: {
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
-      contents: [{ role: 'user', parts: [{ text: `Allowed formats: ${allowed[difficulty]}` },
+      contents: [{ role: 'user', parts: [{ text: `Allowed formats: ${formats[difficulty].join(', ')}` },
         ...parts] }],
       generationConfig: {
         responseMimeType: 'application/json',
-        responseJsonSchema: vendorSchema,
+        responseJsonSchema: providerSchema(difficulty),
+        ...(['gemini-flash-latest', 'gemini-3.8-flash'].includes(model)
+          ? { thinkingConfig: { thinkingLevel: 'LOW' } } : {}),
         maxOutputTokens: 24576,
       },
     }),
-    signal: AbortSignal.timeout(90_000),
+    signal: AbortSignal.timeout(72_000),
   });
   if (!response.ok) throw new GeminiRequestError(response.status);
   const body = await response.json();

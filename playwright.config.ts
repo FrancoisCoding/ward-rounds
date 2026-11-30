@@ -21,6 +21,7 @@ export default defineConfig({
       command: 'node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3141',
       url: 'http://127.0.0.1:3141',
       env: {
+        QUIZ_RUNNER: 'standalone',
         SUPABASE_PROJECT_URL: 'http://127.0.0.1:3139',
         SUPABASE_PUBLISHABLE_KEY: 'local-browser-test',
       },

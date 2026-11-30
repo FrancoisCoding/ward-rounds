@@ -29,7 +29,8 @@ export async function createStudyDatabase(includeQuiz = false, includeSavedPlay 
   if (includeSavedPlay) scripts.push('202611300002_saved_ward_play.sql',
     '202611300003_ward_start_receipts.sql', '202611300004_solo_scoreboard.sql');
   if (includeUploads) scripts.push('202611300005_chunked_source_uploads.sql');
-  if (includeQuiz) scripts.push('202611300006_text_quiz_sources.sql');
+  if (includeQuiz) scripts.push('202611300006_text_quiz_sources.sql',
+    '202611300007_quiz_history_actions.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

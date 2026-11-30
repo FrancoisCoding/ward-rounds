@@ -15,6 +15,42 @@ test('the study library requires sign-in', async ({ page, request }) => {
   expect(accessibility.violations).toEqual([]);
 });
 
+test('cancels a queued quiz, then confirms deletion from history', async ({ page }) => {
+  const session = await page.request.post('/api/session', {
+    data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
+  });
+  expect(session.status()).toBe(200);
+  const created = await page.request.post('/api/study-sets', {
+    data: { title: 'Manage generation exam' },
+  });
+  const { id } = await created.json();
+  const added = await page.request.post(`/api/study-sets/${id}`, {
+    multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
+  });
+  expect(added.status()).toBe(201);
+  await page.goto('/study');
+  const generate = page.getByRole('button', { name: 'Generate quiz', exact: true });
+  const recovery = page.waitForRequest(request => request.method() === 'PATCH'
+    && request.url().endsWith(`/api/study-sets/${id}/quizzes`)
+    && request.postDataJSON().action === 'resume');
+  await generate.click();
+  await recovery;
+  await page.getByRole('button', { name: 'Cancel generation', exact: true }).click();
+  await expect(page.getByText('Easy · Cancelled')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Build a practice quiz' })).toBeFocused();
+  const deleteQuiz = page.getByRole('button', { name: 'Delete quiz', exact: true });
+  page.once('dialog', dialog => dialog.dismiss());
+  await deleteQuiz.click();
+  await expect(deleteQuiz).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await deleteQuiz.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Quiz deleted.' })).toBeVisible();
+  await expect(deleteQuiz).toHaveCount(0);
+  await page.reload();
+  await expect(generate).toBeEnabled();
+  await expect(page.getByRole('list', { name: 'Quiz history' })).toHaveCount(0);
+});
+
 test('rejects cross-origin sign-in posts', async ({ request }) => {
   const response = await request.post('/api/session', {
     headers: { Origin: 'https://example.invalid' },
