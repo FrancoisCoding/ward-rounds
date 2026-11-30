@@ -2,6 +2,7 @@ import type { IQuizQuestion, TDifficulty } from './quiz-contract';
 
 export const WARD_PASS_SCORE = 80;
 export const MAX_WARD_QUESTIONS = 5;
+export const MIN_WARD_QUESTIONS = 2;
 
 export interface IWardSummary {
   index: number;
@@ -18,6 +19,7 @@ export interface IWardMap {
   title: string;
   difficulty: TDifficulty;
   wards: IWardSummary[];
+  previousAttempts: { id: string; title: string; isComplete: boolean }[];
 }
 
 export interface IWardScoreboard {
@@ -48,6 +50,7 @@ export interface IAttemptView {
   id: string;
   quizId: string;
   wardIndex: number;
+  isPreviousLayout: boolean;
   title: string;
   cursor: number;
   questionCount: number;

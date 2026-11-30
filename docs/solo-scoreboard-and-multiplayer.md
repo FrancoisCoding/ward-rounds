@@ -46,6 +46,9 @@ end of a ward. Define the room model, game loop, and scoring rules for future mu
   the first saved answer and points.
 - Keep instructor order and preserve saved attempts. Short responses use unscored self-review
   with the source-backed rubric, rationale, tip, and citations. Gemini generates quizzes.
+- Each ward has two to five questions. Group neighboring topics as needed to avoid one-question
+  wards. If regrouping changes which questions make up a ward, earlier attempts and their own
+  scoreboards remain available under **Previous attempts**.
 - Ward unlock uses at least 80% accuracy across scored questions. Complete a review-only ward
   to continue to the next ward. Show review-only completion without an accuracy percentage.
 - The solo scoreboard shows accuracy, speed, total points, personal best, and recent attempts

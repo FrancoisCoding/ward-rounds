@@ -19,7 +19,11 @@ export async function GET(request: Request, context: RouteContext<'/api/quizzes/
     if (!/^\d{1,2}$/.test(board) || Number(board) > 79) return fail('Ward not found.', 404);
     const page = query.get('page') ?? '0';
     if (!/^\d{1,5}$/.test(page)) return fail('Scoreboard page not found.', 404);
-    return reply(await getWardScoreboard(database, owner, quizId, Number(board), Number(page)));
+    const attemptId = query.get('attempt') ?? undefined;
+    if (attemptId && !z.uuid().safeParse(attemptId).success) return fail('Attempt not found.', 404);
+    return reply(await getWardScoreboard(
+      database, owner, quizId, Number(board), Number(page), attemptId,
+    ));
   });
 }
 

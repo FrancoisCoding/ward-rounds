@@ -60,8 +60,9 @@ A single worker iteration is available with `npm run worker -- --once`.
 
 ## Play and resume wards
 
-Choose **Play wards** on a finished quiz to enter solo play. Wards preserve source order and
-group up to five consecutive questions on one topic. Reach 80% accuracy on scored questions to
+Choose **Play wards** on a finished quiz to enter solo play. Each ward has two to five questions
+in source order. A ward can combine topics to keep questions together. Previously saved attempts
+remain available. Reach 80% accuracy on scored questions to
 unlock the next ward. The count-up timer and answers persist across devices. Correct selections
 earn up to 100 speed points in addition to 100 accuracy points. Review the scoreboard after a ward
 to compare total points with past attempts. Short responses use an unscored rubric review.

@@ -38,7 +38,10 @@ async function fixture() {
       ...[3, 4, 5].map(index => ({ ...base, id: `question-${index}` })),
       { ...base, id: 'question-6', format: 'short_response', topic: 'Teaching', choices: [],
         correctChoiceIds: [], rubric: [{ criterion: 'Describe a relevant change', weight: 100 }] },
-      { ...base, id: 'question-7', topic: 'Follow-up' },
+      { ...base, id: 'question-7', format: 'short_response', topic: 'Teaching', choices: [],
+        correctChoiceIds: [], rubric: [{ criterion: 'Describe a relevant change', weight: 100 }] },
+      { ...base, id: 'question-8', topic: 'Follow-up' },
+      { ...base, id: 'question-9', topic: 'Follow-up' },
     ],
   };
   await database.query(`
@@ -46,8 +49,62 @@ async function fixture() {
       status, source_ids, storage_tokens, quiz)
     values ($1,$2,$3,'hard','completed',$4,'{}',$5)
   `, [quizId, owner, studySet, [sourceId], JSON.stringify(quiz)]);
-  return { database, server: database as unknown as Pick<Pool, 'query'> };
+  return { database, quiz, server: database as unknown as Pick<Pool, 'query'> };
 }
+
+test('groups mismatched topics and rebalances a full ward followed by one question',
+  async context => {
+    const { database, quiz, server } = await fixture();
+    context.after(() => database.close());
+    const replaceQuestions = (questions: IQuizQuestion[]) => database.query(
+      'update quiz_generation_jobs set quiz = $2 where id = $1',
+      [quizId, JSON.stringify({ ...quiz, questions })],
+    );
+    const counts = async () => (await getWardMap(server, owner, quizId)).wards
+      .map(ward => ward.questionCount);
+    await replaceQuestions([base]);
+    assert.deepEqual(await counts(), []);
+    await assert.rejects(startWard(server, owner, quizId, 0, false), { status: 404 });
+
+    await replaceQuestions(Array.from({ length: 6 }, (_, index) => ({
+      ...base, id: `question-${index + 1}`,
+    })));
+    assert.deepEqual(await counts(), [4, 2]);
+    const first = await startWard(server, owner, quizId, 0, false);
+    assert.equal((await getAttempt(server, owner, first)).questionCount, 4);
+    assert.equal((await getAttempt(server, owner, first)).question.id, 'question-1');
+  });
+
+test('groups a three-topic quiz into one ward and keeps prior one-question attempts separate',
+  async context => {
+    const { database, quiz, server } = await fixture();
+    context.after(() => database.close());
+    const questions = [base, { ...base, id: 'question-2', topic: 'Teaching' },
+      { ...base, id: 'question-3', topic: 'Follow-up' }];
+    await database.query('update quiz_generation_jobs set quiz = $2 where id = $1',
+      [quizId, JSON.stringify({ ...quiz, questions })]);
+    const previous = randomUUID();
+    const finished = randomUUID();
+    await database.query(`
+      insert into quiz_attempts (id, quiz_id, owner_id, ward_index, question_start, question_count,
+        timed, answers, completed_at, score, points_total, scoring_version)
+      values ($1,$3,$4,0,0,1,false,'[]',null,null,null,1),
+        ($2,$3,$4,1,1,1,false,'[{}]',now(),100,200,1)
+    `, [previous, finished, quizId, owner]);
+    const map = await getWardMap(server, owner, quizId);
+    assert.deepEqual(map.wards.map(ward => [ward.title, ward.questionCount, ward.bestScore]),
+      [['Mixed topics', 3, null]]);
+    assert.deepEqual(map.previousAttempts.map(attempt => [attempt.id, attempt.isComplete]),
+      [[previous, false], [finished, true]]);
+    const previousAttempt = await getAttempt(server, owner, previous);
+    assert.equal(previousAttempt.isPreviousLayout, true);
+    assert.equal(previousAttempt.questionCount, 1);
+    const next = await startWard(server, owner, quizId, 0, true);
+    assert.notEqual(next, previous);
+    assert.equal((await getAttempt(server, owner, next)).questionCount, 3);
+    assert.deepEqual((await getWardScoreboard(server, owner, quizId, 0)).recentAttempts, []);
+    assert.equal((await getWardScoreboard(server, owner, quizId, 1, 0, finished)).bestPoints, 200);
+  });
 
 test('deletes a finished quiz and its saved ward attempts', async context => {
   const { database, server } = await fixture();
@@ -149,8 +206,14 @@ test('allows a completed self-review ward to advance without an accuracy score',
   });
   assert.equal(answer.feedback?.rubric[0].criterion, 'Describe a relevant change');
   assert.equal(answer.totalPoints, null);
+  const reviewNext = await changeAttempt(server, owner, review,
+    { action: 'advance', questionId: 'question-6' });
+  assert.equal(reviewNext.question.id, 'question-7');
+  await changeAttempt(server, owner, review, {
+    action: 'answer', questionId: 'question-7', choiceIds: [], response: 'Explain the change.',
+  });
   const result = await changeAttempt(server, owner, review, {
-    action: 'advance', questionId: 'question-6',
+    action: 'advance', questionId: 'question-7',
   });
   assert.ok(result.completedAt);
   assert.equal(result.score, null);

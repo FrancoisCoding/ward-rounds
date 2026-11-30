@@ -9,9 +9,10 @@ test('counts up, resumes the score after reload, and shows recent attempts',
   async ({ page }) => {
     let hasStarted = false;
     const attempt: IAttemptView = {
-      id: attemptId, quizId, wardIndex: 0, title: 'Assessment', cursor: 0, questionCount: 1,
+      id: attemptId, quizId, wardIndex: 0, isPreviousLayout: false,
+      title: 'Assessment', cursor: 0, questionCount: 2,
       questionStartedAt: null, questionElapsedMs: null, completedAt: null, score: null,
-      scoredQuestionCount: 1,
+      scoredQuestionCount: 2,
       accuracyPoints: 0, speedPoints: 0, totalPoints: 0, usesSpeedPoints: true,
       question: { id: 'question-1', topic: 'Assessment', format: 'multiple_choice',
         prompt: 'Which cue is new?', choices: [
@@ -28,23 +29,25 @@ test('counts up, resumes the score after reload, and shows recent attempts',
         await route.fulfill({ status: 201, json: { id: attemptId } });
         return;
       }
-      await route.fulfill({ json: { title: 'Clinical cues practice', difficulty: 'easy', wards: [
-        { index: 0, title: 'Assessment', questionCount: 1, scoredQuestionCount: 1,
+      await route.fulfill({ json: { title: 'Clinical cues practice', difficulty: 'easy',
+        previousAttempts: [], wards: [
+        { index: 0, title: 'Assessment', questionCount: 2, scoredQuestionCount: 2,
           isUnlocked: true, hasFinished: Boolean(attempt.completedAt),
           bestScore: attempt.score, activeAttemptId: hasStarted && !attempt.completedAt
             ? attemptId : null },
-        { index: 1, title: 'Teaching', questionCount: 1, scoredQuestionCount: 1,
+        { index: 1, title: 'Teaching', questionCount: 2, scoredQuestionCount: 2,
           isUnlocked: Boolean(attempt.completedAt), hasFinished: false,
           bestScore: null, activeAttemptId: null },
       ] } });
     });
-    await page.route(new RegExp(`/api/quizzes/${quizId}/wards\\?board=0&page=0$`), route =>
-      route.fulfill({ json: { bestPoints: 160, hasOlderAttempts: true, recentAttempts: [
-        { id: attemptId, accuracy: 100, points: 160, completedAt: new Date().toISOString() },
+    const scoreboardPath = `/api/quizzes/${quizId}/wards\\?board=0`;
+    await page.route(new RegExp(`${scoreboardPath}&page=0&attempt=${attemptId}$`), route =>
+      route.fulfill({ json: { bestPoints: 320, hasOlderAttempts: true, recentAttempts: [
+        { id: attemptId, accuracy: 100, points: 320, completedAt: new Date().toISOString() },
       ] } }),
     );
-    await page.route(new RegExp(`/api/quizzes/${quizId}/wards\\?board=0&page=1$`), route =>
-      route.fulfill({ json: { bestPoints: 160, hasOlderAttempts: false, recentAttempts: [
+    await page.route(new RegExp(`${scoreboardPath}&page=1&attempt=${attemptId}$`), route =>
+      route.fulfill({ json: { bestPoints: 320, hasOlderAttempts: false, recentAttempts: [
         { id: quizId, accuracy: 80, points: null, completedAt: '2025-01-01T12:00:00Z' },
       ] } }),
     );
@@ -55,20 +58,24 @@ test('counts up, resumes the score after reload, and shows recent attempts',
       }
       if (route.request().method() === 'PATCH') {
         const input = route.request().postDataJSON();
-        expect(input.questionId).toBe('question-1');
+        expect(input.questionId).toBe(attempt.question.id);
         if (input.action === 'answer') {
           expect(input.choiceIds).toEqual(['choice-1']);
           attempt.feedback = {
-            questionId: 'question-1', choiceIds: input.choiceIds, response: '', score: 100,
+            questionId: attempt.question.id, choiceIds: input.choiceIds, response: '', score: 100,
             elapsedMs: 12000, speedPoints: 60,
             rubric: [], correctChoiceIds: ['choice-1'],
             rationale: 'Assess the change from baseline.', tip: 'Find what changed.',
             citations: [{ sourceId: quizId, sourceTitle: 'Lecture notes', position: 1,
               label: 'Notes', evidence: 'Assess the change from baseline.' }],
           };
-          attempt.accuracyPoints = 100;
-          attempt.speedPoints = 60;
-          attempt.totalPoints = 160;
+          attempt.accuracyPoints += 100;
+          attempt.speedPoints += 60;
+          attempt.totalPoints = attempt.accuracyPoints + attempt.speedPoints;
+        } else if (attempt.cursor === 0) {
+          attempt.cursor = 1;
+          attempt.question = { ...attempt.question, id: 'question-2', prompt: 'What changed?' };
+          attempt.feedback = null;
         } else {
           attempt.score = 100;
           attempt.completedAt = new Date().toISOString();
@@ -80,6 +87,7 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await page.clock.setFixedTime(new Date('2033-01-01T12:00:00Z'));
     await page.goto(`/play/${quizId}?gameMode=normal`);
     await expect(page).toHaveURL(new RegExp(`/solo\\?quizId=${quizId}$`));
+    await expect(page.getByText('Ward 1 · 2 questions')).toBeVisible();
     await expect(page.getByText('Locked')).toBeVisible();
     await page.getByRole('button', { name: 'Start ward' }).click();
     await expect(page.getByRole('heading', { name: 'Which cue is new?' })).toBeFocused();
@@ -100,10 +108,14 @@ test('counts up, resumes the score after reload, and shows recent attempts',
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
     expect(accessibility.violations).toEqual([]);
+    await page.getByRole('button', { name: 'Next question' }).click();
+    await expect(page.getByRole('heading', { name: 'What changed?' })).toBeFocused();
+    await page.getByRole('radio', { name: 'A new symptom' }).check();
+    await page.getByRole('button', { name: 'Check answer' }).click();
     await page.getByRole('button', { name: 'See results' }).click();
     await expect(page.getByRole('heading', { name: 'Ward cleared' })).toBeFocused();
-    await expect(page.getByText('Personal best · 160 points')).toBeVisible();
-    await expect(page.getByRole('row', { name: /This attempt 100% 160/ })).toBeVisible();
+    await expect(page.getByText('Personal best · 320 points')).toBeVisible();
+    await expect(page.getByRole('row', { name: /This attempt 100% 320/ })).toBeVisible();
     await page.getByRole('button', { name: 'Older attempts' }).click();
     await expect(page.getByText('Accuracy only')).toBeVisible();
     await page.getByRole('link', { name: 'Return to ward map' }).click();
