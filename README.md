@@ -40,7 +40,8 @@ as notes to include that content in a quiz. The database password is for adminis
 Set `GEMINI_API_KEY` on the web server. The app dispatches queued work after responding, so
 students can leave the study library while Gemini is working. Reopening the library can
 recover queued work after an interruption. Set `GEMINI_MODEL` to override the default Flash model.
-When the default Flash model has a temporary error, retries use Gemini Flash-Lite.
+When the default Flash model has a temporary error or produces no verified questions, the
+worker retries with Gemini Flash-Lite and a smaller question target.
 To use a separate queue worker, set `QUIZ_RUNNER=standalone` on the web server and keep
 `npm run worker` running in a separate process with the same database and Gemini settings.
 On hosts without access to the direct database address, set `QUIZ_WORKER_DATABASE_URL` to the
@@ -53,6 +54,9 @@ configuration uses a different certificate. Keep database connection strings ser
 Select the sources and a difficulty in **Study library**, then choose **Generate quiz**.
 The generation spinner stays visible while the quiz is queued or processing. A generation can
 use extracted text from up to 24 selected sources.
+Long decks are processed in ordered groups. Each question needs a verified citation, and the
+quiz preview flags missing coverage when some groups or draft questions could not be included.
+Use **Retry generation** on a failed job to reuse its original sources and difficulty.
 The quiz review includes questions, citations, instructor wording, objective coverage, and gaps.
 Use **Cancel generation** on queued or running work. **Delete quiz** permanently removes the
 quiz and its saved attempts and scores.

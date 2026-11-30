@@ -5,6 +5,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
 import { createStudyDatabase } from './study-database-fixture.mjs';
 import { processNextQuiz } from '../lib/server/quiz-worker';
+import { generateQuiz } from '../lib/server/quiz-generation';
 import type { IGeneratedQuiz } from '../lib/quiz-contract';
 
 const owner = '10000000-0000-4000-8000-000000000001';
@@ -223,7 +224,8 @@ test('scopes resume and cancellation to the owner and discards results after can
       [id])).rows, []);
   });
 
-test('retries temporary provider failures and rejects a fabricated citation', async context => {
+test('recovers from provider errors and keeps verified questions alongside discarded drafts',
+  async context => {
   const database = await fixture();
   context.after(() => database.close());
   const id = await enqueue(database);
@@ -235,8 +237,86 @@ test('retries temporary provider failures and rejects a fabricated citation', as
 
   await database.query('update quiz_generation_jobs set available_at = now() where id = $1', [id]);
   const quiz = rawQuiz();
-  quiz.questions[0].citations[0].evidence = 'This phrase is absent from the notes.';
+  quiz.questions[0].citations = [{ ...quiz.questions[0].citations[0],
+    evidence: 'This phrase is absent from the notes.' }];
   await runWorker(database, async () => stub(quiz));
-  assert.deepEqual((await database.query(query, [id])).rows,
-    [{ status: 'failed', attempts: 2, quiz: null }]);
+  const { rows } = await database.query<{ status: string; attempts: number; quiz: IGeneratedQuiz }>(
+    query, [id],
+  );
+  assert.equal(rows[0].status, 'completed');
+  assert.equal(rows[0].attempts, 2);
+  assert.equal(rows[0].quiz.questions.length, 1);
+  assert.equal(rows[0].quiz.questions[0].prompt, firstPrompt);
+  assert.deepEqual(rows[0].quiz.objectives[0].questionIds, ['question-1']);
+  assert.match(rows[0].quiz.coverageNotes?.[0] ?? '', /could not be verified/);
+});
+
+test('covers all 152 slides in bounded requests and recovers a weak batch', async () => {
+  const attempts = new Map<number, number>();
+  const seen = new Set<number>();
+  const quiz = await generateQuiz({
+    sources: [{
+      id: source, title: '152-slide lecture',
+      sections: Array.from({ length: 152 }, (_, index) => ({
+        position: index + 1, label: `Slide ${index + 1}`, body: evidence, status: 'ready',
+      })),
+    }],
+    apiKey: 'test-key',
+    model: 'gemini-flash-latest',
+    difficulty: 'easy',
+    fetcher: async (_url, init) => {
+      const { contents } = JSON.parse(String(init?.body));
+      const { sections } = JSON.parse(contents[0].parts[0].text);
+      const head = sections[0].position;
+      assert.ok(sections.length < 50);
+      sections.forEach((section: { position: number }) => seen.add(section.position));
+      attempts.set(head, (attempts.get(head) ?? 0) + 1);
+      const draft = rawQuiz();
+      const prompt = `Which assessment is supported on slide ${head}?`;
+      const value = { ...draft.questions[0], prompt, originalPrompt: null, originalOrder: null,
+        citations: [{ sourceId: source, position: head, evidenceType: 'quote', evidence }] };
+      return stub({ ...draft,
+        questions: head === 1 && attempts.get(head) === 1 ? [{ malformed: true }] : [value],
+        objectives: [], supplemental: [], sourceIssues: [],
+      });
+    },
+  });
+  assert.equal(seen.size, 152);
+  assert.equal(attempts.size, 5);
+  assert.equal(attempts.get(1), 2);
+  assert.equal(quiz.questions.length, 5);
+  assert.equal(quiz.questions[0].citations[0].label, 'Slide 1');
+  assert.ok(quiz.questions.at(-1)!.citations[0].position > 110);
+  assert.equal(new Set(quiz.questions.map(item => item.id)).size, 5);
+});
+
+test('requeues a failed quiz by ID using its original sources and difficulty', async context => {
+  const database = await fixture();
+  context.after(() => database.close());
+  const id = await enqueue(database);
+  const retry = () => database.query<{ id: string }>(
+    'select public.retry_quiz_generation($1, $2) as id', [studySet, id],
+  );
+  await database.exec('reset role');
+  await runWorker(database, async () => stub({ title: 'Bad draft', questions: [] }));
+  const query = 'select status, attempts, source_ids, difficulty from quiz_generation_jobs where id=$1';
+  const readJob = async () => (await database.query<{
+    status: string; attempts: number; source_ids: string[]; difficulty: string;
+  }>(query, [id])).rows[0];
+  assert.equal((await readJob()).status, 'queued');
+  await database.query("update quiz_generation_jobs set status='failed', attempts=3 where id=$1",
+    [id]);
+  await database.exec('set role authenticated');
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [stranger]);
+  await assert.rejects(retry(), { code: 'P0002' });
+  await database.query("select set_config('request.jwt.claim.sub', $1, false)", [owner]);
+  await database.query('update study_sources set is_selected=false where id=$1', [source]);
+  assert.equal((await retry()).rows[0].id, id);
+  assert.equal((await retry()).rows[0].id, id);
+  await database.exec('reset role');
+  assert.deepEqual(await readJob(), {
+    status: 'queued', attempts: 0, source_ids: [source], difficulty: 'easy',
+  });
+  await runWorker(database, async () => stub(rawQuiz()));
+  assert.equal((await readJob()).status, 'completed');
 });

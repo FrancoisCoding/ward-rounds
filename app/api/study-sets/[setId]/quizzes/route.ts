@@ -11,7 +11,7 @@ const inputSchema = z.object({
   requestId: z.uuid(),
 });
 const fields = 'id,difficulty,status,created_at,updated_at,error_message';
-const quizAction = z.object({ id: z.uuid(), action: z.enum(['resume', 'cancel', 'delete']) });
+const quizAction = z.object({ id: z.uuid(), action: z.enum(['resume', 'cancel', 'delete', 'retry']) });
 const generationUnavailable = 'Quiz generation is temporarily unavailable. Try again later.';
 
 export async function GET(request: Request,
@@ -93,6 +93,22 @@ export async function PATCH(request: Request,
   if (!input.success) return fail('Choose a quiz and an available action.', 400);
   const { id, action } = input.data;
 
+  if (action === 'retry') {
+    const standalone = process.env.QUIZ_RUNNER === 'standalone';
+    const config = standalone ? null : await prepareQuizDispatch();
+    if (!standalone && !config) return fail(generationUnavailable, 503);
+    const { error } = await supabase.rpc('retry_quiz_generation', { set_id: setId, quiz_id: id });
+    if (error?.code === 'P0002') return fail('Quiz not found.', 404);
+    if (error?.code === '55000') return fail('Another quiz is active or this quiz has changed.', 409);
+    if (error?.code === '22000') {
+      return fail('The original sources are unavailable. Select materials and generate a new quiz.',
+        422);
+    }
+    if (error?.code === '54000') return fail('Wait for an active quiz to finish first.', 429);
+    if (error) return fail('Could not retry this quiz.', 503);
+    dispatchQuiz({ id, ownerId: user.id, setId }, config);
+    return reply({ id }, 202);
+  }
   if (action === 'resume') {
     const { data: job, error } = await supabase.from('quiz_generation_jobs').select('status')
       .eq('id', id).eq('study_set_id', setId).maybeSingle();

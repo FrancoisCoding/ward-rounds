@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { TDifficulty } from '../quiz-contract';
-import { GeminiRequestError, generateQuiz, type IGenerationSource } from './quiz-generation';
+import {
+  GeminiRequestError, QuizQualityError, generateQuiz, isTemporaryGeminiError,
+  type IGenerationSource,
+} from './quiz-generation';
 const MAX_EXTRACTED_TEXT = 450_000;
 
 interface IClaim {
@@ -89,6 +92,7 @@ export async function processNextQuiz(options: {
       ? 'gemini-3.5-flash-lite' : model;
     const quiz = await generateQuiz({
       sources, difficulty: claim.difficulty, apiKey, model: attemptModel, fetcher,
+      compact: claim.attempts > 1,
     });
     await database.query(`
       update public.quiz_generation_jobs set status = 'completed', quiz = $3,
@@ -96,15 +100,16 @@ export async function processNextQuiz(options: {
       where id = $1 and lease_id = $2 and status = 'processing'
     `, [claim.id, lease, JSON.stringify(quiz)]);
   } catch (error) {
-    const transient = error instanceof GeminiRequestError
-      ? error.status === 429 || error.status >= 500
-      : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
-    const retry = transient && claim.attempts < 3;
+    const transient = isTemporaryGeminiError(error);
+    const quality = error instanceof QuizQualityError;
+    const retry = (transient || quality) && claim.attempts < 3;
     const message = error instanceof SourceReadError ? error.message : transient
       ? 'Gemini is temporarily unavailable. Try again in a few minutes.'
       : error instanceof GeminiRequestError
         ? 'Gemini rejected this generation request. Try again later.'
-      : 'Could not verify a grounded quiz. Try again with clearer material or fewer sources.';
+      : quality ? 'Gemini returned no questions with verifiable answers and citations. '
+          + 'Retry generation or add notes with more detail.'
+        : 'Quiz generation was interrupted. Retry this quiz.';
     await database.query(`
       update public.quiz_generation_jobs set status = $3, error_message = $4,
         available_at = now() + ($5::integer * interval '1 second'), lease_id = null,
