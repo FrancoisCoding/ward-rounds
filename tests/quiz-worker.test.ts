@@ -71,12 +71,14 @@ function stub(payload: unknown) {
   });
 }
 
-function runWorker(database: PGlite, fetcher: typeof fetch) {
+function runWorker(database: PGlite, fetcher: typeof fetch,
+  target?: Parameters<typeof processNextQuiz>[0]['target']) {
   return processNextQuiz({
     database: database as unknown as Pick<Pool, 'query'>,
     apiKey: 'local-test-key',
     model: 'gemini-flash-latest',
     fetcher,
+    target,
   });
 }
 
@@ -97,7 +99,14 @@ test('queues once, persists ordered questions, and keeps jobs private', async co
     calls += 1;
     assert.ok(String(url).endsWith('gemini-flash-latest:generateContent'));
     assert.ok(String(init?.body).includes('Lecture notes'));
-    return stub(rawQuiz());
+    const { generationConfig } = JSON.parse(String(init?.body));
+    const providerSchema = JSON.stringify(generationConfig.responseJsonSchema);
+    assert.match(providerSchema, /"questions"/);
+    assert.doesNotMatch(providerSchema, /"(maxItems|maximum|pattern|additionalProperties)":/);
+    assert.doesNotMatch(providerSchema, /select_all|short_response/);
+    const quiz = rawQuiz();
+    return stub({ ...quiz, questions: [quiz.questions[0],
+      { ...quiz.questions[1], originalOrder: null }] });
   };
   const workers = await Promise.all([runWorker(database, provider), runWorker(database, provider)]);
   assert.deepEqual(workers.sort(), [false, true]);
@@ -168,6 +177,51 @@ test('rejects generations with only image sources', async context => {
     ])]);
   await assert.rejects(enqueue(database, randomUUID(), [image]), { code: '22000' });
 });
+
+test('scopes resume and cancellation to the owner and discards results after cancellation',
+  async context => {
+    const database = await fixture();
+    context.after(() => database.close());
+    const id = await enqueue(database);
+    const manage = (action: string) => database.query(
+      'select public.manage_quiz_generation($1, $2, $3)', [studySet, id, action],
+    );
+    await database.query("select set_config('request.jwt.claim.sub', $1, false)", [stranger]);
+    await assert.rejects(manage('cancel'), { code: 'P0002' });
+    await assert.rejects(manage('delete'), { code: 'P0002' });
+    await database.exec('reset role');
+    assert.equal(await runWorker(database, async () => assert.fail('Unexpected Gemini call'),
+      { id, ownerId: stranger, setId: studySet }), false);
+
+    const started = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<Response>();
+    const worker = runWorker(database, async () => {
+      started.resolve();
+      return pending.promise;
+    }, { id, ownerId: owner, setId: studySet });
+    await started.promise;
+    try {
+      await database.exec('set role authenticated');
+      await database.query("select set_config('request.jwt.claim.sub', $1, false)", [owner]);
+      await assert.rejects(manage('delete'), { code: '55000' });
+      await manage('cancel');
+      await manage('cancel');
+      assert.notEqual(await enqueue(database), id);
+    } finally {
+      await database.exec('reset role');
+      pending.resolve(stub(rawQuiz()));
+      await worker;
+    }
+    const result = await database.query('select status, quiz from quiz_generation_jobs where id=$1',
+      [id]);
+    assert.deepEqual(result.rows, [{ status: 'cancelled', quiz: null }]);
+    await database.exec('set role authenticated');
+    await manage('delete');
+    assert.deepEqual((await database.query('select id from quiz_generation_jobs where id=$1',
+      [id])).rows, []);
+    assert.deepEqual((await database.query('select job_id from quiz_generation_requests where job_id=$1',
+      [id])).rows, []);
+  });
 
 test('retries temporary provider failures and rejects a fabricated citation', async context => {
   const database = await fixture();

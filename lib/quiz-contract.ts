@@ -37,7 +37,7 @@ export interface IGeneratedQuiz {
 export interface IQuizJob {
   id: string;
   difficulty: TDifficulty;
-  status: 'queued' | 'processing' | 'completed' | 'failed';
+  status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
   created_at: string;
   updated_at: string;
   error_message: string | null;

@@ -21,6 +21,7 @@ const statuses = {
   processing: 'Reading sources and writing questions',
   completed: 'Ready',
   failed: 'Generation failed',
+  cancelled: 'Cancelled',
 };
 
 function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
@@ -129,6 +130,12 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   const [difficulty, setDifficulty] = useState<TDifficulty>('easy');
   const [openQuizId, setOpenQuizId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastRecovery = useRef<{ id: string; at: number } | null>(null);
+  const [managementNotice, setManagementNotice] = useState('');
+  const [recoveryFailure, setRecoveryFailure] = useState<{ id: string; message: string } | null>(
+    null,
+  );
   const client = useQueryClient();
   const endpoint = `/api/study-sets/${setId}/quizzes`;
   const jobKey = ['quiz-jobs', setId];
@@ -151,15 +158,52 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
       return client.invalidateQueries({ queryKey: jobKey });
     },
   });
+  const manageQuiz = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'delete' }) =>
+      send(endpoint, json('PATCH', { id, action })),
+    onSuccess: (_result, { id, action }) => {
+      if (id === openQuizId) setOpenQuizId(null);
+      client.removeQueries({ queryKey: ['quiz-preview', setId, id] });
+      setManagementNotice(action === 'cancel' ? 'Quiz generation cancelled.' : 'Quiz deleted.');
+    },
+    onSettled: async (_result, error) => {
+      await client.invalidateQueries({ queryKey: jobKey });
+      if (!error) heading.current?.focus();
+    },
+  });
   const activeJob = jobs.data?.find(isActive);
-  const isGenerating = generate.isPending || Boolean(activeJob);
-  const canGenerate = selectedTextCount > 0 && selectedCount <= 24 && !isGenerating;
+  const recoveryError = recoveryFailure?.id === activeJob?.id ? recoveryFailure?.message : null;
+  const isGenerating = generate.isPending || Boolean(activeJob && !recoveryError);
+  const canGenerate = selectedTextCount > 0 && selectedCount <= 24
+    && !generate.isPending && !activeJob && !manageQuiz.isPending;
+
+  function handleManageQuiz(id: string, action: 'cancel' | 'delete') {
+    const confirmed = action === 'cancel'
+      || window.confirm('Delete this quiz? This also deletes its saved attempts and scores.');
+    if (!confirmed) return;
+    setManagementNotice('');
+    manageQuiz.mutate({ id, action });
+  }
+
+  useEffect(() => {
+    if (!activeJob) return;
+    const now = Date.now();
+    const age = now - Date.parse(activeJob.updated_at);
+    if (age < (activeJob.status === 'queued' ? 15_000 : 125_000)) return;
+    if (lastRecovery.current?.id === activeJob.id && now - lastRecovery.current.at < 45_000) return;
+    lastRecovery.current = { id: activeJob.id, at: now };
+    const { id } = activeJob;
+    void send(endpoint, json('PATCH', { id, action: 'resume' })).then(
+      () => setRecoveryFailure(null),
+      (error: Error) => setRecoveryFailure({ id, message: error.message }),
+    );
+  }, [activeJob, endpoint, jobs.dataUpdatedAt]);
 
   return (
     <section className="rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6"
       aria-labelledby="generation-heading">
       <p className="eyebrow"><BookOpenCheck aria-hidden="true" /> Quiz generation</p>
-      <h2 id="generation-heading">Build a practice quiz</h2>
+      <h2 id="generation-heading" ref={heading} tabIndex={-1}>Build a practice quiz</h2>
       <p className="text-ward-muted">Uses extracted text from your selected sources.</p>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
         event.preventDefault();
@@ -194,6 +238,9 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
       )}
       {generate.error && <p role="alert">{generate.error.message}</p>}
       {jobs.error && <p role="alert">{jobs.error.message}</p>}
+      {manageQuiz.error && <p role="alert">{manageQuiz.error.message}</p>}
+      {activeJob && recoveryError && <p role="alert">{recoveryError}</p>}
+      <p className="m-0 text-sm text-ward-muted" role="status">{managementNotice}</p>
       {!!jobs.data?.length && (
         <ul aria-label="Quiz history" className="mt-5 grid list-none gap-2 p-0">
           {jobs.data.map(job => (
@@ -203,16 +250,24 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
                 {' · '}{statuses[job.status]}
               </p>
               {job.error_message && <p className="m-0 text-ward-muted">{job.error_message}</p>}
-              {job.status === 'completed' && (
-                <div className="flex flex-wrap items-center gap-4">
-                  <Link href={soloUrl(job.id)} className="primary">Play wards</Link>
-                  <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
-                      font-bold text-ward-teal underline underline-offset-4"
-                    onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
-                    Open quiz
-                  </button>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-4">
+                {job.status === 'completed' && (
+                  <>
+                    <Link href={soloUrl(job.id)} className="primary">Play wards</Link>
+                    <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
+                        font-bold text-ward-teal underline underline-offset-4"
+                      onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
+                      Open quiz
+                    </button>
+                  </>
+                )}
+                <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
+                    font-bold text-ward-teal underline underline-offset-4 disabled:opacity-60"
+                  type="button" disabled={manageQuiz.isPending}
+                  onClick={() => handleManageQuiz(job.id, isActive(job) ? 'cancel' : 'delete')}>
+                  {isActive(job) ? 'Cancel generation' : 'Delete quiz'}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
