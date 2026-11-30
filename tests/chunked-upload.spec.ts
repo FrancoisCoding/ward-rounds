@@ -52,7 +52,7 @@ for (const size of [4_000_000, 7_000_000]) {
     await expect(page.getByRole('checkbox', { name: 'Large lecture.pptx' })).toBeChecked();
     expect(transfers).toBe(1);
     expect(offsets).toEqual(size > chunkBytes ? [chunkBytes, chunkBytes] : []);
-    await page.getByText('1 source sections', { exact: true }).click();
+    await page.getByText('1 source section', { exact: true }).click();
     await expect(page.getByText('Slide 1 · Text extracted')).toBeVisible();
   });
 }
