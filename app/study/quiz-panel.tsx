@@ -2,15 +2,20 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpenCheck, LoaderCircle } from 'lucide-react';
+import { CirclePlay, History, LoaderCircle, Trophy, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   difficulties, type IGeneratedQuiz, type IQuizJob, type TDifficulty,
 } from '@/lib/quiz-contract';
-import QuizCitations from '@/app/components/quiz-citations';
+import { Badge } from '@/app/components/ui/badge';
+import { Button } from '@/app/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
+import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
+import { Skeleton } from '@/app/components/ui/skeleton';
 import { soloUrl } from '@/lib/solo-url';
 import { json, send } from './requests';
+import { QuizPreview } from './quiz-preview';
 
 const labels = {
   easy: 'Easy · Multiple choice',
@@ -24,103 +29,16 @@ const statuses = {
   failed: 'Generation failed',
   cancelled: 'Cancelled',
 };
-
-function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-
-  return (
-    <section className="mt-6 border-t border-ward-line pt-5" aria-labelledby="quiz-preview-heading">
-      <h3 id="quiz-preview-heading" tabIndex={-1} ref={heading}>{quiz.title}</h3>
-      <p className="text-ward-muted">{quiz.questions.length} sourced practice questions</p>
-      {quiz.coverageNotes?.map(note => (
-        <p key={note} className="text-ward-muted">{note}</p>
-      ))}
-      {quiz.questions.length === 0 && (
-        <p>The selected sources did not support enough detail for a practice question.</p>
-      )}
-      {quiz.objectives.length > 0 && (
-        <section className="mb-5" aria-labelledby="coverage-heading">
-          <h4 className="mb-2" id="coverage-heading">Objective coverage</h4>
-          <ul className="m-0 grid list-none gap-2 p-0">
-            {quiz.objectives.map((objective, index) => (
-              <li className="rounded-md bg-ward-mint px-3 py-2" key={index}>
-                <strong>{objective.status === 'covered' ? 'Covered' : 'Coverage gap'}</strong>
-                {' · '}{objective.title}
-                <div className="text-ward-muted">{objective.detail}</div>
-                {!!objective.questionIds.length && (
-                  <div className="flex flex-wrap gap-2">
-                    {quiz.questions.map((question, index) => objective.questionIds.includes(
-                      question.id,
-                    ) && (
-                      <a key={question.id} href={`#quiz-${question.id}`}
-                        className="text-ward-teal underline underline-offset-2">
-                        Question {index + 1}
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {quiz.sourceIssues.length > 0 && (
-        <section className="mb-5" aria-labelledby="source-issues-heading">
-          <h4 id="source-issues-heading">Sources to review</h4>
-          <QuizCitations citations={quiz.sourceIssues.map(issue => issue.citation)} />
-        </section>
-      )}
-      <ol className="mb-5 list-decimal space-y-2 pl-6">
-        {quiz.questions.map(question => (
-          <li id={`quiz-${question.id}`} key={question.id} tabIndex={-1}
-            className="rounded-md border border-ward-line px-3">
-            <details>
-              <summary className="min-h-11 cursor-pointer py-2 font-bold">
-                {question.prompt}
-              </summary>
-              <p className="text-ward-muted">{question.topic} · {question.skill}</p>
-              {question.originalPrompt && question.originalPrompt !== question.prompt && (
-                <p><strong>Instructor wording</strong> {question.originalPrompt}</p>
-              )}
-              {question.choices.length > 0 && (
-                <ul className="list-disc pl-5">
-                  {question.choices.map(choice => (
-                    <li key={choice.id}>
-                      {choice.text}
-                      {question.correctChoiceIds.includes(choice.id) && <strong> · Correct</strong>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {question.rubric.length > 0 && (
-                <ul className="list-disc pl-5">
-                  {question.rubric.map(item => (
-                    <li key={item.criterion}>{item.criterion} ({item.weight}%)</li>
-                  ))}
-                </ul>
-              )}
-              <p>{question.rationale}</p>
-              <p><strong>Test-taking tip</strong> {question.tip}</p>
-              <QuizCitations citations={question.citations} />
-            </details>
-          </li>
-        ))}
-      </ol>
-      {quiz.supplemental.length > 0 && (
-        <section aria-labelledby="supplement-heading">
-          <h4 id="supplement-heading">Additional study material</h4>
-          {quiz.supplemental.map((item, index) => (
-            <div key={index}>
-              <p><strong>{item.title}</strong> {item.detail}</p>
-              <QuizCitations citations={item.citations} />
-            </div>
-          ))}
-        </section>
-      )}
-    </section>
-  );
-}
+const statusColors = {
+  queued: 'bg-[#faefd7] text-[#654717]',
+  processing: 'bg-ward-lavender text-[#533f74]',
+  completed: 'bg-ward-mint text-primary',
+  failed: 'bg-[#f9e7e3] text-destructive',
+  cancelled: 'bg-background text-muted-foreground',
+};
+const dateLabel = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+});
 
 function isActive(job: IQuizJob) {
   return job.status === 'queued' || job.status === 'processing';
@@ -135,6 +53,9 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   const [openQuizId, setOpenQuizId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
+  const deleteTarget = useRef<string | null>(null);
   const lastRecovery = useRef<{ id: string; at: number } | null>(null);
   const [recoveryFailure, setRecoveryFailure] = useState<{ id: string; message: string } | null>(
     null,
@@ -186,9 +107,12 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
     && !generate.isPending && !activeJob && !manageQuiz.isPending;
 
   function handleManageQuiz(id: string, action: 'cancel' | 'delete' | 'retry') {
-    const confirmed = action !== 'delete'
-      || window.confirm('Delete this quiz? This also deletes its saved attempts and scores.');
-    if (!confirmed) return;
+    if (action === 'delete') {
+      deleteTarget.current = id;
+      deleteDialog.current?.showModal();
+      cancelDelete.current?.focus();
+      return;
+    }
     manageQuiz.mutate({ id, action });
   }
 
@@ -207,78 +131,132 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   }, [activeJob, endpoint, jobs.dataUpdatedAt]);
 
   return (
-    <section className="rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6"
-      aria-labelledby="generation-heading">
-      <p className="eyebrow"><BookOpenCheck aria-hidden="true" /> Quiz generation</p>
-      <h2 id="generation-heading" ref={heading} tabIndex={-1}>Build a practice quiz</h2>
-      <p className="text-ward-muted">Uses extracted text from your selected sources.</p>
-      <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
+    <div className="grid min-w-0 gap-4">
+      <dialog ref={deleteDialog} onClose={() => { deleteTarget.current = null; }}
+        aria-labelledby="delete-quiz-title" aria-describedby="delete-quiz-description"
+        className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-border
+          bg-card p-5 text-foreground shadow-xl backdrop:bg-ward-forest/55">
+        <h2 className="mb-2 text-xl" id="delete-quiz-title">Delete quiz?</h2>
+        <p className="mb-4 text-sm text-muted-foreground" id="delete-quiz-description">
+          This permanently deletes the quiz, its saved attempts, and its scores.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button ref={cancelDelete} type="button" variant="outline" className="min-h-11"
+            onClick={() => deleteDialog.current?.close()}>Keep quiz</Button>
+          <Button type="button" variant="destructive" className="min-h-11" onClick={() => {
+            const id = deleteTarget.current;
+            deleteDialog.current?.close();
+            if (id) manageQuiz.mutate({ id, action: 'delete' });
+          }}>Delete quiz</Button>
+        </div>
+      </dialog>
+      <Card role="region" aria-labelledby="generation-heading" className="gap-4">
+        <CardHeader className="flex items-center gap-3 px-4 sm:px-6">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg
+              bg-ward-lavender text-[#533f74]">
+            <Zap aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="m-0 scroll-mt-4 text-xl"
+              id="generation-heading" ref={heading} tabIndex={-1}>Build a practice quiz</h2>
+            <p className="m-0 text-sm text-muted-foreground">From your selected materials.</p>
+          </div>
+        </CardHeader>
+        <CardContent className="grid gap-3 px-4 sm:px-6">
+      <form className="grid gap-3" onSubmit={event => {
         event.preventDefault();
         if (canGenerate) {
           requestId.current ??= crypto.randomUUID();
           generate.mutate(requestId.current);
         }
       }}>
-        <label className="grid min-w-0 gap-1.5 text-sm font-bold">
-          Difficulty
-          <select className="min-h-11 max-w-full rounded-md border border-[#74887f] px-3 py-2"
+        <div className="grid min-w-0 gap-1.5 text-sm font-bold">
+          <label htmlFor="quiz-difficulty">Difficulty</label>
+          <NativeSelect id="quiz-difficulty" className="min-h-11"
             value={difficulty} onChange={event => setDifficulty(event.target.value as TDifficulty)}>
-            {difficulties.map(value => <option key={value} value={value}>{labels[value]}</option>)}
-          </select>
-        </label>
-        <button className="primary" disabled={!canGenerate}>
+            {difficulties.map(value => (
+              <NativeSelectOption key={value} value={value}>{labels[value]}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+        <Button className="min-h-11 w-full font-bold" disabled={!canGenerate}>
+          <Zap aria-hidden="true" />
           {generate.isPending ? 'Queueing…' : 'Generate quiz'}
-        </button>
+        </Button>
       </form>
       {isGenerating && (
-        <div className="mt-4 flex items-center gap-3 rounded-lg bg-ward-mint px-3 py-2
-            font-bold text-ward-teal" role="status">
+        <div className="flex items-center gap-3 rounded-lg bg-ward-mint px-3 py-2
+            text-sm font-semibold text-primary" role="status">
           <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
           {activeJob?.status === 'queued' ? 'Quiz queued. You can come back later.'
             : 'Generating your quiz…'}
         </div>
       )}
       {(selectedTextCount === 0 || selectedCount > 24) && (
-        <p className="mt-3 text-ward-muted">
+        <p className="m-0 text-sm text-muted-foreground">
           Select up to 24 sources, including at least one with extracted text.
         </p>
       )}
-      {generate.error && <p role="alert">{generate.error.message}</p>}
-      {jobs.error && <p role="alert">{jobs.error.message}</p>}
-      {activeJob && recoveryError && <p role="alert">{recoveryError}</p>}
+      {generate.error && <p role="alert" className="text-sm text-destructive">{generate.error.message}</p>}
+      {activeJob && recoveryError && <p role="alert" className="text-sm text-destructive">{recoveryError}</p>}
+        </CardContent>
+      </Card>
+      <Card aria-labelledby="quiz-history-heading" role="region" className="gap-4">
+        <CardHeader className="flex items-center gap-3 px-4 sm:px-6">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg
+              bg-[#f9ebd5] text-[#714917]"><History aria-hidden="true" /></span>
+          <h2 className="m-0 text-xl" id="quiz-history-heading">Quiz history</h2>
+        </CardHeader>
+        <CardContent className="grid gap-3 px-4 sm:px-6">
+      {jobs.isPending && <Skeleton className="h-16 motion-reduce:animate-none" />}
+      {jobs.error && <p role="alert" className="text-sm text-destructive">{jobs.error.message}</p>}
+      {jobs.data?.length === 0 && (
+        <div className="flex items-center gap-3 rounded-lg border border-dashed border-border
+            bg-background px-3 py-4">
+          <Trophy aria-hidden="true" className="text-primary" />
+          <p className="m-0 text-sm text-muted-foreground">Your quizzes will appear here.</p>
+        </div>
+      )}
       {!!jobs.data?.length && (
-        <ul aria-label="Quiz history" className="mt-5 grid list-none gap-2 p-0">
+        <ul aria-label="Quiz history" className="m-0 grid list-none gap-2 p-0">
           {jobs.data.map(job => (
-            <li key={job.id} className="rounded-lg border border-ward-line px-3 py-2">
-              <p className="m-0" aria-live="polite">
-                <strong>{labels[job.difficulty].split(' · ')[0]}</strong>
-                {' · '}{statuses[job.status]}
-              </p>
-              {job.error_message && <p className="m-0 text-ward-muted">{job.error_message}</p>}
-              <div className="flex flex-wrap items-center gap-4">
+            <li key={job.id} className="rounded-lg border border-border px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <Badge aria-live="polite"
+                  className={`max-w-full whitespace-normal ${statusColors[job.status]}`}>
+                  <span>{labels[job.difficulty].split(' · ')[0]} · {statuses[job.status]}</span>
+                </Badge>
+                <time dateTime={job.created_at} className="text-xs text-muted-foreground">
+                  {dateLabel.format(new Date(job.created_at))}
+                </time>
+              </div>
+              {job.error_message && <p className="mt-2 mb-0 text-sm text-muted-foreground">
+                {job.error_message}
+              </p>}
+              <div className="mt-1 flex flex-wrap items-center gap-1">
                 {job.status === 'failed' && (
-                  <button className="primary" type="button"
+                  <Button variant="secondary" className="min-h-11" type="button"
                     disabled={manageQuiz.isPending || generate.isPending || Boolean(activeJob)}
                     onClick={() => handleManageQuiz(job.id, 'retry')}>
                     Retry generation
-                  </button>
+                  </Button>
                 )}
                 {job.status === 'completed' && (
                   <>
-                    <Link href={soloUrl(job.id)} className="primary">Play wards</Link>
-                    <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
-                        font-bold text-ward-teal underline underline-offset-4"
+                    <Button asChild size="sm" className="min-h-11">
+                      <Link href={soloUrl(job.id)}><CirclePlay aria-hidden="true" /> Play wards</Link>
+                    </Button>
+                    <Button variant="ghost" size="sm" className="min-h-11"
                       onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
                       Open quiz
-                    </button>
+                    </Button>
                   </>
                 )}
-                <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
-                    font-bold text-ward-teal underline underline-offset-4 disabled:opacity-60"
+                <Button variant="ghost" size="sm" className="min-h-11 text-muted-foreground"
                   type="button" disabled={manageQuiz.isPending}
                   onClick={() => handleManageQuiz(job.id, isActive(job) ? 'cancel' : 'delete')}>
                   {isActive(job) ? 'Cancel generation' : 'Delete quiz'}
-                </button>
+                </Button>
               </div>
             </li>
           ))}
@@ -287,6 +265,8 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
       {openQuizId && preview.isPending && <p role="status">Opening quiz…</p>}
       {preview.error && <p role="alert">{preview.error.message}</p>}
       {preview.data && <QuizPreview quiz={preview.data.quiz} key={openQuizId} />}
-    </section>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

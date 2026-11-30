@@ -40,9 +40,13 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
   const notifications = page.getByRole('region', { name: /Notifications/ });
   await expect(notifications.getByText('Quiz generation cancelled.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Build a practice quiz' })).toBeFocused();
-  const deleteQuiz = page.getByRole('button', { name: 'Delete quiz', exact: true });
-  page.once('dialog', dialog => dialog.dismiss());
+  const deleteQuiz = page.getByRole('list', { name: 'Quiz history' })
+    .getByRole('button', { name: 'Delete quiz', exact: true });
+  const confirmDelete = page.getByRole('dialog', { name: 'Delete quiz?' });
   await deleteQuiz.click();
+  await expect(confirmDelete.getByRole('button', { name: 'Keep quiz' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirmDelete).toBeHidden();
   await expect(deleteQuiz).toBeVisible();
   const endpoint = `**/api/study-sets/${id}/quizzes`;
   await page.route(endpoint, async route => {
@@ -52,13 +56,13 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
       await route.continue();
     }
   });
-  page.once('dialog', dialog => dialog.accept());
   await deleteQuiz.click();
+  await confirmDelete.getByRole('button', { name: 'Delete quiz' }).click();
   await expect(notifications.getByText('Could not update this quiz.')).toBeVisible();
   await expect(deleteQuiz).toBeEnabled();
   await page.unroute(endpoint);
-  page.once('dialog', dialog => dialog.accept());
   await deleteQuiz.click();
+  await confirmDelete.getByRole('button', { name: 'Delete quiz' }).click();
   await expect(notifications.getByText('Quiz deleted.')).toBeVisible();
   await expect(deleteQuiz).toHaveCount(0);
   await page.reload();

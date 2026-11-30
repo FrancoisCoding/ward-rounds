@@ -1,5 +1,11 @@
 'use client';
 
+import { Button } from '@/app/components/ui/button';
+import { Card, CardContent } from '@/app/components/ui/card';
+import { Progress } from '@/app/components/ui/progress';
+import { Textarea } from '@/app/components/ui/textarea';
+import { Trophy } from 'lucide-react';
+
 import { useRef, useState } from 'react';
 import { matchesSampleResponse, sampleQuestions } from './questions';
 
@@ -51,11 +57,14 @@ export default function SampleQuiz() {
   if (!question) {
     const score = scores.filter(Boolean).length;
     return (
-      <section className="quiz-card">
+      <Card className="mt-5 border-primary/25 bg-ward-mint">
+        <CardContent>
+        <Trophy aria-hidden="true" className="mb-3 size-8 text-primary" />
         <h2 ref={headingRef} tabIndex={-1}>Ward results</h2>
         <p>You answered {score} of {sampleQuestions.length} questions correctly.</p>
-        <button className="primary" onClick={handleReplay}>Replay round</button>
-      </section>
+        <Button className="min-h-11" onClick={handleReplay}>Replay round</Button>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -65,7 +74,7 @@ export default function SampleQuiz() {
     <section className="quiz-card">
       <div className="progress">
         <span>Question {questionIndex + 1} of {sampleQuestions.length}</span>
-        <progress aria-label="Round progress" max={sampleQuestions.length}
+        <Progress aria-label="Round progress" max={sampleQuestions.length}
           value={questionIndex + Number(hasSubmitted)} />
       </div>
       <h2 ref={hasSubmitted ? undefined : headingRef} tabIndex={-1} id="prompt">
@@ -75,7 +84,7 @@ export default function SampleQuiz() {
         {question.type === 'short' ? (
           <label className="response">
             Your response
-            <textarea aria-describedby="prompt" value={response}
+            <Textarea aria-describedby="prompt" value={response}
               readOnly={hasSubmitted} maxLength={600}
               onChange={event => setResponse(event.target.value)} rows={3} />
           </label>
@@ -106,7 +115,7 @@ export default function SampleQuiz() {
           </fieldset>
         )}
         {!hasSubmitted && (
-          <button className="primary" type="submit" disabled={!hasAnswer}>Check answer</button>
+          <Button className="min-h-11" type="submit" disabled={!hasAnswer}>Check answer</Button>
         )}
       </form>
       {hasSubmitted && (
@@ -116,9 +125,9 @@ export default function SampleQuiz() {
           <p>{question.rationale}</p>
           <p><strong>Test-taking tip</strong> {question.tip}</p>
           <p className="source">{question.source}</p>
-          <button className="primary" onClick={handleNext}>
+          <Button className="min-h-11" onClick={handleNext}>
             {questionIndex === sampleQuestions.length - 1 ? 'See results' : 'Next question'}
-          </button>
+          </Button>
         </section>
       )}
     </section>
