@@ -251,7 +251,7 @@ test('recovers from provider errors and keeps verified questions alongside disca
   assert.match(rows[0].quiz.coverageNotes?.[0] ?? '', /could not be verified/);
 });
 
-test('covers all 152 slides in bounded requests and recovers a weak batch', async () => {
+test('targets 76 verified questions from 152 slides and fills short batches', async () => {
   const attempts = new Map<number, number>();
   const seen = new Set<number>();
   const quiz = await generateQuiz({
@@ -268,26 +268,39 @@ test('covers all 152 slides in bounded requests and recovers a weak batch', asyn
       const { contents } = JSON.parse(String(init?.body));
       const { sections } = JSON.parse(contents[0].parts[0].text);
       const head = sections[0].position;
-      assert.ok(sections.length < 50);
+      assert.ok(sections.length <= 20);
       sections.forEach((section: { position: number }) => seen.add(section.position));
-      attempts.set(head, (attempts.get(head) ?? 0) + 1);
+      const attempt = (attempts.get(head) ?? 0) + 1;
+      attempts.set(head, attempt);
+      const instructions = contents[0].parts.at(-1).text;
+      const target = Number(/Target: (\d+) distinct/.exec(instructions)?.[1]);
+      assert.ok(target > 0);
       const draft = rawQuiz();
-      const prompt = `Which assessment is supported on slide ${head}?`;
-      const value = { ...draft.questions[0], prompt, originalPrompt: null, originalOrder: null,
-        citations: [{ sourceId: source, position: head, evidenceType: 'quote', evidence }] };
+      const initialCount = head === 1 ? 0 : Math.max(1, target - 2);
+      const count = attempt === 1 ? initialCount : target;
+      if (attempt > 1) assert.match(instructions, /Fill gaps with new questions/);
+      const value = Array.from({ length: count }, (_, index) => {
+        const position = attempt === 1 || head === 1 ? head + index
+          : sections.at(-1).position - index;
+        return { ...draft.questions[0],
+          prompt: `Which assessment is supported on slide ${position}?`,
+          originalPrompt: null, originalOrder: null,
+          citations: [{ sourceId: source, position, evidenceType: 'quote', evidence }] };
+      });
       return stub({ ...draft,
-        questions: head === 1 && attempts.get(head) === 1 ? [{ malformed: true }] : [value],
+        questions: value.length ? value : [{ malformed: true }],
         objectives: [], supplemental: [], sourceIssues: [],
       });
     },
   });
   assert.equal(seen.size, 152);
-  assert.equal(attempts.size, 5);
-  assert.equal(attempts.get(1), 2);
-  assert.equal(quiz.questions.length, 5);
+  assert.equal(attempts.size, 8);
+  assert.ok([...attempts.values()].every(attempt => attempt === 2));
+  assert.equal(quiz.questions.length, 76);
   assert.equal(quiz.questions[0].citations[0].label, 'Slide 1');
-  assert.ok(quiz.questions.at(-1)!.citations[0].position > 110);
-  assert.equal(new Set(quiz.questions.map(item => item.id)).size, 5);
+  assert.ok(quiz.questions.some(item => item.citations[0].position === 152));
+  assert.equal(new Set(quiz.questions.map(item => item.id)).size, 76);
+  assert.equal(quiz.coverageNotes, undefined);
 });
 
 test('requeues a failed quiz by ID using its original sources and difficulty', async context => {

@@ -1,6 +1,7 @@
+import { MAX_QUIZ_QUESTIONS } from '../quiz-contract';
 import type { IGenerationSource } from './quiz-generation';
 
-const SECTIONS_PER_BATCH = 40;
+const SECTIONS_PER_BATCH = 20;
 const CHARACTERS_PER_BATCH = 24_000;
 const MAX_BATCHES = 8;
 
@@ -37,4 +38,22 @@ export function batchQuizSources(sources: IGenerationSource[]) {
     batches.push([...grouped.values()]);
   }
   return batches;
+}
+
+export function quizQuestionTargets(batches: IGenerationSource[][]) {
+  const counts = batches.map(batch => batch.reduce((count, source) =>
+    count + source.sections.length, 0));
+  const sections = counts.reduce((total, count) => total + count, 0);
+  const goal = Math.min(MAX_QUIZ_QUESTIONS, Math.max(12, Math.ceil(sections / 2)));
+  const additional = goal - batches.length;
+  let seen = 0;
+  let allocated = 0;
+  const perBatch = counts.map(count => {
+    seen += count;
+    const total = Math.floor(seen * additional / sections);
+    const target = 1 + total - allocated;
+    allocated = total;
+    return target;
+  });
+  return { goal, perBatch };
 }
