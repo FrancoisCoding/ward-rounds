@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpenCheck, LoaderCircle } from 'lucide-react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   difficulties, type IGeneratedQuiz, type IQuizJob, type TDifficulty,
 } from '@/lib/quiz-contract';
@@ -132,7 +133,6 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   const requestId = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lastRecovery = useRef<{ id: string; at: number } | null>(null);
-  const [managementNotice, setManagementNotice] = useState('');
   const [recoveryFailure, setRecoveryFailure] = useState<{ id: string; message: string } | null>(
     null,
   );
@@ -164,8 +164,9 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
     onSuccess: (_result, { id, action }) => {
       if (id === openQuizId) setOpenQuizId(null);
       client.removeQueries({ queryKey: ['quiz-preview', setId, id] });
-      setManagementNotice(action === 'cancel' ? 'Quiz generation cancelled.' : 'Quiz deleted.');
+      toast.success(action === 'cancel' ? 'Quiz generation cancelled.' : 'Quiz deleted.');
     },
+    onError: error => toast.error(error.message, { duration: 7000 }),
     onSettled: async (_result, error) => {
       await client.invalidateQueries({ queryKey: jobKey });
       if (!error) heading.current?.focus();
@@ -181,7 +182,6 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
     const confirmed = action === 'cancel'
       || window.confirm('Delete this quiz? This also deletes its saved attempts and scores.');
     if (!confirmed) return;
-    setManagementNotice('');
     manageQuiz.mutate({ id, action });
   }
 
@@ -238,9 +238,7 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
       )}
       {generate.error && <p role="alert">{generate.error.message}</p>}
       {jobs.error && <p role="alert">{jobs.error.message}</p>}
-      {manageQuiz.error && <p role="alert">{manageQuiz.error.message}</p>}
       {activeJob && recoveryError && <p role="alert">{recoveryError}</p>}
-      <p className="m-0 text-sm text-ward-muted" role="status">{managementNotice}</p>
       {!!jobs.data?.length && (
         <ul aria-label="Quiz history" className="mt-5 grid list-none gap-2 p-0">
           {jobs.data.map(job => (

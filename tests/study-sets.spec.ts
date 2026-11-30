@@ -37,14 +37,29 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
   await recovery;
   await page.getByRole('button', { name: 'Cancel generation', exact: true }).click();
   await expect(page.getByText('Easy · Cancelled')).toBeVisible();
+  const notifications = page.getByRole('region', { name: /Notifications/ });
+  await expect(notifications.getByText('Quiz generation cancelled.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Build a practice quiz' })).toBeFocused();
   const deleteQuiz = page.getByRole('button', { name: 'Delete quiz', exact: true });
   page.once('dialog', dialog => dialog.dismiss());
   await deleteQuiz.click();
   await expect(deleteQuiz).toBeVisible();
+  const endpoint = `**/api/study-sets/${id}/quizzes`;
+  await page.route(endpoint, async route => {
+    if (route.request().method() === 'PATCH' && route.request().postDataJSON().action === 'delete') {
+      await route.fulfill({ status: 503, json: { error: 'Could not update this quiz.' } });
+    } else {
+      await route.continue();
+    }
+  });
   page.once('dialog', dialog => dialog.accept());
   await deleteQuiz.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Quiz deleted.' })).toBeVisible();
+  await expect(notifications.getByText('Could not update this quiz.')).toBeVisible();
+  await expect(deleteQuiz).toBeEnabled();
+  await page.unroute(endpoint);
+  page.once('dialog', dialog => dialog.accept());
+  await deleteQuiz.click();
+  await expect(notifications.getByText('Quiz deleted.')).toBeVisible();
   await expect(deleteQuiz).toHaveCount(0);
   await page.reload();
   await expect(generate).toBeEnabled();
@@ -82,6 +97,8 @@ test('creates a study set and persists source selection and replacement', async 
   await page.getByLabel('Source title').fill('Lecture objectives');
   await page.getByLabel('Notes or learning objectives').fill('Explain priorities and cues.');
   await page.getByRole('button', { name: 'Add source', exact: true }).click();
+  const notifications = page.getByRole('region', { name: /Notifications/ });
+  await expect(notifications.getByText('Source added.')).toBeVisible();
   const source = page.getByRole('checkbox', { name: 'Lecture objectives', exact: true });
   await expect(source).toBeChecked();
   const savedSelection = page.waitForResponse(response => response.request().method() === 'PATCH');
@@ -96,6 +113,7 @@ test('creates a study set and persists source selection and replacement', async 
   await page.getByLabel('Source title').fill('Revised objectives');
   await page.getByLabel('Notes or learning objectives').fill('Recognize changes from baseline.');
   await page.getByRole('button', { name: 'Save replacement' }).click();
+  await expect(notifications.getByText('Source replaced.')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Revised objectives' })).toBeChecked();
   await expect(source).not.toBeChecked();
 });

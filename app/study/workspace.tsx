@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient
   from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BookOpen, FileUp, LibraryBig, NotebookPen } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, SUPPORTED_FILES,
   type IStudySet, type IStudySource, type TSourceUploadTicket,
@@ -226,6 +227,7 @@ function AddSource({ setId, replacement, onReplaceFinished }: {
         pendingUpload.current = null;
         setProgress(null);
         form.reset();
+        toast.success(replacement ? 'Source replaced.' : 'Source added.');
         if (replacement) onReplaceFinished();
       },
     });
@@ -293,7 +295,6 @@ function AddSource({ setId, replacement, onReplaceFinished }: {
           </div>
         )}
         <ErrorMessage error={addSource.error} />
-        {addSource.isSuccess && <p role="status">Source added.</p>}
         <button className="primary" disabled={addSource.isPending}>
           {addSource.isPending ? 'Saving source…' : replacement ? 'Save replacement' : 'Add source'}
         </button>
