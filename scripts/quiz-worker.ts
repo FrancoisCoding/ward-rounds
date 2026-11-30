@@ -2,7 +2,7 @@ import { loadEnvFile } from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 import { Pool } from 'pg';
 import { processNextQuiz } from '../lib/server/quiz-worker';
-import { databaseOptions } from './database-options';
+import { databaseOptions } from '../lib/server/database-options';
 
 try {
   loadEnvFile();

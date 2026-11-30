@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { loadEnvFile } from 'node:process';
 import { Client } from 'pg';
-import { databaseOptions } from './database-options';
+import { databaseOptions } from '../lib/server/database-options';
 
 async function run() {
   try {
@@ -52,7 +52,7 @@ async function run() {
 }
 
 run().catch(error => {
-  const code = /^(?:[A-Z]{2,20}|[0-9A-Z]{5})$/.test(error?.code ?? '') ? error.code : 'unknown';
+  const code = /^[A-Z0-9_]{2,64}$/.test(error?.code ?? '') ? error.code : 'unknown';
   console.error(`Database migration failed (${code}).`);
   process.exitCode = 1;
 });

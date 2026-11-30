@@ -34,7 +34,7 @@
     "dev": "next dev",
     "start": "next start",
     "test": "playwright test",
-    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts",
+    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "worker": "tsx scripts/quiz-worker.ts"
   },

@@ -3,9 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpenCheck } from 'lucide-react';
+import Link from 'next/link';
 import {
-  difficulties, type IGeneratedQuiz, type IQuizCitation, type IQuizJob, type TDifficulty,
+  difficulties, type IGeneratedQuiz, type IQuizJob, type TDifficulty,
 } from '@/lib/quiz-contract';
+import QuizCitations from '@/app/components/quiz-citations';
 import { json, send } from './requests';
 
 const labels = {
@@ -19,22 +21,6 @@ const statuses = {
   completed: 'Ready',
   failed: 'Generation failed',
 };
-
-function Citations({ citations }: { citations: IQuizCitation[] }) {
-  return (
-    <ul className="list-disc pl-5">
-      {citations.map((citation, index) => (
-        <li key={`${citation.sourceId}:${citation.position}:${index}`}>
-          <strong>{citation.sourceTitle} · {citation.label}</strong>
-          <p className="text-ward-muted">
-            {citation.evidenceType === 'visual' && 'Visual interpretation · '}
-            {citation.evidence}
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -76,7 +62,7 @@ function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
       {quiz.sourceIssues.length > 0 && (
         <section className="mb-5" aria-labelledby="source-issues-heading">
           <h4 id="source-issues-heading">Sources to review</h4>
-          <Citations citations={quiz.sourceIssues.map(issue => issue.citation)} />
+          <QuizCitations citations={quiz.sourceIssues.map(issue => issue.citation)} />
         </section>
       )}
       <ol className="mb-5 list-decimal space-y-2 pl-6">
@@ -110,7 +96,7 @@ function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
               )}
               <p>{question.rationale}</p>
               <p><strong>Test-taking tip</strong> {question.tip}</p>
-              <Citations citations={question.citations} />
+              <QuizCitations citations={question.citations} />
             </details>
           </li>
         ))}
@@ -121,7 +107,7 @@ function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
           {quiz.supplemental.map((item, index) => (
             <div key={index}>
               <p><strong>{item.title}</strong> {item.detail}</p>
-              <Citations citations={item.citations} />
+              <QuizCitations citations={item.citations} />
             </div>
           ))}
         </section>
@@ -205,11 +191,14 @@ export default function QuizPanel({ setId, selectedCount }: {
               </p>
               {job.error_message && <p className="m-0 text-ward-muted">{job.error_message}</p>}
               {job.status === 'completed' && (
-                <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
-                    font-bold text-ward-teal underline underline-offset-4"
-                  onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
-                  Open quiz
-                </button>
+                <div className="flex flex-wrap items-center gap-4">
+                  <Link href={`/play/${job.id}`} className="primary">Play wards</Link>
+                  <button className="min-h-11 cursor-pointer border-0 bg-transparent p-0
+                      font-bold text-ward-teal underline underline-offset-4"
+                    onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
+                    Open quiz
+                  </button>
+                </div>
               )}
             </li>
           ))}

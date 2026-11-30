@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const accounts = new Map();
 const sets = new Map();
 const uploads = new Set();
 const jobs = new Map();
+const googleCodes = new Map();
 
 function send(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json' });
@@ -35,8 +36,32 @@ function session(user) {
 async function handleRequest(request, response) {
   const url = new URL(request.url, 'http://localhost');
   if (url.pathname === '/health') return send(response, 200, {});
+  if (url.pathname === '/auth/v1/authorize') {
+    const challenge = url.searchParams.get('code_challenge');
+    if (url.searchParams.get('provider') !== 'google' || !challenge
+      || url.searchParams.get('code_challenge_method')?.toLowerCase() !== 's256') {
+      return send(response, 400, { message: 'Expected Google PKCE.' });
+    }
+    const callback = new URL(url.searchParams.get('redirect_to'));
+    const code = randomUUID();
+    googleCodes.set(code, challenge);
+    callback.searchParams.set('code', code);
+    response.writeHead(302, { Location: callback.toString() });
+    response.end();
+    return;
+  }
   if (url.pathname === '/auth/v1/token' && request.method === 'POST') {
-    const { email } = JSON.parse(await body(request));
+    const input = JSON.parse(await body(request));
+    const isGoogle = url.searchParams.get('grant_type') === 'pkce';
+    if (isGoogle) {
+      const challenge = googleCodes.get(input.auth_code);
+      const received = createHash('sha256').update(input.code_verifier ?? '').digest('base64url');
+      if (!challenge || received !== challenge) {
+        return send(response, 400, { message: 'Expected the PKCE verifier.' });
+      }
+      googleCodes.delete(input.auth_code);
+    }
+    const email = isGoogle ? `google-${randomUUID()}@example.test` : input.email;
     let account = accounts.get(email);
     if (!account) {
       const user = { id: randomUUID(), email, aud: 'authenticated' };

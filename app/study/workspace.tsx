@@ -28,13 +28,20 @@ function ErrorMessage({ error }: { error: Error | null }) {
   return error && <p className="font-bold text-[#9b302a]" role="alert">{error.message}</p>;
 }
 
-function SignIn({ isConfigured }: { isConfigured: boolean }) {
+function SignIn({ isConfigured, hasGoogleError }: {
+  isConfigured: boolean;
+  hasGoogleError: boolean;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
   const signIn = useMutation({
     mutationFn: (data: { email: string; password: string }) =>
       send<ISession>('/api/session', json('POST', data)),
     onSuccess: (session) => client.setQueryData(sessionKey, session),
+  });
+  const googleSignIn = useMutation({
+    mutationFn: () => send<{ url: string }>('/api/session/google', { method: 'POST' }),
+    onSuccess: ({ url }) => window.location.assign(url),
   });
   useEffect(() => heading.current?.focus(), []);
 
@@ -52,6 +59,17 @@ function SignIn({ isConfigured }: { isConfigured: boolean }) {
       </h1>
       <p className="text-ward-muted">Use your pilot account to open your study library.</p>
       {!isConfigured && <p role="status">Pilot sign-in is unavailable right now.</p>}
+      {hasGoogleError && (
+        <p className="font-bold text-[#9b302a]" role="alert">
+          Google sign-in could not be completed. Try again with your pilot account.
+        </p>
+      )}
+      <button className="mt-4 min-h-11 w-full cursor-pointer rounded-md border border-ward-line
+          bg-ward-paper px-4 py-2 font-bold hover:bg-ward-mint disabled:cursor-default"
+        disabled={!isConfigured || googleSignIn.isPending} onClick={() => googleSignIn.mutate()}>
+        {googleSignIn.isPending ? 'Connecting to Google…' : 'Continue with Google'}
+      </button>
+      <ErrorMessage error={googleSignIn.error} />
       <form className="mt-5" onSubmit={handleSignIn}>
         <label className={field}>
           Email
@@ -368,17 +386,22 @@ function StudyLibrary({ email }: { email: string }) {
   );
 }
 
-function SessionGate() {
+function SessionGate({ hasGoogleError }: { hasGoogleError: boolean }) {
   const session = useQuery({ queryKey: sessionKey, queryFn: () => send<ISession>('/api/session') });
   if (session.isPending) return <p role="status">Opening study library…</p>;
   if (session.isError) return <ErrorMessage error={session.error} />;
-  if (!session.data.email) return <SignIn isConfigured={session.data.isConfigured} />;
+  if (!session.data.email) {
+    return <SignIn isConfigured={session.data.isConfigured} hasGoogleError={hasGoogleError} />;
+  }
   return <StudyLibrary email={session.data.email} key={session.data.email} />;
 }
 
-export default function StudyWorkspace() {
+export default function StudyWorkspace({ hasGoogleError }: { hasGoogleError: boolean }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { retry: false } },
   }));
-  return <QueryClientProvider client={client}><SessionGate /></QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}><SessionGate hasGoogleError={hasGoogleError} />
+    </QueryClientProvider>
+  );
 }
