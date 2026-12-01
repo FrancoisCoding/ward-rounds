@@ -5,7 +5,7 @@ import { Button } from "./ui/button";
 export function SiteHeader({ current }: { current?: "study" | "sample" | "discover" }) {
   return (
     <header className="site-header">
-      <div className="site-header-inner">
+      <div className="site-header-inner flex-wrap">
         <Link href="/" className="site-brand">
           <span className="site-brand-icon">
             <Activity aria-hidden="true" />
@@ -14,7 +14,7 @@ export function SiteHeader({ current }: { current?: "study" | "sample" | "discov
         </Link>
         <nav
           aria-label="Main navigation"
-          className="flex items-center gap-1 sm:gap-2"
+          className="flex max-w-full flex-wrap items-center gap-1 sm:gap-2"
         >
           <Button
             asChild
