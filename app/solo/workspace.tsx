@@ -9,12 +9,12 @@ import { Progress } from '@/app/components/ui/progress';
 
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient }
   from '@tanstack/react-query';
-import { Check, ClipboardList, LockKeyhole, Timer, Trophy } from 'lucide-react';
+import { Check, ClipboardList, LockKeyhole, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { RationaleHighlights } from '@/app/components/rationale-highlights';
-import QuizCitations from '@/app/components/quiz-citations';
+import { WardQuestion } from '@/app/components/ward-question';
+import { PartialCredit } from '@/app/components/partial-credit';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
 import { idResponse, json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
@@ -98,6 +98,11 @@ function WardMap({ quizId }: { quizId: string }) {
   const wards = map.data.wards;
   const cleared = wards.filter(ward => ward.bestScore !== null
     ? ward.bestScore >= WARD_PASS_SCORE : ward.scoredQuestionCount === 0 && ward.hasFinished).length;
+  const scored = wards.reduce((total, ward) => ({
+    questions: total.questions + (ward.bestScore === null ? 0 : ward.scoredQuestionCount),
+    available: total.available + ward.scoredQuestionCount,
+    weighted: total.weighted + (ward.bestScore ?? 0) * ward.scoredQuestionCount,
+  }), { questions: 0, available: 0, weighted: 0 });
 
   function handleStart(wardIndex: number) {
     if (pendingStart.current?.wardIndex !== wardIndex || pendingStart.current.timed !== timed) {
@@ -124,6 +129,14 @@ function WardMap({ quizId }: { quizId: string }) {
                 {cleared} of {wards.length} wards cleared
               </p>
               <Progress value={cleared} max={wards.length} aria-label="Wards cleared" />
+              {scored.questions > 0 && (
+                <p className="m-0 font-semibold">
+                  {Math.round(scored.weighted / scored.questions * 100) / 100}% best quiz accuracy
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    Across {scored.questions} of {scored.available} scored questions
+                  </span>
+                </p>
+              )}
               <p className="m-0 text-sm text-muted-foreground">
                 Reach {WARD_PASS_SCORE}% accuracy to unlock the next scored ward.
                 Earn up to 100 extra points for a fast, correct answer.
@@ -184,170 +197,6 @@ function WardMap({ quizId }: { quizId: string }) {
           </ul>
         </section>
       )}
-    </>
-  );
-}
-
-function ElapsedTimer({ elapsedAtRead, elapsedMs, paused }: {
-  elapsedAtRead: number;
-  elapsedMs?: number | null;
-  paused: boolean;
-}) {
-  const [elapsed, setElapsed] = useState(elapsedAtRead);
-  const anchor = useRef({ elapsed: elapsedAtRead, time: 0 });
-  useEffect(() => {
-    anchor.current = { elapsed: elapsedAtRead, time: performance.now() };
-  }, [elapsedAtRead]);
-  useEffect(() => {
-    if (elapsedMs != null || paused) return;
-    const update = () => setElapsed(anchor.current.elapsed + performance.now() - anchor.current.time);
-    update();
-    const interval = setInterval(update, 250);
-    return () => clearInterval(interval);
-  }, [elapsedAtRead, elapsedMs, paused]);
-  const shownSeconds = Math.floor((elapsedMs ?? elapsed) / 1000);
-  const value = `${Math.floor(shownSeconds / 60)}:${String(shownSeconds % 60).padStart(2, '0')}`;
-  return <span className="inline-flex items-center gap-2"><Timer aria-hidden="true" />
-    <span role="timer" aria-label="Elapsed time" aria-live="off"
-      className="tabular-nums">{value}</span></span>;
-}
-
-function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePause }: {
-  attempt: IAttemptView;
-  isSaving: boolean;
-  onAnswer: (choiceIds: string[], response: string) => void;
-  onNext: () => void;
-  onTogglePause: () => void;
-}) {
-  const [choices, setChoices] = useState<string[]>([]);
-  const [response, setResponse] = useState('');
-  const promptRef = useRef<HTMLHeadingElement>(null);
-  const feedbackRef = useRef<HTMLHeadingElement>(null);
-  const { question, feedback } = attempt;
-  const hasFeedback = Boolean(feedback);
-  const isShort = question.format === 'short_response';
-  const allowsMultiple = question.format === 'select_all';
-  const canSubmit = isShort ? Boolean(response.trim()) : choices.length > 0;
-  useEffect(() => (hasFeedback ? feedbackRef : promptRef).current?.focus(), [hasFeedback]);
-
-  return (
-    <>
-      <section className={panel} aria-labelledby="ward-question">
-        <div className="flex flex-wrap justify-between gap-2 text-ward-muted">
-          <span>Question {attempt.cursor + 1} of {attempt.questionCount}</span>
-          {attempt.questionElapsedMs !== null && (!isShort || !attempt.usesSpeedPoints) && (
-            <ElapsedTimer elapsedAtRead={attempt.questionElapsedMs}
-              elapsedMs={feedback?.elapsedMs ?? (attempt.isPaused ? attempt.questionElapsedMs : null)}
-              paused={isSaving || Boolean(attempt.isPaused)} />
-          )}
-        </div>
-        {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !hasFeedback && (
-          <Button variant="ghost" type="button" className="min-h-11"
-            onClick={onTogglePause} disabled={isSaving}>
-            {attempt.isPaused ? 'Resume timer' : 'Pause timer'}
-          </Button>
-        )}
-        {attempt.isPaused && <p role="status">Timer paused. Resume to answer.</p>}
-        <Progress className="mb-4" aria-label="Ward progress" max={attempt.questionCount}
-          value={attempt.cursor + Number(hasFeedback)} />
-        <h2 ref={promptRef} id="ward-question" tabIndex={-1}>{question.prompt}</h2>
-        {allowsMultiple && <p>Select all that apply.</p>}
-        {isShort && !feedback?.previousGrade && (
-          <p className="text-ward-muted">Unscored self-review</p>
-        )}
-        <form onSubmit={event => {
-          event.preventDefault();
-          if (!isSaving && !attempt.isPaused && canSubmit && !feedback) {
-            onAnswer(choices, response.trim());
-          }
-        }}>
-          {isShort ? (
-            <label className="mb-4 grid gap-2 font-bold">
-              Your response
-              <textarea aria-describedby="ward-question" value={feedback?.response ?? response}
-                onChange={event => setResponse(event.target.value)}
-                readOnly={hasFeedback || isSaving} maxLength={600} rows={4}
-                className="w-full rounded-md border border-[#74887f] px-3 py-2 font-normal" />
-            </label>
-          ) : (
-            <fieldset aria-labelledby="ward-question" disabled={hasFeedback || attempt.isPaused}>
-              {question.choices.map(choice => (
-                <label key={choice.id} className="choice">
-                  <input type={allowsMultiple ? 'checkbox' : 'radio'} name="ward-choice"
-                    aria-disabled={isSaving || undefined}
-                    checked={(feedback?.choiceIds ?? choices).includes(choice.id)}
-                    onChange={event => {
-                      if (isSaving) return;
-                      const checked = event.target.checked;
-                      setChoices(current => {
-                        if (!allowsMultiple) return [choice.id];
-                        return checked ? [...current, choice.id]
-                          : current.filter(id => id !== choice.id);
-                      });
-                    }} />
-                  <span>
-                    {choice.text}
-                    {feedback?.correctChoiceIds.includes(choice.id) && (
-                      <small className="correct-label">Correct choice</small>
-                    )}
-                    {feedback?.choiceIds.includes(choice.id)
-                      && !feedback.correctChoiceIds.includes(choice.id) && (
-                      <small className="incorrect-label">Incorrect choice</small>
-                    )}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {!feedback && (
-            <Button className="min-h-11" disabled={!canSubmit || attempt.isPaused} aria-disabled={isSaving}>
-              {isSaving ? 'Saving answer…' : isShort ? 'Review response' : 'Check answer'}
-            </Button>
-          )}
-        </form>
-        {feedback && (
-          <section className="feedback" aria-labelledby="ward-feedback"
-            data-result={isShort || feedback.score >= WARD_PASS_SCORE ? 'correct' : 'incorrect'}>
-            <h3 id="ward-feedback" ref={feedbackRef} tabIndex={-1}>
-              {feedback.previousGrade ? `Saved grade · ${feedback.score}%` : isShort
-                ? 'Compare your response' : feedback.score === 100 ? 'Correct' : 'Not quite'}
-            </h3>
-            {isShort ? <p>Use the rationale and rubric to check your own work.</p> : (
-              <p>{feedback.score === 100 ? 'Clinical radar online.' : 'Every shift is practice.'}</p>
-            )}
-            {!isShort && attempt.usesSpeedPoints && (
-              <p className="font-bold">
-                +{feedback.score} accuracy points · +{feedback.speedPoints ?? 0} speed points
-              </p>
-            )}
-            <RationaleHighlights text={feedback.rationale} quizId={attempt.quizId}
-              questionId={question.id} />
-            {feedback.previousGrade ? (
-              <ul className="list-disc pl-5">
-                {feedback.previousGrade.map((grade, index) => (
-                  <li key={index}>
-                    <strong>{grade.criterion}</strong> · {grade.earned} of {grade.weight} points
-                    <p>{grade.explanation}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : isShort && feedback.rubric.length > 0 && (
-              <ul className="list-disc pl-5">
-                {feedback.rubric.map((grade, index) => (
-                  <li key={index}>
-                    <strong>{grade.criterion}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p><strong>Test-taking tip</strong> {feedback.tip}</p>
-            <QuizCitations citations={feedback.citations} />
-            <Button className="min-h-11" onClick={onNext} disabled={isSaving}>
-              {attempt.cursor + 1 === attempt.questionCount ? 'See results' : 'Next question'}
-            </Button>
-          </section>
-        )}
-      </section>
     </>
   );
 }
@@ -463,6 +312,7 @@ function WardResults({ attempt, quizId }: { attempt: IAttemptView; quizId: strin
         {attempt.score !== null && `${attempt.score}% accuracy · `}
         {passed ? 'Your progress is saved.' : `Reach ${WARD_PASS_SCORE}% to clear this ward.`}
       </p>
+      <PartialCredit items={attempt.partialCredit} />
       <WardScoreboard attempt={attempt} />
       {attempt.score !== null && attempt.score < 100 && <ReplayActions quizId={quizId} />}
       <Button asChild className="min-h-11"><Link href={soloUrl(quizId)}>Return to ward map</Link></Button>

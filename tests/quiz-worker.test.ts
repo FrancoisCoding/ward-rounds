@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { extractSlideDiagram } from '../lib/server/slide-diagram';
 import type { PGlite } from '@electric-sql/pglite';
-import type { Pool } from 'pg';
+import { testDatabase } from './database-adapter';
 import { createStudyDatabase } from './study-database-fixture.mjs';
 import { processNextQuiz } from '../lib/server/quiz-worker';
 import { generateQuiz } from '../lib/server/quiz-generation';
-import type { IGeneratedQuiz } from '../lib/quiz-contract';
+import { generatedQuizSchema, type IGeneratedQuiz } from '../lib/quiz-contract';
 
 const owner = '10000000-0000-4000-8000-000000000001';
 const stranger = '10000000-0000-4000-8000-000000000002';
@@ -68,7 +68,7 @@ function rawQuiz() {
   };
 }
 
-function stub(payload: unknown) {
+function stub(payload: object) {
   return Response.json({
     candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(payload) }] } }],
   });
@@ -77,7 +77,7 @@ function stub(payload: unknown) {
 function runWorker(database: PGlite, fetcher: typeof fetch,
   target?: Parameters<typeof processNextQuiz>[0]['target']) {
   return processNextQuiz({
-    database: database as unknown as Pick<Pool, 'query'>,
+    database: testDatabase(database),
     apiKey: 'local-test-key',
     model: 'gemini-flash-latest',
     fetcher,
@@ -106,7 +106,9 @@ test('queues once, persists ordered questions, and keeps jobs private', async co
     const providerSchema = JSON.stringify(generationConfig.responseJsonSchema);
     assert.match(providerSchema, /"questions"/);
     assert.doesNotMatch(providerSchema, /"(maxItems|maximum|pattern|additionalProperties)":/);
-    assert.doesNotMatch(providerSchema, /select_all|short_response/);
+    assert.match(providerSchema, /select_all/);
+    assert.match(providerSchema, /bow_tie/);
+    assert.doesNotMatch(providerSchema, /short_response/);
     const quiz = rawQuiz();
     return stub({ ...quiz, questions: [quiz.questions[0],
       { ...quiz.questions[1], originalOrder: null }] });
@@ -145,7 +147,7 @@ test('uses extracted slide text and preserves its reference without reading the 
       questions: [{
         ...offer.questions[0], originalPrompt: null, originalOrder: null,
         citations: [{ sourceId: deck, position: 1, evidenceType: 'quote', evidence: slideText }],
-      }],
+      }, { ...offer.questions[1], originalPrompt: null, originalOrder: null }],
       objectives: [],
     };
     let observed = false;
@@ -241,16 +243,66 @@ test('recovers from provider errors and keeps verified questions alongside disca
   const quiz = rawQuiz();
   quiz.questions[0].citations = [{ ...quiz.questions[0].citations[0],
     evidence: 'This phrase is absent from the notes.' }];
-  await runWorker(database, async () => stub(quiz));
+  const extra = { ...quiz.questions[1], originalPrompt: null, originalOrder: null,
+    prompt: 'What should the nurse compare before interpreting the change?' };
+  await runWorker(database, async () => stub({ ...quiz, questions: [...quiz.questions, extra] }));
   const { rows } = await database.query<{ status: string; attempts: number; quiz: IGeneratedQuiz }>(
     query, [id],
   );
   assert.equal(rows[0].status, 'completed');
   assert.equal(rows[0].attempts, 2);
-  assert.equal(rows[0].quiz.questions.length, 1);
+  assert.equal(rows[0].quiz.questions.length, 2);
   assert.equal(rows[0].quiz.questions[0].prompt, firstPrompt);
   assert.deepEqual(rows[0].quiz.objectives[0].questionIds, ['question-1']);
   assert.match(rows[0].quiz.coverageNotes?.[0] ?? '', /could not be verified/);
+});
+
+test('all difficulties accept linked structured items and exclude malformed drafts', async () => {
+  const raw = rawQuiz();
+  const common = { ...raw.questions[0], originalPrompt: null, originalOrder: null,
+    choices: [], correctChoices: [] };
+  const sharedChart = {
+    id: 'cues', title: 'Change from baseline', assessment: 'Reported new symptoms.',
+    notes: 'Previous findings are documented.',
+  };
+  const cloze = { ...common, format: 'cloze', prompt: 'Compare the finding with [reference].',
+    groups: [
+      { label: 'Reference', choices: ['Baseline', 'Menu'], correctChoices: [1] },
+      { label: 'Next step', choices: ['Assess changes', 'File routine papers'], correctChoices: [1] },
+    ],
+    caseStudy: { ...sharedChart, position: 1 },
+  };
+  const bowTie = { ...common, format: 'bow_tie', prompt: 'Choose the plan and measures.',
+    assessment: 'New finding compared to prior assessment.', notes: 'The nurse documents the change.',
+    groups: [
+      { label: 'Concern', choices: ['Change', 'Routine'], correctChoices: [1] },
+      { label: 'Actions', choices: ['Assess', 'Compare', 'Ignore'], correctChoices: [1, 2] },
+      { label: 'Evaluations', choices: ['New findings', 'Baseline', 'Lunch'], correctChoices: [1, 2] },
+    ],
+    caseStudy: { ...sharedChart, position: 2, update: 'The baseline becomes available.' },
+  };
+  const payload = { ...raw, questions: [
+    { ...cloze, prompt: 'Invalid answer', caseStudy: null,
+      groups: [{ ...cloze.groups[0], correctChoices: [9] }, cloze.groups[1]] },
+    { ...bowTie, prompt: 'Incomplete case', caseStudy: { ...sharedChart, id: 'unlinked' } },
+  ], cases: [{ ...sharedChart, items: [
+    cloze,
+    { ...bowTie, update: 'The baseline becomes available.' },
+  ] }] };
+  for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+    const quiz = await generateQuiz({
+      difficulty, apiKey: 'local-test-api-key', model: 'gemini-flash-latest',
+      sources: [{ id: source, title: 'Lecture', sections: [{
+        position: 1, label: 'Notes', body: evidence, status: 'ready',
+      }] }],
+      fetcher: async () => stub(payload),
+    });
+    assert.equal(generatedQuizSchema.safeParse(quiz).success, true);
+    assert.equal(quiz.formatVersion, 2);
+    assert.deepEqual(quiz.questions.map(item => item.format), ['cloze', 'bow_tie']);
+    assert.deepEqual(quiz.questions.map(item => item.caseStudy?.position), [1, 2]);
+    assert.match(quiz.coverageNotes?.join(' ') ?? '', /could not be verified/);
+  }
 });
 
 test('targets 76 verified questions from 152 slides and fills short batches', async () => {
@@ -302,7 +354,8 @@ test('targets 76 verified questions from 152 slides and fills short batches', as
   assert.equal(quiz.questions[0].citations[0].label, 'Slide 1');
   assert.ok(quiz.questions.some(item => item.citations[0].position === 152));
   assert.equal(new Set(quiz.questions.map(item => item.id)).size, 76);
-  assert.equal(quiz.coverageNotes, undefined);
+  assert.deepEqual(quiz.coverageNotes, ['No dropdown-cloze items could be verified.',
+    'No bow-tie items could be verified.', 'No linked case study could be verified.']);
 });
 
 test('requeues a failed quiz by ID using its original sources and difficulty', async context => {

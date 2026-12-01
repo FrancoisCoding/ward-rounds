@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LibraryBig, LogIn } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, type FormEvent } from 'react';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
@@ -19,10 +20,14 @@ export function SignIn({ isConfigured, hasGoogleError }: {
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
+  const router = useRouter();
   const signIn = useMutation({
     mutationFn: (data: { email: string; password: string }) =>
       send('/api/session', sessionSchema, json('POST', data)),
-    onSuccess: (session) => client.setQueryData(sessionKey, session),
+    onSuccess: session => {
+      client.setQueryData(sessionKey, session);
+      router.refresh();
+    },
   });
   const googleSignIn = useMutation({
     mutationFn: () => send('/api/session/google', googleSignInSchema, { method: 'POST' }),

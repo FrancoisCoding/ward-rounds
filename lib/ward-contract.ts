@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { difficulties, quizQuestionSchema } from './quiz-contract';
+import { bowTieSchema, clozeSchema, difficulties, quizQuestionDetailsSchema,
+  type IQuizQuestion } from './quiz-contract';
 
 export const WARD_PASS_SCORE = 80;
 export const MAX_WARD_QUESTIONS = 5;
@@ -48,7 +49,7 @@ const gradedRubricSchema = z.array(z.object({
   earned: z.number(),
   explanation: z.string(),
 }));
-const savedAnswerSchema = z.object({
+export const savedAnswerSchema = z.object({
   questionId: z.string(),
   choiceIds: z.array(z.string()),
   response: z.string(),
@@ -60,10 +61,55 @@ const savedAnswerSchema = z.object({
 });
 export type ISavedAnswer = z.infer<typeof savedAnswerSchema>;
 
-const attemptQuestionSchema = quizQuestionSchema.pick({
-  id: true, prompt: true, format: true, topic: true, choices: true,
-});
+const attemptQuestionDetails = quizQuestionDetailsSchema.pick({
+  id: true, prompt: true, topic: true, choices: true, caseStudy: true,
+}).extend({ caseUpdates: z.array(z.string()).optional() });
+const attemptQuestionSchema = z.discriminatedUnion('format', [
+  attemptQuestionDetails.extend({ format: z.enum(['multiple_choice', 'select_all', 'short_response']) }),
+  attemptQuestionDetails.extend({ format: z.literal('cloze'), blanks: clozeSchema }),
+  attemptQuestionDetails.extend({ format: z.literal('bow_tie'), bowTie: bowTieSchema }),
+]);
 export type TAttemptQuestion = z.infer<typeof attemptQuestionSchema>;
+
+/** Project a playable question without its answer key or rationale. */
+export function presentWardQuestion(question: IQuizQuestion, caseUpdates: string[] | undefined,
+  order: (choices: IQuizQuestion['choices']) => IQuizQuestion['choices']): TAttemptQuestion {
+  const { id, prompt, topic, caseStudy } = question;
+  const details = { id, prompt, topic, choices: order(question.choices), caseStudy, caseUpdates };
+  switch (question.format) {
+    case 'cloze':
+      return { ...details, format: 'cloze', blanks: question.blanks.map(group => ({
+        ...group, choices: order(group.choices),
+      })) };
+    case 'bow_tie': {
+      const { condition, interventions, evaluations } = question.bowTie;
+      return { ...details, format: 'bow_tie', bowTie: {
+        ...question.bowTie,
+        condition: { ...condition, choices: order(condition.choices) },
+        interventions: { ...interventions, choices: order(interventions.choices) },
+        evaluations: { ...evaluations, choices: order(evaluations.choices) },
+      } };
+    }
+    case 'multiple_choice':
+    case 'select_all':
+    case 'short_response':
+      return { ...details, format: question.format };
+  }
+}
+
+const partialCreditSchema = z.array(z.object({
+  id: z.string(), prompt: z.string(), score: z.number(),
+}));
+
+/** List partially correct items at the end of a ward for follow-up review. */
+export function partialCreditForWard(questions: IQuizQuestion[],
+  answers: Pick<ISavedAnswer, 'questionId' | 'score'>[]) {
+  return questions.flatMap(question => {
+    const answer = answers.find(item => item.questionId === question.id);
+    return question.format !== 'short_response' && answer && answer.score > 0 && answer.score < 100
+      ? [{ id: question.id, prompt: question.prompt, score: answer.score }] : [];
+  });
+}
 
 export const attemptViewSchema = z.object({
   id: z.string(),
@@ -83,9 +129,10 @@ export const attemptViewSchema = z.object({
   speedPoints: z.number(),
   totalPoints: z.number().nullable(),
   usesSpeedPoints: z.boolean(),
+  partialCredit: partialCreditSchema.optional(),
   question: attemptQuestionSchema,
   feedback: savedAnswerSchema.extend({
-    ...quizQuestionSchema.pick({
+    ...quizQuestionDetailsSchema.pick({
       correctChoiceIds: true, rationale: true, tip: true, citations: true, rubric: true,
     }).shape,
     previousGrade: gradedRubricSchema.optional(),

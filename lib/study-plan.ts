@@ -4,6 +4,7 @@ const studyProgressRowSchema = z.object({
   label: z.string(),
   practiced: z.number(),
   correct: z.number(),
+  partiallyCorrect: z.number().int().positive().optional(),
 });
 export type IStudyProgressRow = z.infer<typeof studyProgressRowSchema>;
 

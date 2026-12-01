@@ -134,7 +134,7 @@ Validate answer keys before publishing a quiz and grade structured responses loc
   limited steps. Medium introduces prioritization and comparison. Hard uses multiple
   interacting cues, plausible alternatives, and multi-step decisions. Choose the response
   format based on source support and the skill being tested at every level.
-- Proposed first-release formats are multiple choice, select-all-that-apply, dropdown
+- First-release formats are multiple choice, select-all-that-apply, dropdown
   cloze, and bow tie. A case study is a shared patient scenario with ordered linked
   items, each using a supported response format. Preserve the patient's timeline and
   show one item at a time. New information can appear at the appropriate step.
@@ -150,7 +150,7 @@ Validate answer keys before publishing a quiz and grade structured responses loc
   supports those topics. Give each item a rationale, an actionable tip, and verified
   references. Publish supported case items and flag material that could not support a
   requested format.
-- Proposed policy for short responses keeps existing saved items playable with their
+- The policy for short responses keeps existing saved items playable with their
   rubrics and removes short responses from the new-generation mix by default.
 
 ### Grading and saved history
@@ -158,12 +158,12 @@ Validate answer keys before publishing a quiz and grade structured responses loc
 - Grade locally using validated stored answer keys. Use one scoring unit per question,
   including each linked item in a case study. Aggregate earned accuracy across scored
   items and show a normalized percentage for quizzes of different lengths.
-- Proposed partial-credit rules use full or zero credit for multiple choice, one share per
+- Partial-credit rules use full or zero credit for multiple choice, one share per
   correct cloze blank, and one share for each correct bow-tie key across the five selections.
   For select-all-that-apply, subtract incorrect selections from correct selections, floor
   at zero, and divide by the number of correct options. Bound every item between zero and
   full credit.
-- Keep the game score distinct from normalized accuracy. The recommended scoring policy
+- Keep the game score distinct from normalized accuracy. The scoring policy
   awards the existing count-up speed bonus only on fully correct timed answers. Use
   the existing 80% accuracy threshold for ward unlocks. Include partial-credit breakdowns
   in results and missed-concept diagnostics.
@@ -182,11 +182,11 @@ Validate answer keys before publishing a quiz and grade structured responses loc
 - Use deterministic generation fixtures for valid and invalid cloze, bow-tie, and case-study
   payloads. Verify answer keys stay private until submission and malformed items stay out
   of published quizzes. Use a synthetic deck for a live generation smoke test.
-- For the proposed grading rules, assert that a select-all response with two correct
+- For the grading rules, assert that a select-all response with two correct
   selections and one distractor against three answer keys earns one-third credit. A cloze
   response with two correct blanks out of three earns two-thirds. A bow tie with an incorrect
   condition and all four action and evaluation keys correct earns four-fifths. Partial
-  responses earn zero speed points under the recommended policy.
+  responses earn zero speed points under the scoring policy.
 - Use the existing browser suite for the home-to-sample path, rename, case progression,
   feedback, replay, and browser metadata. Exercise phone, tablet, and desktop. Test
   keyboard-only completion of cloze and bow tie, focus on errors, and paused/resumed cases.
@@ -213,9 +213,7 @@ Validate answer keys before publishing a quiz and grade structured responses loc
   dropdown cloze, a case study, select-all-that-apply, and partial credit. The direct request
   adds bow tie and supplies its required groups. Unseen formats remain pending confirmation.
 - The screenshot's fixed two-point, 100-point example would require 50 equally weighted
-  questions. The recommended policy uses normalized accuracy to accommodate the current
-  variable-length quizzes and a separate speed score. The scoring choice is pending confirmation.
-- The new-generation policy for short responses is pending confirmation.
+  questions. Ward Rounds uses normalized accuracy for variable-length quizzes and a separate speed score.
 - Use the existing browser and authenticated API boundaries for this implementation.
   Ship code hygiene, home and sample parity, metadata, source rename, and the question
   formats as separately verifiable slices.

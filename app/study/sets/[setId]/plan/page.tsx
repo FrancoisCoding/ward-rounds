@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { SiteHeader } from '@/app/components/site-header';
 import { StudyPlan } from './workspace';
 
-export const metadata = { title: 'Study plan | Ward Rounds', robots: { index: false } };
+import { privateMetadata } from '@/app/site-metadata';
+
+export const metadata = privateMetadata('Study plan',
+  'Review recent learning progress and organize upcoming practice.');
 
 export default async function PlanPage({ params }: { params: Promise<{ setId: string }> }) {
   const { setId } = await params;

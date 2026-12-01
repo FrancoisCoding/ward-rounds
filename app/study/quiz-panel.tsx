@@ -22,9 +22,9 @@ import { QuizPreview } from './quiz-preview';
 const previewSchema = z.object({ quiz: generatedQuizSchema });
 
 const labels = {
-  easy: 'Easy · Multiple choice',
-  medium: 'Medium · Adds select-all-that-apply',
-  hard: 'Hard · Adds short responses',
+  easy: 'Easy · Recognize clear cues',
+  medium: 'Medium · Prioritize and compare',
+  hard: 'Hard · Combine cues and make decisions',
 };
 const statuses = {
   queued: 'Queued',

@@ -1,7 +1,7 @@
-import type { Pool } from 'pg';
+import type { IDatabaseQuery } from './database-query';
 import { WardPlayError } from './ward-play';
 
-type TDatabase = Pick<Pool, 'query'>;
+type TDatabase = IDatabaseQuery;
 
 export async function readQuizHighlights(database: TDatabase, owner: string, quizId: string) {
   const { rows } = await database.query<{ question_id: string; excerpt: string }>(`

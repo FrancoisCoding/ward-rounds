@@ -39,6 +39,7 @@
     "build": "next build",
     "db:migrate": "tsx scripts/migrate.ts",
     "dev": "next dev",
+    "quality": "node scripts/check-quality.mjs",
     "start": "next start",
     "test": "playwright test",
     "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts",

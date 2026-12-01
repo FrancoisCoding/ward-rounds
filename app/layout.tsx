@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
+import { siteUrl } from './site-metadata';
 import './styles.css';
 
 export const metadata: Metadata = {
-  title: 'Ward Rounds',
+  metadataBase: siteUrl,
+  title: { default: 'Ward Rounds', template: '%s | Ward Rounds' },
   description: 'Turn your class materials into patient-centered exam practice.',
 };
 

@@ -72,7 +72,9 @@ unlock the next ward. The count-up timer and answers persist across devices. Cor
 earn up to 100 speed points in addition to 100 accuracy points. Review the scoreboard after a ward
 to compare total points with past attempts. Short responses use an unscored rubric review.
 Saved play uses a server-side database connection and scores answers locally. Gemini generates
-quizzes. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
+quizzes. New quizzes mix multiple choice, select-all, dropdown cloze, and bow tie at every
+reasoning level. Linked items reveal patient chart updates in order. Partial credit contributes to
+accuracy, and fully correct timed answers can earn speed points. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
 ## Review and plan your study
 
@@ -94,6 +96,7 @@ exam date to schedule review tasks. The plan updates as you complete more wards.
 ## Verify
 
 ```bash
+npm run quality
 npm run typecheck
 npm run build
 npx playwright install chromium

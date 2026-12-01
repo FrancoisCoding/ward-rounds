@@ -364,7 +364,7 @@ test('opens a study plan and saves or clears the optional exam date', async ({ p
   await page.goto('/study');
   await page.getByRole('link', { name: 'Progress & study plan' }).click();
   await expect(page.getByRole('heading', { name: 'Practice Assessment' })).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Assessment correct' }))
+  await expect(page.getByRole('progressbar', { name: 'Assessment accuracy' }))
     .toHaveAttribute('aria-valuenow', '4');
   await page.getByLabel('Exam date (optional)').fill('2026-12-10');
   await page.getByRole('button', { name: 'Save date' }).click();
