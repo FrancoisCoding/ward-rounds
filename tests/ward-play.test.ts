@@ -14,6 +14,8 @@ import { saveQuizQuestion } from '../lib/server/quiz-question-edit';
 import { createPracticeQuiz } from '../lib/server/practice-quiz';
 import { changeQuizHighlight, readQuizHighlights } from '../lib/server/quiz-highlights';
 import { readStudyPlan, updateExamDate } from '../lib/server/study-progress';
+import { publicQuizPlay } from '../lib/server/public-quiz-play';
+import { publicPlayQuiz } from '../lib/public-play-quiz';
 import { processNextQuiz } from '../lib/server/quiz-worker';
 import { createStudyDatabase } from './study-database-fixture.mjs';
 
@@ -203,6 +205,78 @@ test('publishes only approved quiz details and preserves private revisions', asy
   const playable = await startWard(server, owner, quizId, 0, false);
   assert.equal((await getAttempt(server, owner, playable)).question.prompt, base.prompt);
 });
+
+test('public play pins revisions, grades once, resumes privately, and stops on withdrawal',
+  async context => {
+    const { database, server, quiz } = await fixture();
+    context.after(() => database.close());
+    const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+    const target = { owner, setId: studySet, quizId };
+    const publish = { action: 'publish' as const, publicationId: null,
+      revision: 0, displayName: 'Student club',
+      hasSharingPermission: true as const, hasRemovedIdentifiers: true as const };
+    const publication = await changeQuizPublication(transactional, target, publish);
+    assert.ok(publication);
+    const player = { quizId, actorHash: 'guest-one', owner: null };
+    const open = await publicQuizPlay(transactional, player, { type: 'start', timed: false });
+    assert.ok(open);
+    assert.equal(open.feedback, null);
+    assert.doesNotMatch(JSON.stringify(open),
+      /correctChoiceIds|Lecture notes|sourceId|question-9/);
+    assert.equal(await publicQuizPlay(transactional, { ...player, actorHash: 'other' },
+      { type: 'read' }), null);
+    const sanitized = publicPlayQuiz(quiz);
+    assert.doesNotMatch(JSON.stringify(sanitized), /Lecture notes|sourceId/);
+    const first = sanitized.questions[0];
+    const action = { type: 'change' as const, input: { action: 'answer' as const,
+      questionId: first.id, choiceIds: first.correctChoiceIds, response: '' } };
+    const answered = await publicQuizPlay(transactional, player, action);
+    assert.equal(answered?.feedback?.score, 100);
+    const duplicate = await publicQuizPlay(transactional, player, action);
+    assert.equal(duplicate?.accuracyPoints, 100);
+    assert.equal((await publicQuizPlay(transactional, player, { type: 'read' }))?.id, open.id);
+
+    await saveQuizQuestion(server, { ...target, questionId: base.id, revision: 0 },
+      { ...questionEditFields(base), prompt: 'Updated public question?' });
+    const updated = await changeQuizPublication(transactional, target,
+      { ...publish, publicationId: publication.id, revision: 1 });
+    assert.ok(updated);
+    assert.equal((await publicQuizPlay(transactional, player, { type: 'read' }))
+      ?.question.prompt, base.prompt);
+
+    for (const question of sanitized.questions) {
+      if (question.id !== first.id) {
+        await publicQuizPlay(transactional, player, { type: 'change', input: {
+          action: 'answer', questionId: question.id,
+          choiceIds: question.correctChoiceIds,
+          response: question.format === 'short_response' ? 'Practice response' : '',
+        } });
+      }
+      await publicQuizPlay(transactional, player, { type: 'change', input: {
+        action: 'advance', questionId: question.id,
+      } });
+    }
+    const completed = await publicQuizPlay(transactional, player, { type: 'read' });
+    assert.ok(completed?.completedAt);
+    assert.equal(completed.score, 100);
+
+    const newRun = await publicQuizPlay(transactional, { ...player, owner, actorHash: 'account' },
+      { type: 'start', timed: true });
+    assert.equal(newRun?.question.prompt, 'Updated public question?');
+    const expired = await publicQuizPlay(transactional, { ...player, actorHash: 'expired' },
+      { type: 'start', timed: false });
+    assert.ok(expired);
+    await database.query("UPDATE public_quiz_runs SET expires_at = now() - interval '1 minute' WHERE id=$1",
+      [expired.id]);
+    assert.equal(await publicQuizPlay(transactional, { ...player, actorHash: 'expired' },
+      { type: 'read' }), null);
+    await changeQuizPublication(transactional, target, { action: 'withdraw', publicationId: updated.id });
+    await assert.rejects(publicQuizPlay(transactional, player, { type: 'read' }), { status: 404 });
+    await changeQuizPublication(transactional, target, { ...publish, revision: 1 });
+    assert.equal(await publicQuizPlay(transactional, player, { type: 'read' }), null);
+    await database.exec('SET ROLE anon');
+    await assert.rejects(database.query('SELECT quiz FROM public.public_quiz_runs'), { code: '42501' });
+  });
 
 test('revises every format while preserving grouping, IDs, and evidence', async context => {
   const { database, server, quiz } = await fixture();

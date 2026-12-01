@@ -1,0 +1,76 @@
+import { randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { sampleQuestions } from '../app/sample/questions';
+import { publicPlayQuiz } from '../lib/public-play-quiz';
+import { gradeWardAnswer } from '../lib/solo-scoring';
+import { explainWardAnswer, presentWardQuestion, type IAttemptView } from '../lib/ward-contract';
+
+test('plays a published quiz, restores feedback, and replays', async ({ page, request }) => {
+  const id = randomUUID();
+  const provider = 'http://127.0.0.1:3139/test/publication';
+  await request.put(provider, { data: { quizId: id, publication: {
+    status: { id: 1, privateRevision: 0, displayName: 'Nursing club' },
+    listing: { title: 'Shared assessment practice', description: '', topic: '', tags: [],
+      questionCount: 2, difficulty: 'easy', displayName: 'Nursing club' },
+  } } });
+  const quiz = publicPlayQuiz({ title: 'Shared assessment practice', model: 'test',
+    questions: sampleQuestions.slice(0, 2), objectives: [], sourceIssues: [], supplemental: [],
+    formatVersion: 2 });
+  let attempt: IAttemptView | null = null;
+  await page.route('**/api/public-quizzes/' + id + '/play', async route => {
+    const method = route.request().method();
+    if (method === 'POST') {
+      attempt = {
+        id: randomUUID(), quizId: id, wardIndex: 0, isPreviousLayout: false, title: quiz.title,
+        cursor: 0, questionCount: 2, scoredQuestionCount: 2, questionStartedAt: null,
+        questionElapsedMs: null, completedAt: null, score: null, accuracyPoints: 0,
+        speedPoints: 0, totalPoints: 0, usesSpeedPoints: false,
+        question: presentWardQuestion(quiz.questions[0], undefined, choices => choices),
+        feedback: null,
+      };
+    } else if (method === 'PATCH' && attempt) {
+      const input = route.request().postDataJSON();
+      const question = quiz.questions[attempt.cursor];
+      if (input.action === 'answer') {
+        const grade = gradeWardAnswer(question, input.choiceIds, null, 2);
+        expect(grade).toBeTruthy();
+        attempt = { ...attempt, accuracyPoints: attempt.accuracyPoints + (grade?.accuracyPoints ?? 0),
+          feedback: { questionId: question.id, choiceIds: input.choiceIds, response: '',
+            score: grade?.accuracyPoints ?? 0, correctChoiceIds: question.correctChoiceIds,
+            rationale: question.rationale, tip: question.tip, citations: [], rubric: [],
+            breakdown: explainWardAnswer(question, { choiceIds: input.choiceIds,
+              score: grade?.accuracyPoints ?? 0 }, 2) },
+        };
+      } else if (attempt.cursor === 1) {
+        attempt = { ...attempt, completedAt: new Date().toISOString(), score: 100 };
+      } else {
+        attempt = { ...attempt, cursor: 1, feedback: null,
+          question: presentWardQuestion(quiz.questions[1], undefined, choices => choices) };
+      }
+    }
+    await route.fulfill({ json: { attempt } });
+  });
+  try {
+    await page.goto('/quizzes/' + id);
+    await page.getByRole('button', { name: 'Start quiz' }).click();
+    await page.getByRole('radio', { name: /Assess breathing/ }).check();
+    await page.getByRole('button', { name: 'Check answer' }).click();
+    await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Next question' }).click();
+    await page.getByRole('checkbox', { name: 'New confusion', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'Sudden difficulty breathing', exact: true }).check();
+    await page.getByRole('button', { name: 'Check answer' }).click();
+    await page.getByRole('button', { name: 'See results' }).click();
+    await expect(page.getByRole('heading', { name: 'Quiz results' })).toBeFocused();
+    await expect(page.getByText('100% accuracy', { exact: true })).toBeVisible();
+    const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(accessibility.violations).toEqual([]);
+    await page.getByRole('button', { name: 'Play again' }).click();
+    await expect(page.getByRole('button', { name: 'Check answer' })).toBeDisabled();
+  } finally {
+    await request.put(provider, { data: { quizId: id, publication: null } });
+  }
+});
