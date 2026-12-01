@@ -286,7 +286,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   await expect(page.getByRole('status').filter({ hasText: 'Quiz queued' }).locator('svg'))
     .toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Open quiz' }).click();
+  await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeFocused();
   await expect(page.getByRole('status').filter({ hasText: /Generating your quiz|Quiz queued/ }))
     .toHaveCount(0);
@@ -295,6 +295,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   const citation = page.getByRole('link', { name: 'Lecture objectives · Notes' });
   await expect(citation).toBeVisible();
   const originalHref = await citation.getAttribute('href');
+  await page.getByRole('link', { name: 'Back to study set' }).click();
   const rename = page.getByRole('button', { name: 'Rename source Lecture objectives' });
   await rename.click();
   const title = page.getByRole('textbox', { name: 'Source title', exact: true });
@@ -303,7 +304,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   await title.fill('Unsaved title');
   await page.keyboard.press('Escape');
   await expect(rename).toBeFocused();
-  await expect(citation).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Lecture objectives' })).toBeChecked();
 
   await rename.click();
   await title.fill('   ');
@@ -327,10 +328,12 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   await expect(page.getByRole('button', { name: 'Rename source Week one objectives' }))
     .toBeFocused();
   await expect(page.getByRole('checkbox', { name: 'Week one objectives' })).toBeChecked();
-  const renamedCitation = page.getByRole('link', { name: 'Week one objectives · Notes' });
-  expect(await renamedCitation.getAttribute('href')).toBe(originalHref);
   await expect(page.getByRole('region', { name: /Notifications/ }).getByText('Source renamed.'))
     .toBeVisible();
+  await page.getByRole('link', { name: 'Open quiz' }).click();
+  await page.getByText('What signals a change from baseline?', { exact: true }).click();
+  const renamedCitation = page.getByRole('link', { name: 'Week one objectives · Notes' });
+  expect(await renamedCitation.getAttribute('href')).toBe(originalHref);
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -339,6 +342,67 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   await expect(page.getByRole('heading', { name: 'Week one objectives' })).toBeVisible();
   await expect(page.getByText('Compare findings with baseline.', { exact: true })).toBeVisible();
 });
+
+test('edits quiz details on a private page and preserves the draft after a stale save',
+  async ({ page, request }) => {
+    const signedIn = await page.request.post('/api/session', { data: {
+      email: `owner-${randomUUID()}@example.test`, password: 'student-test-password',
+    } });
+    expect(signedIn.ok()).toBe(true);
+    const set = await page.request.post('/api/study-sets', { data: { title: 'Editable quizzes' } });
+    const { id: setId } = await set.json();
+    const note = await page.request.post(`/api/study-sets/${setId}`, {
+      multipart: { title: 'Lecture objectives', text: 'Compare findings with baseline.' },
+    });
+    expect(note.ok()).toBe(true);
+    await page.goto(`/study?setId=${setId}`);
+    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('link', { name: 'Open quiz' }).click();
+    await expect(page).toHaveURL(/\/study\/sets\/.+\/quizzes\/.+/);
+    await expect(page).toHaveTitle('Quiz details | Ward Rounds');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.getByRole('heading', { name: 'Clinical cues practice', exact: true }))
+      .toBeFocused();
+
+    const quizId = new URL(page.url()).pathname.split('/').at(-1);
+    const endpoint = `/api/study-sets/${setId}/quizzes/${quizId}`;
+    expect((await request.get(endpoint)).status()).toBe(401);
+    const other = await request.post('/api/session', { data: {
+      email: `other-${randomUUID()}@example.test`, password: 'student-test-password',
+    } });
+    expect(other.ok()).toBe(true);
+    const metadata = { title: 'Update from another tab', description: '', topic: '', tags: [] };
+    expect((await request.get(endpoint)).status()).toBe(404);
+    expect((await request.patch(endpoint, { data: { ...metadata, revision: 0 } })).status())
+      .toBe(404);
+
+    const edit = page.getByRole('button', { name: 'Edit quiz details' });
+    await edit.click();
+    const title = page.getByRole('textbox', { name: 'Quiz title' });
+    await expect(title).toBeFocused();
+    await title.fill('Assessment practice');
+    await page.getByRole('textbox', { name: 'Description' }).fill('Practice comparing findings.');
+    await page.getByRole('textbox', { name: 'Topic' }).fill('Clinical assessment');
+    await page.getByRole('textbox', { name: 'Tags' }).fill('baseline, assessment');
+    const otherTab = await page.request.patch(endpoint, { data: { ...metadata, revision: 0 } });
+    expect(otherTab.ok()).toBe(true);
+
+    const save = page.getByRole('button', { name: 'Save quiz details' });
+    await save.click();
+    const staleSaveAlert = page.getByRole('alert').filter({ hasText: 'This quiz changed' });
+    await expect(staleSaveAlert).toBeVisible();
+    await expect(title).toHaveValue('Assessment practice');
+    await page.getByRole('button', { name: 'Load latest revision' }).click();
+    await expect(page.getByRole('heading', { name: 'Update from another tab' })).toBeVisible();
+    await expect(title).toHaveValue('Assessment practice');
+    await save.click();
+    await expect(page.getByRole('heading', { name: 'Assessment practice' })).toBeVisible();
+    await expect(edit).toBeFocused();
+    await page.reload();
+    await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
+    await expect(page.getByText('Practice comparing findings.')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Quiz tags' })).toContainText('baseline');
+  });
 
 test('opens a study plan and saves or clears the optional exam date', async ({ page }) => {
   const session = await page.request.post('/api/session', { data: {

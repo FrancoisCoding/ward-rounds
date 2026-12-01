@@ -15,6 +15,7 @@ type TDatabase = IDatabaseQuery;
 interface IAttemptRow {
   id: string;
   quiz_id: string;
+  quiz_revision: number;
   ward_index: number;
   question_start: number;
   question_count: number;
@@ -38,7 +39,7 @@ export class WardPlayError extends Error {
 
 const citationSourceId = z.uuid();
 
-const attemptFields = 'id,quiz_id,ward_index,question_start,question_count,cursor,timed,shuffle_choices,started_at,'
+const attemptFields = 'id,quiz_id,quiz_revision,ward_index,question_start,question_count,cursor,timed,shuffle_choices,started_at,'
   + 'answers,question_started_at,question_paused_at,completed_at,score,scoring_version,points_total,'
   + 'clock_timestamp() as read_at';
 
@@ -93,11 +94,16 @@ function rangeKey(start: number, count: number) {
   return `${start}:${count}`;
 }
 
-async function loadQuiz(database: TDatabase, owner: string, id: string) {
-  const result = await database.query<{ quiz: IGeneratedQuiz; difficulty: TDifficulty; study_set_id: string }>(`
-    select quiz, difficulty, study_set_id from public.quiz_generation_jobs
-    where owner_id = $1 and id = $2 and status = 'completed'
-  `, [owner, id]);
+async function loadQuiz(database: TDatabase, owner: string, id: string, revision?: number) {
+  const result = await database.query<{
+    quiz: IGeneratedQuiz; difficulty: TDifficulty; study_set_id: string;
+  }>(`
+    SELECT CASE WHEN $3::int IS NULL OR job.current_revision = $3 THEN job.quiz ELSE saved.quiz END
+      AS quiz, job.difficulty, job.study_set_id
+    FROM public.quiz_generation_jobs AS job
+    LEFT JOIN public.quiz_revisions AS saved ON saved.quiz_id = job.id AND saved.revision = $3
+    WHERE job.owner_id = $1 AND job.id = $2 AND job.status = 'completed'
+  `, [owner, id, revision ?? null]);
   const row = result.rows[0];
   if (!row?.quiz) throw new WardPlayError('Quiz not found.', 404);
   const quiz = generatedQuizSchema.safeParse(row.quiz);
@@ -351,7 +357,7 @@ export async function getAttempt(database: TDatabase, owner: string, id: string,
   if (expectedQuizId && attempt.quiz_id !== expectedQuizId) {
     throw new WardPlayError('This attempt belongs to another quiz.', 404);
   }
-  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id);
+  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id, attempt.quiz_revision);
   return presentAttempt(database, owner, attempt, quiz);
 }
 
@@ -360,7 +366,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
   submittedAt?: Date,
 ) {
   const attempt = await readAttempt(database, owner, id);
-  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id);
+  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id, attempt.quiz_revision);
   const question = currentQuestion(attempt, quiz);
   if (attempt.completed_at) return presentAttempt(database, owner, attempt, quiz);
   if (question.id !== input.questionId) {
