@@ -84,6 +84,10 @@ svg { flex: none; width: 1.25rem; height: 1.25rem; }
   transition-property: transform, height, box-shadow;
 }
 
+.ward-toaster [data-sonner-toast][data-type="success"] > * {
+  transition: none;
+}
+
 :focus-visible { outline: 3px solid #76450e; outline-offset: 4px; }
 [tabindex="-1"]:focus { outline: none; }
 
