@@ -212,7 +212,9 @@ function StudyLibrary({ email, initialSetId }: { email: string; initialSetId?: s
             <StudySetOverview detail={detail} />
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
               <StudyMaterials key={`materials-${detail.id}`} detail={detail} />
-              <QuizPanel key={`quizzes-${detail.id}`} setId={detail.id} selectedCount={selected.length}
+              <QuizPanel key={`quizzes-${detail.id}`} setId={detail.id}
+                sourceTitles={new Map(detail.study_sources.map(source => [source.id, source.title]))}
+                selectedCount={selected.length}
                 selectedTextCount={selected.filter(source =>
                   source.study_source_sections.some(section => section.has_text)).length} />
             </div>

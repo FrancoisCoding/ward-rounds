@@ -48,10 +48,11 @@ function isActive(job: IQuizJob) {
   return job.status === 'queued' || job.status === 'processing';
 }
 
-export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
+export default function QuizPanel({ setId, selectedCount, selectedTextCount, sourceTitles }: {
   setId: string;
   selectedCount: number;
   selectedTextCount: number;
+  sourceTitles: ReadonlyMap<string, string>;
 }) {
   const [difficulty, setDifficulty] = useState<TDifficulty>('easy');
   const [openQuizId, setOpenQuizId] = useState<string | null>(null);
@@ -269,7 +270,7 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
       {openQuizId && preview.isPending && <p role="status">Opening quiz…</p>}
       {preview.error && <p role="alert">{preview.error.message}</p>}
       {preview.data && openQuizId && <QuizPreview quiz={preview.data.quiz} quizId={openQuizId}
-        key={openQuizId} />}
+        key={openQuizId} sourceTitles={sourceTitles} />}
         </CardContent>
       </Card>
     </div>

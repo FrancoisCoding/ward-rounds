@@ -33,6 +33,14 @@ test('database keeps saved materials, source selection, and objects private', as
   const sources = await database.query('select id from study_sources');
   assert.deepEqual(sources.rows, [{ id: source }]);
   await database.query('update study_sources set is_selected = false where id = $1', [source]);
+  await database.query('update study_sources set title = $2 where id = $1',
+    [source, 'Renamed lecture notes']);
+  await assert.rejects(database.query(
+    'update study_sources set title = $2 where id = $1', [source, '   '],
+  ), { code: '23514' });
+  await assert.rejects(database.query(
+    'update study_sources set kind = $2 where id = $1', [source, 'image'],
+  ), { code: '42501' });
   const objectPath = `${student}/${source}`;
   await database.query("insert into storage.objects values ($1, 'study-materials')", [objectPath]);
   assert.deepEqual((await database.query('select name from storage.objects')).rows, [
@@ -50,12 +58,13 @@ test('database keeps saved materials, source selection, and objects private', as
     "insert into storage.objects values ($1, 'study-materials')", [`${student}/${otherSource}`],
   ), { code: '42501' });
   assert.equal((await database.query(
-    'update study_sources set is_selected = true where id = $1', [source],
+    'update study_sources set is_selected = true, title = $2 where id = $1',
+    [source, 'Classmate title'],
   )).affectedRows, 0);
 
   await signIn(student);
-  assert.deepEqual((await database.query('select is_selected from study_sources')).rows, [
-    { is_selected: false },
+  assert.deepEqual((await database.query('select id,title,is_selected from study_sources')).rows, [
+    { id: source, title: 'Renamed lecture notes', is_selected: false },
   ]);
   assert.deepEqual((await database.query('select body from study_source_sections')).rows, [
     { body: 'Lecture objectives' },

@@ -76,6 +76,10 @@ a { color: inherit; }
 svg { flex: none; width: 1.25rem; height: 1.25rem; }
 }
 
+.ward-toaster[data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: var(--teal);
+}
+
 :focus-visible { outline: 3px solid #76450e; outline-offset: 4px; }
 [tabindex="-1"]:focus { outline: none; }
 

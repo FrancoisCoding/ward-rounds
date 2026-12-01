@@ -292,13 +292,53 @@ test('resumes a queued quiz after reload and opens its source citations', async 
     .toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Objective coverage' })).toBeVisible();
   await page.getByText('What signals a change from baseline?', { exact: true }).click();
-  await expect(page.getByText('Lecture objectives · Notes')).toBeVisible();
+  const citation = page.getByRole('link', { name: 'Lecture objectives · Notes' });
+  await expect(citation).toBeVisible();
+  const originalHref = await citation.getAttribute('href');
+  const rename = page.getByRole('button', { name: 'Rename source Lecture objectives' });
+  await rename.click();
+  const title = page.getByRole('textbox', { name: 'Source title', exact: true });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('Lecture objectives');
+  await title.fill('Unsaved title');
+  await page.keyboard.press('Escape');
+  await expect(rename).toBeFocused();
+  await expect(citation).toBeVisible();
+
+  await rename.click();
+  await title.fill('   ');
+  await page.getByRole('button', { name: 'Save title' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'between 1 and 200 characters' }))
+    .toBeVisible();
+  await expect(title).toBeFocused();
+
+  const setEndpoint = `**/api/study-sets/${id}`;
+  await page.route(setEndpoint, route => route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 503, json: { error: 'Could not save the title. Try again.' } })
+    : route.continue());
+  await title.fill('  Week one objectives  ');
+  await page.getByRole('button', { name: 'Save title' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not save the title.' }))
+    .toBeVisible();
+  await expect(title).toHaveValue('  Week one objectives  ');
+  await page.unroute(setEndpoint);
+  await page.getByRole('button', { name: 'Save title' }).click();
+
+  await expect(page.getByRole('button', { name: 'Rename source Week one objectives' }))
+    .toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Week one objectives' })).toBeChecked();
+  const renamedCitation = page.getByRole('link', { name: 'Week one objectives · Notes' });
+  expect(await renamedCitation.getAttribute('href')).toBe(originalHref);
+  await expect(page.getByRole('region', { name: /Notifications/ }).getByText('Source renamed.'))
+    .toBeVisible();
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(accessibility.violations).toEqual([]);
+  await renamedCitation.click();
+  await expect(page.getByRole('heading', { name: 'Week one objectives' })).toBeVisible();
+  await expect(page.getByText('Compare findings with baseline.', { exact: true })).toBeVisible();
 });
-
 
 test('opens a study plan and saves or clears the optional exam date', async ({ page }) => {
   const session = await page.request.post('/api/session', { data: {

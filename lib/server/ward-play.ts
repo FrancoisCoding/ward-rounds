@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
+import { z } from 'zod';
 import type { IGeneratedQuiz, IQuizQuestion, TDifficulty } from '../quiz-contract';
 import {
   MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, type IAttemptView, type ISavedAnswer,
@@ -33,6 +34,8 @@ interface IAttemptRow {
 export class WardPlayError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
+
+const citationSourceId = z.uuid();
 
 const attemptFields = 'id,quiz_id,ward_index,question_start,question_count,cursor,timed,shuffle_choices,started_at,'
   + 'answers,question_started_at,question_paused_at,completed_at,score,scoring_version,points_total,'
@@ -291,9 +294,29 @@ async function presentAttempt(database: TDatabase, owner: string, attempt: IAtte
         and question_started_at is null and jsonb_array_length(answers) = cursor
       returning ${attemptFields}
     `, [owner, attempt.id, attempt.cursor]);
-    return projectAttempt(rows[0] ?? await readAttempt(database, owner, attempt.id), quiz);
+    attempt = rows[0] ?? await readAttempt(database, owner, attempt.id);
   }
-  return projectAttempt(attempt, quiz);
+  const view = projectAttempt(attempt, quiz);
+  if (!view.feedback?.citations.length) return view;
+
+  const sourceIds = [...new Set(view.feedback.citations.map(citation => citation.sourceId))]
+    .filter(id => citationSourceId.safeParse(id).success);
+  if (!sourceIds.length) return view;
+  const { rows } = await database.query<{ id: string; title: string }>(
+    'SELECT id, title FROM public.study_sources WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+    [owner, sourceIds],
+  );
+  const titles = new Map(rows.map(source => [source.id, source.title]));
+  return {
+    ...view,
+    feedback: {
+      ...view.feedback,
+      citations: view.feedback.citations.map(citation => ({
+        ...citation,
+        sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
+      })),
+    },
+  };
 }
 
 export async function getAttempt(database: TDatabase, owner: string, id: string,
@@ -313,7 +336,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
   const attempt = await readAttempt(database, owner, id);
   const { quiz } = await loadQuiz(database, owner, attempt.quiz_id);
   const question = currentQuestion(attempt, quiz);
-  if (attempt.completed_at) return projectAttempt(attempt, quiz);
+  if (attempt.completed_at) return presentAttempt(database, owner, attempt, quiz);
   if (question.id !== input.questionId) {
     if (input.action === 'advance' && attempt.answers.some(answer =>
       answer.questionId === input.questionId)) return presentAttempt(database, owner, attempt, quiz);

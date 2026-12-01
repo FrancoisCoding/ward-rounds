@@ -6,7 +6,11 @@ import QuizCitations from '@/app/components/quiz-citations';
 import { Badge } from '@/app/components/ui/badge';
 import type { IGeneratedQuiz } from '@/lib/quiz-contract';
 
-export function QuizPreview({ quiz, quizId }: { quiz: IGeneratedQuiz; quizId: string }) {
+export function QuizPreview({ quiz, quizId, sourceTitles }: {
+  quiz: IGeneratedQuiz;
+  quizId: string;
+  sourceTitles: ReadonlyMap<string, string>;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const sourceOrder = [...new Set(quiz.questions.map(question => question.citations[0]?.sourceId))];
@@ -56,7 +60,7 @@ export function QuizPreview({ quiz, quizId }: { quiz: IGeneratedQuiz; quizId: st
       {quiz.sourceIssues.length > 0 && (
         <section className="mb-5" aria-labelledby="source-issues-heading">
           <h4 id="source-issues-heading">Sources to review</h4>
-          <QuizCitations citations={quiz.sourceIssues.map(issue => issue.citation)} />
+          <QuizCitations sourceTitles={sourceTitles} citations={quiz.sourceIssues.map(issue => issue.citation)} />
         </section>
       )}
       <h4 className="mb-2">Questions in source order</h4>
@@ -91,7 +95,7 @@ export function QuizPreview({ quiz, quizId }: { quiz: IGeneratedQuiz; quizId: st
               )}
               <RationaleHighlights text={question.rationale} questionId={question.id} quizId={quizId} />
               <p><strong>Test-taking tip</strong> {question.tip}</p>
-              <QuizCitations citations={question.citations} />
+              <QuizCitations sourceTitles={sourceTitles} citations={question.citations} />
             </details>
           </li>
         ))}
@@ -102,7 +106,7 @@ export function QuizPreview({ quiz, quizId }: { quiz: IGeneratedQuiz; quizId: st
           {quiz.supplemental.map((item, index) => (
             <div key={index}>
               <p><strong>{item.title}</strong> {item.detail}</p>
-              <QuizCitations citations={item.citations} />
+              <QuizCitations sourceTitles={sourceTitles} citations={item.citations} />
             </div>
           ))}
         </section>

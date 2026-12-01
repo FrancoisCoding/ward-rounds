@@ -5,6 +5,7 @@ export const INLINE_SOURCE_BYTES = 6 * 1024 * 1024;
 export const UPLOAD_CHUNK_BYTES = 6 * 1024 * 1024;
 export const STUDY_MATERIALS_BUCKET = 'study-materials';
 export const MAX_NOTE_LENGTH = 30000;
+export const MAX_SOURCE_TITLE_LENGTH = 200;
 export const SUPPORTED_FILES = '.pdf,.pptx,.jpg,.jpeg,.png,.webp,.txt';
 
 const sourceMimeTypes: Record<string, string> = {
@@ -47,6 +48,14 @@ export const sourceSelectionSchema = z.object({
   id: z.string(),
   is_selected: z.boolean(),
 });
+
+export const sourceTitleSchema = z.string().trim().min(1).max(MAX_SOURCE_TITLE_LENGTH)
+  .refine(value => !value.includes('\0'));
+
+export const sourceRenameSchema = z.object({
+  id: z.uuid(),
+  title: sourceTitleSchema,
+}).strict();
 
 const studySourceSchema = sourceSelectionSchema.extend({
   title: z.string(),

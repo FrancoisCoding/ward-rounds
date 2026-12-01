@@ -235,6 +235,10 @@ async function handleRequest(request, response) {
     const source = entry?.owner === owner ? entry.sources.find(item => item.id === id) : null;
     if (!source) return send(response, 200, []);
     const update = JSON.parse(await body(request));
+    if (typeof update.title === 'string') {
+      source.title = update.title;
+      return send(response, 200, [{ id, title: source.title }]);
+    }
     source.is_selected = update.is_selected;
     return send(response, 200, [{ id, is_selected: source.is_selected }]);
   }
@@ -314,7 +318,8 @@ async function handleRequest(request, response) {
             rubric: [], topic: 'Clinical cues', skill: 'Assessment',
             rationale: 'Compare the finding with the previous assessment.',
             tip: 'Find what changed.',
-            citations: [{ sourceId: setId, sourceTitle: 'Lecture objectives',
+            citations: [{ sourceId: sets.get(setId)?.sources[0]?.id ?? setId,
+              sourceTitle: 'Lecture objectives',
               position: 1, label: 'Notes', evidence: 'Compare findings with baseline.' }],
           }],
         } } : {}),
