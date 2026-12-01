@@ -13,11 +13,12 @@ import { Input } from '@/app/components/ui/input';
 import { Progress } from '@/app/components/ui/progress';
 import { Textarea } from '@/app/components/ui/textarea';
 import {
-  MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, SUPPORTED_FILES,
+  MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, MAX_SOURCE_TITLE_LENGTH, SUPPORTED_FILES,
   sourceSelectionSchema, sourceUploadTicketSchema, type IStudySource,
 } from '@/lib/study-contract';
 import { uploadChunks } from './chunked-upload';
 import { idResponse, json, send } from './requests';
+import { RenameSource } from './rename-source';
 import { ErrorMessage, field, type ISetDetails } from './study-ui';
 
 const sourceTypes = {
@@ -31,6 +32,8 @@ function SourceList({ detail, onReplace }: {
   detail: ISetDetails;
   onReplace: (source: IStudySource, trigger: HTMLButtonElement) => void;
 }) {
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const renameTrigger = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
   const selection = useMutation({
     mutationFn: (source: IStudySource) => send(`/api/study-sets/${detail.id}`, sourceSelectionSchema, json('PATCH', {
@@ -47,6 +50,11 @@ function SourceList({ detail, onReplace }: {
   const requiresReview = detail.study_sources.some(source =>
     source.study_source_sections.some(section => !section.has_text),
   );
+
+  function handleFinishRename() {
+    renameTrigger.current?.focus();
+    setRenameId(null);
+  }
 
   return (
     <>
@@ -105,12 +113,26 @@ function SourceList({ detail, onReplace }: {
                   ))}
               </ul>
             </details>
-            <Button variant="ghost" size="sm" className="min-h-11 text-primary"
-              onClick={event => onReplace(source, event.currentTarget)}
-              aria-label={`Replace source ${source.title}`}>
-              Replace source
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              <Button variant="ghost" size="sm" className="min-h-11 text-primary"
+                aria-expanded={renameId === source.id}
+                aria-controls={renameId === source.id ? `rename-source-${source.id}` : undefined}
+                aria-label={`Rename source ${source.title}`}
+                ref={renameId === source.id ? renameTrigger : undefined}
+                disabled={renameId !== null && renameId !== source.id}
+                onClick={() => { if (renameId !== source.id) setRenameId(source.id); }}>
+                Rename
+              </Button>
+              <Button variant="ghost" size="sm" className="min-h-11 text-primary"
+                onClick={event => onReplace(source, event.currentTarget)}
+                aria-label={`Replace source ${source.title}`}>
+                Replace source
+              </Button>
             </div>
+            </div>
+            {renameId === source.id && (
+              <RenameSource source={source} setId={detail.id} onFinished={handleFinishRename} />
+            )}
           </li>
           );
         })}
@@ -217,7 +239,8 @@ function AddSource({ setId, replacement, onFinished, shouldFocus }: {
       <form onSubmit={handleAddSource} className="grid gap-3">
         <label className={field}>
           {mode === 'file' ? 'Source title (optional)' : 'Source title'}
-          <Input className="h-11 bg-card" name="title" maxLength={200} required={mode === 'text'}
+          <Input className="h-11 bg-card" name="title" maxLength={MAX_SOURCE_TITLE_LENGTH}
+            required={mode === 'text'}
             defaultValue={replacement?.title} readOnly={addSource.isPending} />
         </label>
         {mode === 'file' ? (

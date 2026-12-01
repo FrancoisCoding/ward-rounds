@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
         {children}
-        <Toaster position="bottom-right" richColors />
+        <Toaster className="ward-toaster" position="bottom-right" richColors />
       </body>
     </html>
   );

@@ -76,6 +76,7 @@ quizzes. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-mult
 
 ## Review and plan your study
 
+Use **Rename** in Study materials to change a source title and keep its existing citations.
 Open a citation to review that page, slide, or note. Source review can open the original PDF at
 the cited page, enlarge uploaded images, and show supported pictures embedded in PowerPoint slides.
 The first diagram request indexes the source deck in the private database. Later requests read

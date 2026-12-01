@@ -56,6 +56,33 @@ async function fixture() {
   return { database, quiz, server: database as unknown as Pick<Pool, 'query'> };
 }
 
+test('shows the current source title in saved feedback and falls back to the saved title',
+  async context => {
+    const { database, server } = await fixture();
+    context.after(() => database.close());
+    await database.query(`
+      insert into study_sources (id,study_set_id,owner_id,title,kind)
+      values ($1,$2,$3,'Current lecture title','text')
+    `, [sourceId, studySet, owner]);
+    const attemptId = await startWard(server, owner, quizId, 0, false);
+    const submitted = await changeAttempt(server, owner, attemptId, {
+      action: 'answer', questionId: base.id, choiceIds: ['choice-1'], response: '',
+    });
+    const citation = base.citations[0];
+    assert.deepEqual(submitted.feedback?.citations, [
+      { ...citation, sourceTitle: 'Current lecture title' },
+    ]);
+
+    await database.query('update study_sources set title = $2 where id = $1',
+      [sourceId, 'Renamed after answering']);
+    const resumed = await getAttempt(server, owner, attemptId);
+    assert.deepEqual(resumed.feedback?.citations, [
+      { ...citation, sourceTitle: 'Renamed after answering' },
+    ]);
+    await database.query('delete from study_sources where id = $1', [sourceId]);
+    assert.deepEqual((await getAttempt(server, owner, attemptId)).feedback?.citations, [citation]);
+  });
+
 test('groups mismatched topics and rebalances a full ward followed by one question',
   async context => {
     const { database, quiz, server } = await fixture();
