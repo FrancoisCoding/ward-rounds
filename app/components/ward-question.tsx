@@ -6,7 +6,8 @@ import { isGroupedQuestion, responseGroups } from '@/lib/quiz-contract';
 import { canSubmitChoices } from '@/lib/solo-scoring';
 import type { IAttemptView } from '@/lib/ward-contract';
 import { Button } from './ui/button';
-import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { AnswerBreakdown } from './answer-breakdown';
+import { WardCloze } from './ward-cloze';
 import { Progress } from './ui/progress';
 import { RationaleHighlights } from './rationale-highlights';
 import QuizCitations from './quiz-citations';
@@ -98,7 +99,9 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
             <p className="m-0"><strong>Nursing notes</strong> {question.bowTie.notes}</p>
           </aside>
         )}
-        <h2 ref={promptRef} id="ward-question" tabIndex={-1}>{question.prompt}</h2>
+        <h2 ref={promptRef} id="ward-question" tabIndex={-1}>
+          {question.format === 'cloze' ? 'Complete the sentence' : question.prompt}
+        </h2>
         {allowsMultiple && <p>Select all that apply.</p>}
         {isShort && !feedback?.previousGrade && (
           <p className="text-ward-muted">Unscored self-review</p>
@@ -117,60 +120,39 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                 readOnly={hasFeedback || isSaving} maxLength={600} rows={4}
                 className="w-full rounded-md border border-[#74887f] px-3 py-2 font-normal" />
             </label>
-          ) : groups ? (
-            <div className={question.format === 'bow_tie' ? 'grid gap-3 lg:grid-cols-3' : 'grid gap-3'}>
+          ) : question.format === 'cloze' ? (
+            <WardCloze question={question} selected={selected} hasFeedback={hasFeedback}
+              isDisabled={hasFeedback || isSaving || Boolean(attempt.isPaused)}
+              onSelect={(blank, value) => {
+                const ids = new Set(blank.choices.map(choice => choice.id));
+                setChoices(current => [...current.filter(id => !ids.has(id)), ...(value ? [value] : [])]);
+              }} />
+          ) : feedback?.breakdown ? null : groups ? (
+            <div className="grid gap-3 lg:grid-cols-3">
               {groups.map(group => {
                 const groupIds = group.choices.map(choice => choice.id);
                 const chosen = selected.filter(id => groupIds.includes(id));
-                const correct = group.choices.filter(choice =>
-                  feedback?.correctChoiceIds.includes(choice.id));
                 return (
                   <fieldset key={group.id} className="min-w-0 rounded-lg border border-border p-3"
                     disabled={hasFeedback || isSaving || attempt.isPaused}>
                     <legend className="px-1 font-bold">{group.label}</legend>
-                    {question.format === 'cloze' ? (
-                      <NativeSelect aria-label={group.label} value={chosen[0] ?? ''}
-                        onChange={event => {
-                          const id = event.target.value;
-                          setChoices(current => [...current.filter(item => !groupIds.includes(item)),
-                            ...(id ? [id] : [])]);
-                        }}>
-                        <NativeSelectOption value="">Choose an answer</NativeSelectOption>
-                        {group.choices.map(choice => (
-                          <NativeSelectOption key={choice.id} value={choice.id}>
-                            {choice.text}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    ) : (
-                      <>
-                        <p className="text-sm text-ward-muted">Choose {group.selectionCount}.</p>
-                        {group.choices.map(choice => (
-                          <label key={choice.id} className="choice">
-                            <input name={group.id} type={group.selectionCount === 1 ? 'radio' : 'checkbox'}
-                              checked={selected.includes(choice.id)}
-                              disabled={group.selectionCount > 1 && chosen.length >= group.selectionCount
-                                && !selected.includes(choice.id)}
-                              onChange={event => {
-                                const checked = event.target.checked;
-                                setChoices(current => group.selectionCount === 1
-                                  ? [...current.filter(id => !groupIds.includes(id)), choice.id]
-                                  : checked ? [...current, choice.id]
-                                    : current.filter(id => id !== choice.id));
-                              }} />
-                            <span>{choice.text}</span>
-                          </label>
-                        ))}
-                      </>
-                    )}
-                    {feedback && <p className="mt-2 text-sm">
-                      <strong>Correct {correct.length === 1 ? 'choice' : 'choices'}</strong>
-                      {' '}{correct.map(choice => choice.text).join(', ')}
-                      <span className="mt-1 block text-ward-muted">
-                        {correct.filter(choice => chosen.includes(choice.id)).length} of{' '}
-                        {group.selectionCount} earned
-                      </span>
-                    </p>}
+                    <p className="text-sm text-ward-muted">Choose {group.selectionCount}.</p>
+                    {group.choices.map(choice => (
+                      <label key={choice.id} className="choice">
+                        <input name={group.id} type={group.selectionCount === 1 ? 'radio' : 'checkbox'}
+                          checked={selected.includes(choice.id)}
+                          disabled={group.selectionCount > 1 && chosen.length >= group.selectionCount
+                            && !selected.includes(choice.id)}
+                          onChange={event => {
+                            const checked = event.target.checked;
+                            setChoices(current => group.selectionCount === 1
+                              ? [...current.filter(id => !groupIds.includes(id)), choice.id]
+                              : checked ? [...current, choice.id]
+                                : current.filter(id => id !== choice.id));
+                          }} />
+                        <span>{choice.text}</span>
+                      </label>
+                    ))}
                   </fieldset>
                 );
               })}
@@ -228,6 +210,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                 {attempt.usesSpeedPoints && ` · +${feedback.speedPoints ?? 0} speed points`}
               </p>
             )}
+            {feedback.breakdown && <AnswerBreakdown breakdown={feedback.breakdown} />}
             {isSample ? <p>{feedback.rationale}</p> : (
               <RationaleHighlights text={feedback.rationale} quizId={attempt.quizId}
                 questionId={question.id} />

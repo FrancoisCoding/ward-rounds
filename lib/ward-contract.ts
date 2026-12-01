@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { bowTieSchema, clozeSchema, difficulties, quizQuestionDetailsSchema,
+import { parseClozePrompt } from './cloze-prompt';
+import { bowTieSchema, clozeSchema, difficulties, isGroupedQuestion, quizQuestionDetailsSchema, responseGroups,
   type IQuizQuestion } from './quiz-contract';
 
 export const WARD_PASS_SCORE = 80;
@@ -97,17 +98,80 @@ export function presentWardQuestion(question: IQuizQuestion, caseUpdates: string
   }
 }
 
+const answerBreakdownSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('groups'),
+    groups: z.array(z.object({
+      id: z.string(), label: z.string(), submitted: z.array(z.string()),
+      correct: z.array(z.string()), earned: z.number(), possible: z.number(),
+    })),
+  }),
+  z.object({
+    type: z.literal('select_all'),
+    correct: z.array(z.string()), incorrect: z.array(z.string()), missed: z.array(z.string()),
+    deductions: z.number(), earned: z.number(), possible: z.number(), isAllOrNothing: z.boolean(),
+  }),
+]);
+export type TAnswerBreakdown = z.infer<typeof answerBreakdownSchema>;
+
 const partialCreditSchema = z.array(z.object({
-  id: z.string(), prompt: z.string(), score: z.number(),
+  id: z.string(), prompt: z.string(), score: z.number(), breakdown: answerBreakdownSchema.optional(),
 }));
 
-/** List partially correct items at the end of a ward for follow-up review. */
+/** Explain saved marks using the question and format version pinned to the answer. */
+export function explainWardAnswer(
+  question: IQuizQuestion, answer: Pick<ISavedAnswer, 'choiceIds' | 'score'>, formatVersion?: 2,
+): TAnswerBreakdown | undefined {
+  const selected = new Set(answer.choiceIds);
+  const key = new Set(question.correctChoiceIds);
+  if (isGroupedQuestion(question)) {
+    return {
+      type: 'groups',
+      groups: responseGroups(question).map((group, index) => {
+        const correct = group.choices.filter(choice => key.has(choice.id));
+        return {
+          id: group.id,
+          label: question.format === 'cloze' ? `Blank ${index + 1}` : group.label,
+          submitted: group.choices.filter(choice => selected.has(choice.id)).map(choice => choice.text),
+          correct: correct.map(choice => choice.text),
+          earned: correct.filter(choice => selected.has(choice.id)).length,
+          possible: group.selectionCount,
+        };
+      }),
+    };
+  }
+  if (question.format !== 'select_all') return undefined;
+
+  const correct = question.choices.filter(choice => key.has(choice.id) && selected.has(choice.id));
+  const incorrect = question.choices.filter(choice => !key.has(choice.id) && selected.has(choice.id));
+  const missed = question.choices.filter(choice => key.has(choice.id) && !selected.has(choice.id));
+  const isAllOrNothing = formatVersion !== 2;
+  return {
+    type: 'select_all',
+    correct: correct.map(choice => choice.text),
+    incorrect: incorrect.map(choice => choice.text),
+    missed: missed.map(choice => choice.text),
+    deductions: isAllOrNothing ? 0 : incorrect.length,
+    earned: isAllOrNothing ? Number(answer.score === 100)
+      : Math.max(0, correct.length - incorrect.length),
+    possible: isAllOrNothing ? 1 : key.size,
+    isAllOrNothing,
+  };
+}
+
+/** List structured items that lost credit at the end of a ward. */
 export function partialCreditForWard(questions: IQuizQuestion[],
-  answers: Pick<ISavedAnswer, 'questionId' | 'score'>[]) {
+  answers: Pick<ISavedAnswer, 'choiceIds' | 'questionId' | 'score'>[], formatVersion?: 2) {
   return questions.flatMap(question => {
     const answer = answers.find(item => item.questionId === question.id);
-    return question.format !== 'short_response' && answer && answer.score > 0 && answer.score < 100
-      ? [{ id: question.id, prompt: question.prompt, score: answer.score }] : [];
+    if (!answer || answer.score >= 100) return [];
+    const breakdown = explainWardAnswer(question, answer, formatVersion);
+    if (!breakdown) return [];
+    const prompt = question.format === 'cloze'
+      ? parseClozePrompt(question.prompt, question.blanks).parts.map(part =>
+        part.type === 'text' ? part.text : `Blank ${part.index + 1}`).join('')
+      : question.prompt;
+    return [{ id: question.id, prompt, score: answer.score, breakdown }];
   });
 }
 
@@ -136,6 +200,7 @@ export const attemptViewSchema = z.object({
       correctChoiceIds: true, rationale: true, tip: true, citations: true, rubric: true,
     }).shape,
     previousGrade: gradedRubricSchema.optional(),
+    breakdown: answerBreakdownSchema.optional(),
   }).nullable(),
 });
 

@@ -7,7 +7,7 @@ import { PartialCredit } from '@/app/components/partial-credit';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { gradeWardAnswer } from '@/lib/solo-scoring';
-import { partialCreditForWard, presentWardQuestion, type IAttemptView } from '@/lib/ward-contract';
+import { explainWardAnswer, partialCreditForWard, presentWardQuestion, type IAttemptView } from '@/lib/ward-contract';
 import { sampleQuestions } from './questions';
 
 type TFeedback = NonNullable<IAttemptView['feedback']>;
@@ -28,7 +28,7 @@ export default function SampleQuiz() {
           <Trophy aria-hidden="true" className="mb-3 size-8 text-primary" />
           <h2 ref={results} tabIndex={-1}>Ward results</h2>
           <p>{Math.round(accuracyPoints / count * 100) / 100}% accuracy</p>
-          <PartialCredit items={partialCreditForWard(sampleQuestions, answers)} />
+          <PartialCredit items={partialCreditForWard(sampleQuestions, answers, 2)} />
           <Button className="min-h-11" onClick={() => {
             setAnswers([]);
             setCursor(0);
@@ -64,7 +64,8 @@ export default function SampleQuiz() {
         if (!grade || feedback) return;
         const { id, correctChoiceIds, rationale, tip, citations, rubric } = question;
         setAnswers(current => [...current, { questionId: id, choiceIds, response,
-          score: grade.accuracyPoints, correctChoiceIds, rationale, tip, citations, rubric }]);
+          score: grade.accuracyPoints, correctChoiceIds, rationale, tip, citations, rubric,
+          breakdown: explainWardAnswer(question, { choiceIds, score: grade.accuracyPoints }, 2) }]);
       }}
       onNext={() => {
         setCursor(current => current + 1);
