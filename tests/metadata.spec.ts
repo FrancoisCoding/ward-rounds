@@ -6,6 +6,7 @@ test('public pages have canonical URLs and private pages have generic metadata',
   for (const [path, name] of [
     ['/', 'Nursing and medical exam practice'],
     ['/sample', 'Sample ward'],
+    ['/discover', 'Discover practice quizzes'],
     ['/study', 'Sign in'],
     ['/solo', 'Solo wards'],
     ['/solo?quizId=20000000-0000-4000-8000-000000000001'
@@ -16,14 +17,14 @@ test('public pages have canonical URLs and private pages have generic metadata',
     await expect(page).toHaveTitle(name + ' | Ward Rounds');
     titles.add(await page.title());
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /\S/);
-    if (path === '/' || path === '/sample') {
+    if (['/', '/sample', '/discover'].includes(path)) {
       const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
       expect(canonical && new URL(canonical).pathname).toBe(path);
     } else {
       await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
     }
   }
-  expect(titles.size).toBe(6);
+  expect(titles.size).toBe(7);
   const session = await page.request.post('/api/session', { data: {
     email: `student-${randomUUID()}@example.test`, password: 'test-password',
   } });
@@ -49,5 +50,5 @@ test('public pages have canonical URLs and private pages have generic metadata',
   const sitemap = await page.request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
   expect([...((await sitemap.text()).matchAll(/<loc>(.*?)<\/loc>/g))]
-    .map(match => new URL(match[1]).pathname)).toEqual(['/', '/sample']);
+    .map(match => new URL(match[1]).pathname)).toEqual(['/', '/sample', '/discover']);
 });

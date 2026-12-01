@@ -2,10 +2,10 @@ import { Activity, BookOpen, Gamepad2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "./ui/button";
 
-export function SiteHeader({ current }: { current?: "study" | "sample" }) {
+export function SiteHeader({ current }: { current?: "study" | "sample" | "discover" }) {
   return (
     <header className="site-header">
-      <div className="site-header-inner">
+      <div className="site-header-inner flex-wrap">
         <Link href="/" className="site-brand">
           <span className="site-brand-icon">
             <Activity aria-hidden="true" />
@@ -14,7 +14,7 @@ export function SiteHeader({ current }: { current?: "study" | "sample" }) {
         </Link>
         <nav
           aria-label="Main navigation"
-          className="flex items-center gap-1 sm:gap-2"
+          className="flex max-w-full flex-wrap items-center gap-1 sm:gap-2"
         >
           <Button
             asChild
@@ -30,6 +30,12 @@ export function SiteHeader({ current }: { current?: "study" | "sample" }) {
                 Library
               </span>
               <span className="sr-only sm:not-sr-only">Study library</span>
+            </Link>
+          </Button>
+          <Button asChild variant={current === "discover" ? "secondary" : "ghost"}
+            className="min-h-11 px-2.5 sm:px-4">
+            <Link href="/discover" aria-current={current === "discover" ? "page" : undefined}>
+              Discover
             </Link>
           </Button>
           <Button

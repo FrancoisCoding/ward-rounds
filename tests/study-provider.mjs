@@ -147,6 +147,16 @@ async function handleRequest(request, response) {
     else publications.delete(input.quizId);
     return send(response, 200, null);
   }
+  if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
+    const input = JSON.parse(await body(request));
+    const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing }))
+      .filter(quiz => (!input.search_text || quiz.title.toLowerCase()
+        .includes(input.search_text.toLowerCase()))
+        && (!input.difficulty_filter || quiz.difficulty === input.difficulty_filter)
+        && (!input.topic_filter || quiz.topic.toLowerCase() === input.topic_filter.toLowerCase()));
+    const start = (input.page_number - 1) * 12;
+    return send(response, 200, { total: items.length, items: items.slice(start, start + 12) });
+  }
   if (url.pathname === '/rest/v1/rpc/read_public_quiz') {
     const input = JSON.parse(await body(request));
     return send(response, 200, publications.get(input.target_quiz)?.listing ?? null);

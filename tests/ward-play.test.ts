@@ -128,7 +128,13 @@ test('publishes only approved quiz details and preserves private revisions', asy
     'SELECT public.read_own_quiz_publication($1,$2) AS publication', [studySet, quizId],
   ).then(result => result.rows[0].publication);
 
+  const discover = (search = '', difficulty = '', topic = '', page = 1) =>
+    database.query<{ results: { total: number; items: { title: string }[] } }>(
+      'SELECT public.search_public_quizzes($1,$2,$3,$4) AS results',
+      [search, difficulty, topic, page],
+    ).then(result => result.rows[0].results);
   assert.equal(await readPublic(), null);
+  assert.equal((await discover()).total, 0);
   assert.equal(quizPublicationActionSchema.safeParse({ ...request, hasSharingPermission: false })
     .success, false);
   assert.equal(quizPublicationActionSchema.safeParse({ ...request, hasRemovedIdentifiers: false })
@@ -146,6 +152,11 @@ test('publishes only approved quiz details and preserves private revisions', asy
     title: 'First generated quiz', description: '', topic: '', tags: [],
     questionCount: 9, displayName: 'Nursing Club', difficulty: 'hard',
   });
+  assert.equal((await discover('generated', 'hard')).total, 1);
+  assert.equal((await discover('generated', 'easy')).total, 0);
+  assert.equal((await discover('unrelated')).total, 0);
+  assert.equal((await discover('', '', '', 2)).items.length, 0);
+  await assert.rejects(discover('', '', '', 0), { code: '22023' });
   assert.deepEqual(Object.keys(listed ?? {}).sort(),
     ['description', 'difficulty', 'displayName', 'questionCount', 'tags', 'title', 'topic']);
   await assert.rejects(database.query('SELECT snapshot FROM public.quiz_publications'),
@@ -172,11 +183,14 @@ test('publishes only approved quiz details and preserves private revisions', asy
   assert.ok(second);
   assert.notEqual(second.id, first.id);
   assert.equal((await readPublic())?.title, 'Revised quiz title');
+  assert.equal((await discover('cues', 'hard', 'Assessment')).total, 1);
+  assert.equal((await discover('generated')).total, 0);
   await assert.rejects(changeQuizPublication(transactional, target,
     { action: 'withdraw', publicationId: first.id }), { status: 409 });
   await changeQuizPublication(transactional, target, { action: 'withdraw', publicationId: second.id });
   await database.exec('SET ROLE anon');
   assert.equal(await readPublic(), null);
+  assert.equal((await discover()).total, 0);
   await database.exec('RESET ROLE');
 
   const history = await database.query<{ snapshot: object }>(
