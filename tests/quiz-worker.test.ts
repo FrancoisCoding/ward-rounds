@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { strToU8, zipSync } from 'fflate';
+import { extractSlideDiagram } from '../lib/server/slide-diagram';
 import type { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
 import { createStudyDatabase } from './study-database-fixture.mjs';
@@ -332,4 +334,32 @@ test('requeues a failed quiz by ID using its original sources and difficulty', a
   });
   await runWorker(database, async () => stub(rawQuiz()));
   assert.equal((await readJob()).status, 'completed');
+});
+
+
+test('finds a genuine raster diagram by source slide order and ignores external links', () => {
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8hoAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const deck = zipSync({
+    'ppt/presentation.xml': strToU8('<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst>'
+      + '<p:sldId r:id="rId2"/><p:sldId r:id="rId1"/></p:sldIdLst></p:presentation>'),
+    'ppt/_rels/presentation.xml.rels': strToU8('<Relationships>'
+      + '<Relationship Id="rId1" Target="slides/slide1.xml"/>'
+      + '<Relationship Id="rId2" Target="slides/slide2.xml"/></Relationships>'),
+    'ppt/slides/slide1.xml': strToU8('<p:sld xmlns:p="p"/>'),
+    'ppt/slides/slide2.xml': strToU8('<p:sld xmlns:p="p" xmlns:a="a" xmlns:r="r">'
+      + '<a:blip r:embed="local"/><a:blip r:embed="external"/></p:sld>'),
+    'ppt/slides/_rels/slide2.xml.rels': strToU8('<Relationships>'
+      + '<Relationship Id="local" Target="../media/chart.png"/>'
+      + '<Relationship Id="external" TargetMode="External" Target="https://example.test/1.png"/>'
+      + '</Relationships>'),
+    'ppt/media/chart.png': image,
+  });
+  const diagram = extractSlideDiagram(deck, 1, 0);
+  assert.equal(diagram?.mime, 'image/png');
+  assert.equal(diagram?.count, 1);
+  assert.deepEqual(diagram && Buffer.from(diagram.bytes), image);
+  assert.equal(extractSlideDiagram(deck, 2, 0), null);
 });

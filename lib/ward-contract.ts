@@ -19,6 +19,7 @@ export interface IWardMap {
   title: string;
   difficulty: TDifficulty;
   wards: IWardSummary[];
+  hasMisses?: boolean;
   previousAttempts: { id: string; title: string; isComplete: boolean }[];
 }
 
@@ -55,6 +56,7 @@ export interface IAttemptView {
   cursor: number;
   questionCount: number;
   scoredQuestionCount: number;
+  isPaused?: boolean;
   questionStartedAt: string | null;
   questionElapsedMs: number | null;
   completedAt: string | null;

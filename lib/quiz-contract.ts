@@ -26,6 +26,12 @@ export interface IQuizQuestion {
   citations: IQuizCitation[];
 }
 
+export interface IAdaptiveQuizContext {
+  focus: string[];
+  previousPrompts: string[];
+  sourceSections: { sourceId: string; position: number }[];
+}
+
 export interface IGeneratedQuiz {
   title: string;
   model: string;
@@ -34,6 +40,7 @@ export interface IGeneratedQuiz {
   sourceIssues: { citation: IQuizCitation; detail: string }[];
   supplemental: { title: string; detail: string; citations: IQuizCitation[] }[];
   coverageNotes?: string[];
+  progressOriginQuizId?: string;
 }
 
 export interface IQuizJob {

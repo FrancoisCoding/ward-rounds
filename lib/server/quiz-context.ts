@@ -40,11 +40,11 @@ export function batchQuizSources(sources: IGenerationSource[]) {
   return batches;
 }
 
-export function quizQuestionTargets(batches: IGenerationSource[][]) {
+export function quizQuestionTargets(batches: IGenerationSource[][], maximum = MAX_QUIZ_QUESTIONS) {
   const counts = batches.map(batch => batch.reduce((count, source) =>
     count + source.sections.length, 0));
   const sections = counts.reduce((total, count) => total + count, 0);
-  const goal = Math.min(MAX_QUIZ_QUESTIONS, Math.max(12, Math.ceil(sections / 2)));
+  const goal = Math.min(maximum, Math.max(12, Math.ceil(sections / 2)));
   const additional = goal - batches.length;
   let seen = 0;
   let allocated = 0;

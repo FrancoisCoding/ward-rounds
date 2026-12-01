@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import type { TDifficulty } from '../quiz-contract';
+import type { IAdaptiveQuizContext, TDifficulty } from '../quiz-contract';
 import {
   GeminiRequestError, QuizQualityError, generateQuiz, isTemporaryGeminiError,
   type IGenerationSource,
@@ -13,6 +13,7 @@ interface IClaim {
   source_ids: string[];
   difficulty: TDifficulty;
   attempts: number;
+  adaptive_context: IAdaptiveQuizContext | null;
 }
 
 class SourceReadError extends Error {}
@@ -83,16 +84,24 @@ export async function processNextQuiz(options: {
       lease_expires_at = now() + interval '2 minutes', attempts = job.attempts + 1,
       updated_at = now()
     from next_job where job.id = next_job.id
-    returning job.id, job.owner_id, job.source_ids, job.difficulty, job.attempts
+    returning job.id, job.owner_id, job.source_ids, job.difficulty, job.attempts,
+      job.adaptive_context
   `, [lease, ...scope])).rows[0];
   if (!claim) return false;
   try {
     const sources = await loadSources(database, claim);
+    const adaptive = claim.adaptive_context;
+    const material = adaptive ? sources.map(source => ({
+      ...source, sections: source.sections.filter(section =>
+        adaptive.sourceSections.some(reference => reference.sourceId === source.id
+          && Math.abs(reference.position - section.position) <= 1)),
+    })).filter(source => source.sections.some(section => section.body?.trim())) : sources;
+    if (!material.length) throw new SourceReadError('No readable source sections for this rematch.');
     const attemptModel = model === 'gemini-flash-latest' && claim.attempts > 1
       ? 'gemini-3.5-flash-lite' : model;
     const quiz = await generateQuiz({
-      sources, difficulty: claim.difficulty, apiKey, model: attemptModel, fetcher,
-      compact: claim.attempts > 1,
+      sources: material, difficulty: claim.difficulty, apiKey, model: attemptModel, fetcher,
+      adaptive, compact: claim.attempts > 1,
     });
     await database.query(`
       update public.quiz_generation_jobs set status = 'completed', quiz = $3,
