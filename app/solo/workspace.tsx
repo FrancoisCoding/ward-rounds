@@ -11,6 +11,7 @@ import { Check, ClipboardList, LockKeyhole, Timer, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { RationaleHighlights } from '@/app/components/rationale-highlights';
 import QuizCitations from '@/app/components/quiz-citations';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
 import { json, send } from '@/app/study/requests';
@@ -21,15 +22,59 @@ import {
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
+function ReplayActions({ quizId }: { quizId: string }) {
+  const router = useRouter();
+  const pending = useRef<{ mode: 'missed' | 'rematch'; requestId: string } | null>(null);
+  const practice = useMutation({
+    mutationFn: (input: { mode: 'missed' | 'rematch'; requestId: string }) =>
+      send<{ id: string; setId: string; queued: boolean }>(
+        '/api/quizzes/' + quizId + '/practice', json('POST', input),
+      ),
+    onSuccess: result => {
+      pending.current = null;
+      if (!result.queued) router.push(soloUrl(result.id));
+    },
+  });
+
+  function handlePractice(mode: 'missed' | 'rematch') {
+    if (pending.current?.mode !== mode) pending.current = { mode, requestId: crypto.randomUUID() };
+    practice.mutate(pending.current);
+  }
+
+  return (
+    <Card className="my-4 bg-ward-lavender">
+      <CardContent>
+        <h2 className="mb-1 text-xl">Practice missed concepts</h2>
+        <p className="text-sm text-muted-foreground">
+          Revisit your misses or practice them in new source-backed cases.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button className="min-h-11" disabled={practice.isPending}
+            onClick={() => handlePractice('missed')}>Practice misses</Button>
+          <Button variant="outline" className="min-h-11" disabled={practice.isPending}
+            onClick={() => handlePractice('rematch')}>Generate adaptive rematch</Button>
+        </div>
+        {practice.isPending && <p role="status" className="mt-2">Preparing practice…</p>}
+        {practice.error && <p role="alert" className="mt-2">{practice.error.message}</p>}
+        {practice.data?.queued && <p role="status" className="mt-2">
+          Rematch queued. <Link href={'/study?setId=' + practice.data.setId}
+            className="underline">Open quiz history</Link>
+        </p>}
+      </CardContent>
+    </Card>
+  );
+}
+
 function WardMap({ quizId }: { quizId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const pendingStart = useRef<{ wardIndex: number; requestId: string } | null>(null);
+  const [timed, setTimed] = useState(true);
+  const pendingStart = useRef<{ wardIndex: number; requestId: string; timed: boolean } | null>(null);
   const router = useRouter();
   const endpoint = `/api/quizzes/${quizId}/wards`;
   const map = useQuery({ queryKey: ['wards', quizId], queryFn: () => send<IWardMap>(endpoint) });
   const start = useMutation({
-    mutationFn: (input: { wardIndex: number; requestId: string }) => send<{ id: string }>(
-      endpoint, json('POST', { ...input, timed: true }),
+    mutationFn: (input: { wardIndex: number; requestId: string; timed: boolean }) => send<{ id: string }>(
+      endpoint, json('POST', input),
     ),
     onSuccess: ({ id }) => {
       pendingStart.current = null;
@@ -50,8 +95,8 @@ function WardMap({ quizId }: { quizId: string }) {
     ? ward.bestScore >= WARD_PASS_SCORE : ward.scoredQuestionCount === 0 && ward.hasFinished).length;
 
   function handleStart(wardIndex: number) {
-    if (pendingStart.current?.wardIndex !== wardIndex) {
-      pendingStart.current = { wardIndex, requestId: crypto.randomUUID() };
+    if (pendingStart.current?.wardIndex !== wardIndex || pendingStart.current.timed !== timed) {
+      pendingStart.current = { wardIndex, requestId: crypto.randomUUID(), timed };
     }
     start.mutate(pendingStart.current);
   }
@@ -81,6 +126,13 @@ function WardMap({ quizId }: { quizId: string }) {
             </CardContent>
           </Card>
         </>
+      )}
+      {wards.length > 0 && (
+        <label className="mb-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={timed} className="size-4 accent-ward-teal"
+            onChange={event => setTimed(event.target.checked)} />
+          Enable timer and speed points
+        </label>
       )}
       {start.error && <p role="alert">{start.error.message}</p>}
       <ol className="grid gap-3 p-0 [list-style:none]">
@@ -112,6 +164,7 @@ function WardMap({ quizId }: { quizId: string }) {
           </li>
         ))}
       </ol>
+      {map.data.hasMisses && <ReplayActions quizId={quizId} />}
       {!!map.data.previousAttempts?.length && (
         <section aria-labelledby="previous-attempts-heading">
           <h2 id="previous-attempts-heading">Previous attempts</h2>
@@ -154,11 +207,12 @@ function ElapsedTimer({ elapsedAtRead, elapsedMs, paused }: {
       className="tabular-nums">{value}</span></span>;
 }
 
-function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
+function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePause }: {
   attempt: IAttemptView;
   isSaving: boolean;
   onAnswer: (choiceIds: string[], response: string) => void;
   onNext: () => void;
+  onTogglePause: () => void;
 }) {
   const [choices, setChoices] = useState<string[]>([]);
   const [response, setResponse] = useState('');
@@ -178,9 +232,17 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
           <span>Question {attempt.cursor + 1} of {attempt.questionCount}</span>
           {attempt.questionElapsedMs !== null && (!isShort || !attempt.usesSpeedPoints) && (
             <ElapsedTimer elapsedAtRead={attempt.questionElapsedMs}
-              elapsedMs={feedback?.elapsedMs} paused={isSaving} />
+              elapsedMs={feedback?.elapsedMs ?? (attempt.isPaused ? attempt.questionElapsedMs : null)}
+              paused={isSaving || Boolean(attempt.isPaused)} />
           )}
         </div>
+        {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !hasFeedback && (
+          <Button variant="ghost" type="button" className="min-h-11"
+            onClick={onTogglePause} disabled={isSaving}>
+            {attempt.isPaused ? 'Resume timer' : 'Pause timer'}
+          </Button>
+        )}
+        {attempt.isPaused && <p role="status">Timer paused. Resume to answer.</p>}
         <Progress className="mb-4" aria-label="Ward progress" max={attempt.questionCount}
           value={attempt.cursor + Number(hasFeedback)} />
         <h2 ref={promptRef} id="ward-question" tabIndex={-1}>{question.prompt}</h2>
@@ -190,7 +252,7 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
         )}
         <form onSubmit={event => {
           event.preventDefault();
-          if (!isSaving && canSubmit && !feedback) {
+          if (!isSaving && !attempt.isPaused && canSubmit && !feedback) {
             onAnswer(choices, response.trim());
           }
         }}>
@@ -203,7 +265,7 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
                 className="w-full rounded-md border border-[#74887f] px-3 py-2 font-normal" />
             </label>
           ) : (
-            <fieldset aria-labelledby="ward-question" disabled={hasFeedback}>
+            <fieldset aria-labelledby="ward-question" disabled={hasFeedback || attempt.isPaused}>
               {question.choices.map(choice => (
                 <label key={choice.id} className="choice">
                   <input type={allowsMultiple ? 'checkbox' : 'radio'} name="ward-choice"
@@ -233,7 +295,7 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
             </fieldset>
           )}
           {!feedback && (
-            <Button className="min-h-11" disabled={!canSubmit} aria-disabled={isSaving}>
+            <Button className="min-h-11" disabled={!canSubmit || attempt.isPaused} aria-disabled={isSaving}>
               {isSaving ? 'Saving answer…' : isShort ? 'Review response' : 'Check answer'}
             </Button>
           )}
@@ -253,7 +315,8 @@ function WardQuestion({ attempt, isSaving, onAnswer, onNext }: {
                 +{feedback.score} accuracy points · +{feedback.speedPoints ?? 0} speed points
               </p>
             )}
-            <p>{feedback.rationale}</p>
+            <RationaleHighlights text={feedback.rationale} quizId={attempt.quizId}
+              questionId={question.id} />
             {feedback.previousGrade ? (
               <ul className="list-disc pl-5">
                 {feedback.previousGrade.map((grade, index) => (
@@ -395,6 +458,7 @@ function WardResults({ attempt, quizId }: { attempt: IAttemptView; quizId: strin
         {passed ? 'Your progress is saved.' : `Reach ${WARD_PASS_SCORE}% to clear this ward.`}
       </p>
       <WardScoreboard attempt={attempt} />
+      {attempt.score !== null && attempt.score < 100 && <ReplayActions quizId={quizId} />}
       <Button asChild className="min-h-11"><Link href={soloUrl(quizId)}>Return to ward map</Link></Button>
     </section>
   );
@@ -429,6 +493,9 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
         <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
           onAnswer={(choiceIds, response) => update.mutate({
             action: 'answer', questionId: saved.question.id, choiceIds, response,
+          })}
+          onTogglePause={() => update.mutate({
+            action: saved.isPaused ? 'resume' : 'pause', questionId: saved.question.id,
           })}
           onNext={() => update.mutate({ action: 'advance', questionId: saved.question.id })} />
       )}

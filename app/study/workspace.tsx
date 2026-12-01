@@ -41,7 +41,12 @@ function StudySetOverview({ detail }: { detail: ISetDetails }) {
 
   return (
     <div className="mb-4">
-      <h2 className="mb-3 text-2xl break-words sm:text-3xl">{detail.title}</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="m-0 text-2xl break-words sm:text-3xl">{detail.title}</h2>
+        <Button asChild variant="outline" className="min-h-11">
+          <Link href={'/study/sets/' + detail.id + '/plan'}>Progress &amp; study plan</Link>
+        </Button>
+      </div>
       <ul role="list" aria-label="Study set overview" className="m-0 list-none p-0 grid grid-cols-3 overflow-hidden rounded-xl border border-border bg-card">
         {metrics.map(({ label, total, Icon, tone }) => (
           <li key={label} className="flex min-w-0 flex-col items-start gap-1 border-r border-border
@@ -60,7 +65,7 @@ function StudySetOverview({ detail }: { detail: ISetDetails }) {
   );
 }
 
-function StudyLibrary({ email }: { email: string }) {
+function StudyLibrary({ email, initialSetId }: { email: string; initialSetId?: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -69,7 +74,8 @@ function StudyLibrary({ email }: { email: string }) {
   const client = useQueryClient();
   const listKey = ['study-sets', email];
   const sets = useQuery({ queryKey: listKey, queryFn: () => send<IStudySet[]>('/api/study-sets') });
-  const setId = activeId ?? sets.data?.[0]?.id;
+  const setId = activeId ?? sets.data?.find(set => set.id === initialSetId)?.id
+    ?? sets.data?.[0]?.id;
   const details = useQuery({
     queryKey: ['study-set', setId, email],
     queryFn: () => send<ISetDetails>(`/api/study-sets/${setId}`),
@@ -91,6 +97,7 @@ function StudyLibrary({ email }: { email: string }) {
       client.removeQueries({ queryKey: ['study-sets'] });
       client.removeQueries({ queryKey: ['quiz-jobs'] });
       client.removeQueries({ queryKey: ['quiz-preview'] });
+      client.removeQueries({ queryKey: ['quiz-highlights'] });
       client.setQueryData(sessionKey, session);
     },
   });
@@ -216,23 +223,28 @@ function StudyLibrary({ email }: { email: string }) {
   );
 }
 
-function SessionGate({ hasGoogleError }: { hasGoogleError: boolean }) {
+function SessionGate({ hasGoogleError, initialSetId }: {
+  hasGoogleError: boolean; initialSetId?: string;
+}) {
   const session = useQuery({ queryKey: sessionKey, queryFn: () => send<ISession>('/api/session') });
   if (session.isPending) return <LibraryLoading label="Opening study library" />;
   if (session.isError) return <ErrorMessage error={session.error} />;
   if (!session.data.email) {
     return <SignIn isConfigured={session.data.isConfigured} hasGoogleError={hasGoogleError} />;
   }
-  return <StudyLibrary email={session.data.email} key={session.data.email} />;
+  return <StudyLibrary email={session.data.email} key={session.data.email}
+    initialSetId={initialSetId} />;
 }
 
-export default function StudyWorkspace({ hasGoogleError }: { hasGoogleError: boolean }) {
+export default function StudyWorkspace({ hasGoogleError, initialSetId }: {
+  hasGoogleError: boolean; initialSetId?: string;
+}) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { retry: false } },
   }));
   return (
     <QueryClientProvider client={client}>
-      <SessionGate hasGoogleError={hasGoogleError} />
+      <SessionGate hasGoogleError={hasGoogleError} initialSetId={initialSetId} />
     </QueryClientProvider>
   );
 }

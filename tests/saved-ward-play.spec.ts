@@ -84,6 +84,14 @@ test('counts up, resumes the score after reload, and shows recent attempts',
       await route.fulfill({ json: attempt });
     });
 
+    let savedExcerpt: { excerpt: string; questionId: string } | null = null;
+    await page.route('**/api/quizzes/' + quizId + '/highlights', async route => {
+      if (route.request().method() === 'PATCH') {
+        const { excerpt, questionId } = route.request().postDataJSON();
+        savedExcerpt = { excerpt, questionId };
+      }
+      return route.fulfill({ json: savedExcerpt ? [savedExcerpt] : [] });
+    });
     await page.clock.setFixedTime(new Date('2033-01-01T12:00:00Z'));
     await page.goto(`/play/${quizId}?gameMode=normal`);
     await expect(page).toHaveURL(new RegExp(`/solo\\?quizId=${quizId}$`));
@@ -104,6 +112,10 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await expect(page.getByText('+100 accuracy points · +60 speed points')).toBeVisible();
     await page.reload();
     await expect(page.getByText('Lecture notes · Notes')).toBeVisible();
+    await page.getByRole('button', { name: 'Highlights', exact: true }).click();
+    await page.getByLabel('Rationale excerpt').fill('change from baseline');
+    await page.getByRole('button', { name: 'Save highlight' }).click();
+    await expect(page.locator('mark')).toHaveText('change from baseline');
     const accessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();

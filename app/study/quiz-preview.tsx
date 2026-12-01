@@ -1,13 +1,21 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { RationaleHighlights } from '@/app/components/rationale-highlights';
 import QuizCitations from '@/app/components/quiz-citations';
 import { Badge } from '@/app/components/ui/badge';
 import type { IGeneratedQuiz } from '@/lib/quiz-contract';
 
-export function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
+export function QuizPreview({ quiz, quizId }: { quiz: IGeneratedQuiz; quizId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  const sourceOrder = [...new Set(quiz.questions.map(question => question.citations[0]?.sourceId))];
+  const questions = quiz.questions.toSorted((left, right) => {
+    const first = left.citations[0];
+    const second = right.citations[0];
+    return sourceOrder.indexOf(first?.sourceId) - sourceOrder.indexOf(second?.sourceId)
+      || (first?.position ?? 0) - (second?.position ?? 0);
+  });
 
   return (
     <section className="mt-6 border-t border-ward-line pt-5" aria-labelledby="quiz-preview-heading">
@@ -30,7 +38,7 @@ export function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
                 <div className="text-ward-muted">{objective.detail}</div>
                 {!!objective.questionIds.length && (
                   <div className="flex flex-wrap gap-2">
-                    {quiz.questions.map((question, index) => objective.questionIds.includes(
+                    {questions.map((question, index) => objective.questionIds.includes(
                       question.id,
                     ) && (
                       <a key={question.id} href={`#quiz-${question.id}`}
@@ -51,8 +59,9 @@ export function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
           <QuizCitations citations={quiz.sourceIssues.map(issue => issue.citation)} />
         </section>
       )}
+      <h4 className="mb-2">Questions in source order</h4>
       <ol className="mb-5 list-decimal space-y-2 pl-6">
-        {quiz.questions.map(question => (
+        {questions.map(question => (
           <li id={`quiz-${question.id}`} key={question.id} tabIndex={-1}
             className="rounded-md border border-ward-line px-3">
             <details>
@@ -80,7 +89,7 @@ export function QuizPreview({ quiz }: { quiz: IGeneratedQuiz }) {
                   ))}
                 </ul>
               )}
-              <p>{question.rationale}</p>
+              <RationaleHighlights text={question.rationale} questionId={question.id} quizId={quizId} />
               <p><strong>Test-taking tip</strong> {question.tip}</p>
               <QuizCitations citations={question.citations} />
             </details>

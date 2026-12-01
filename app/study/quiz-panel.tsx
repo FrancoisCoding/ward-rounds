@@ -264,7 +264,8 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
       )}
       {openQuizId && preview.isPending && <p role="status">Opening quiz…</p>}
       {preview.error && <p role="alert">{preview.error.message}</p>}
-      {preview.data && <QuizPreview quiz={preview.data.quiz} key={openQuizId} />}
+      {preview.data && openQuizId && <QuizPreview quiz={preview.data.quiz} quizId={openQuizId}
+        key={openQuizId} />}
         </CardContent>
       </Card>
     </div>
