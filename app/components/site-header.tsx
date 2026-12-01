@@ -1,6 +1,8 @@
 import { Activity, BookOpen, Gamepad2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "./ui/button";
+import { PfpDropdown } from "./pfp";
+
 
 export function SiteHeader({ current }: { current?: "study" | "sample" }) {
   return (
@@ -45,6 +47,7 @@ export function SiteHeader({ current }: { current?: "study" | "sample" }) {
               Sample ward
             </Link>
           </Button>
+          <PfpDropdown />
         </nav>
       </div>
     </header>
