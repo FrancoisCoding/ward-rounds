@@ -1,5 +1,7 @@
 'use client';
 
+import { z } from 'zod';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Highlighter, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -7,10 +9,10 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { json, send } from '@/app/study/requests';
 
-interface IHighlight {
-  questionId: string;
-  excerpt: string;
-}
+const highlightsSchema = z.array(z.object({
+  questionId: z.string(),
+  excerpt: z.string(),
+}));
 
 function highlighted(text: string, excerpts: string[]) {
   const ranges = excerpts.flatMap(excerpt => {
@@ -42,11 +44,11 @@ export function RationaleHighlights({ quizId, questionId, text }: {
   const client = useQueryClient();
   const key = ['quiz-highlights', quizId];
   const endpoint = '/api/quizzes/' + quizId + '/highlights';
-  const query = useQuery({ queryKey: key, queryFn: () => send<IHighlight[]>(endpoint),
+  const query = useQuery({ queryKey: key, queryFn: () => send(endpoint, highlightsSchema),
     enabled: open });
   const save = useMutation({
     mutationFn: (input: { excerpt: string; remove: boolean }) =>
-      send<IHighlight[]>(endpoint, json('PATCH', { questionId, ...input })),
+      send(endpoint, highlightsSchema, json('PATCH', { questionId, ...input })),
     onSuccess: (highlights, input) => {
       client.setQueryData(key, highlights);
       if (!input.remove) setExcerpt('');

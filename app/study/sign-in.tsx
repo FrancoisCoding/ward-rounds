@@ -1,5 +1,7 @@
 'use client';
 
+import { z } from 'zod';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LibraryBig, LogIn } from 'lucide-react';
 import { useEffect, useRef, type FormEvent } from 'react';
@@ -7,7 +9,9 @@ import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { json, send } from './requests';
-import { ErrorMessage, field, sessionKey, type ISession } from './study-ui';
+import { ErrorMessage, field, sessionKey, sessionSchema } from './study-ui';
+
+const googleSignInSchema = z.object({ url: z.url({ protocol: /^https?$/ }) });
 
 export function SignIn({ isConfigured, hasGoogleError }: {
   isConfigured: boolean;
@@ -17,11 +21,11 @@ export function SignIn({ isConfigured, hasGoogleError }: {
   const client = useQueryClient();
   const signIn = useMutation({
     mutationFn: (data: { email: string; password: string }) =>
-      send<ISession>('/api/session', json('POST', data)),
+      send('/api/session', sessionSchema, json('POST', data)),
     onSuccess: (session) => client.setQueryData(sessionKey, session),
   });
   const googleSignIn = useMutation({
-    mutationFn: () => send<{ url: string }>('/api/session/google', { method: 'POST' }),
+    mutationFn: () => send('/api/session/google', googleSignInSchema, { method: 'POST' }),
     onSuccess: ({ url }) => window.location.assign(url),
   });
   useEffect(() => heading.current?.focus(), []);

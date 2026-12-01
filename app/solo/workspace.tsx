@@ -1,5 +1,7 @@
 'use client';
 
+import { z } from 'zod';
+
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent } from '@/app/components/ui/card';
@@ -14,11 +16,14 @@ import { useEffect, useRef, useState } from 'react';
 import { RationaleHighlights } from '@/app/components/rationale-highlights';
 import QuizCitations from '@/app/components/quiz-citations';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
-import { json, send } from '@/app/study/requests';
+import { idResponse, json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
 import {
-  WARD_PASS_SCORE, type IAttemptView, type IWardMap, type IWardScoreboard,
+  WARD_PASS_SCORE, attemptViewSchema, wardMapSchema, wardScoreboardSchema,
+  type IAttemptView, type TAttemptAction,
 } from '@/lib/ward-contract';
+
+const practiceResponseSchema = idResponse.extend({ setId: z.string(), queued: z.boolean() });
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
@@ -27,8 +32,8 @@ function ReplayActions({ quizId }: { quizId: string }) {
   const pending = useRef<{ mode: 'missed' | 'rematch'; requestId: string } | null>(null);
   const practice = useMutation({
     mutationFn: (input: { mode: 'missed' | 'rematch'; requestId: string }) =>
-      send<{ id: string; setId: string; queued: boolean }>(
-        '/api/quizzes/' + quizId + '/practice', json('POST', input),
+      send(
+        '/api/quizzes/' + quizId + '/practice', practiceResponseSchema, json('POST', input),
       ),
     onSuccess: result => {
       pending.current = null;
@@ -71,10 +76,10 @@ function WardMap({ quizId }: { quizId: string }) {
   const pendingStart = useRef<{ wardIndex: number; requestId: string; timed: boolean } | null>(null);
   const router = useRouter();
   const endpoint = `/api/quizzes/${quizId}/wards`;
-  const map = useQuery({ queryKey: ['wards', quizId], queryFn: () => send<IWardMap>(endpoint) });
+  const map = useQuery({ queryKey: ['wards', quizId], queryFn: () => send(endpoint, wardMapSchema) });
   const start = useMutation({
-    mutationFn: (input: { wardIndex: number; requestId: string; timed: boolean }) => send<{ id: string }>(
-      endpoint, json('POST', input),
+    mutationFn: (input: { wardIndex: number; requestId: string; timed: boolean }) => send(
+      endpoint, idResponse, json('POST', input),
     ),
     onSuccess: ({ id }) => {
       pendingStart.current = null;
@@ -376,9 +381,10 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   const [page, setPage] = useState(0);
   const board = useQuery({
     queryKey: ['ward-scoreboard', attempt.quizId, attempt.wardIndex, attempt.id, page],
-    queryFn: () => send<IWardScoreboard>(
+    queryFn: () => send(
       `/api/quizzes/${attempt.quizId}/wards?board=${attempt.wardIndex}&page=${page}`
         + `&attempt=${attempt.id}`,
+      wardScoreboardSchema,
     ),
   });
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -468,9 +474,9 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
   const endpoint = `/api/quiz-attempts/${attemptId}?quizId=${quizId}`;
   const client = useQueryClient();
   const key = ['attempt', attemptId, quizId];
-  const attempt = useQuery({ queryKey: key, queryFn: () => send<IAttemptView>(endpoint) });
+  const attempt = useQuery({ queryKey: key, queryFn: () => send(endpoint, attemptViewSchema) });
   const update = useMutation({
-    mutationFn: (action: object) => send<IAttemptView>(endpoint, json('PATCH', action)),
+    mutationFn: (action: TAttemptAction) => send(endpoint, attemptViewSchema, json('PATCH', action)),
     onSuccess: (saved) => {
       client.setQueryData(key, saved);
       if (saved.completedAt) void client.invalidateQueries({ queryKey: ['wards', quizId] });

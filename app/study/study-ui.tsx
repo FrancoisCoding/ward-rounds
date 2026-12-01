@@ -1,13 +1,12 @@
-import type { IStudySet, IStudySource } from '@/lib/study-contract';
+import { z } from 'zod';
+import { setDetailsSchema } from '@/lib/study-contract';
 
-export interface ISession {
-  email: string | null;
-  isConfigured: boolean;
-}
+export const sessionSchema = z.object({
+  email: z.string().nullable(),
+  isConfigured: z.boolean(),
+});
 
-export interface ISetDetails extends IStudySet {
-  study_sources: IStudySource[];
-}
+export type ISetDetails = z.infer<typeof setDetailsSchema>;
 
 export const field = 'grid gap-1.5 text-sm font-semibold';
 export const sessionKey = ['pilot-session'];

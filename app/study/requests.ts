@@ -1,14 +1,34 @@
-export async function send<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error || 'The request could not be completed.');
-  return body as T;
+import { z } from 'zod';
+
+type TJson = string | number | boolean | null | TJson[] | { [key: string]: TJson };
+
+const errorSchema = z.object({ error: z.string().min(1) });
+
+/** Read the API error envelope and fall back to a message for the current action. */
+export async function responseErrorMessage(
+  response: Response,
+  fallback = 'The request could not be completed.',
+) {
+  const error = errorSchema.safeParse(await response.json().catch(() => null));
+  return error.success ? error.data.error : fallback;
 }
 
-export function json(method: string, data: unknown): RequestInit {
+/** Validate a JSON response before returning it to a query or mutation. */
+export async function send<T>(url: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(await responseErrorMessage(response));
+  const parsed = schema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new Error('The server returned an invalid response. Please try again.');
+  return parsed.data;
+}
+
+/** Encode a JSON request for an API mutation. */
+export function json(method: 'POST' | 'PATCH', data: TJson): RequestInit {
   return {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   };
 }
+
+export const idResponse = z.object({ id: z.string() });

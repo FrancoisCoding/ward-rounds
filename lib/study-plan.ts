@@ -1,20 +1,25 @@
-export interface IStudyProgressRow {
-  label: string;
-  practiced: number;
-  correct: number;
-}
+import { z } from 'zod';
 
-export interface IStudyTask {
-  title: string;
-  description: string;
-  quizId: string | null;
-  date: string | null;
-}
+const studyProgressRowSchema = z.object({
+  label: z.string(),
+  practiced: z.number(),
+  correct: z.number(),
+});
+export type IStudyProgressRow = z.infer<typeof studyProgressRowSchema>;
 
-export interface IStudyPlan {
-  title: string;
-  examDate: string | null;
-  topics: IStudyProgressRow[];
-  skills: IStudyProgressRow[];
-  tasks: IStudyTask[];
-}
+const studyTaskSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  quizId: z.string().nullable(),
+  date: z.string().nullable(),
+});
+export type IStudyTask = z.infer<typeof studyTaskSchema>;
+
+export const examDateSchema = z.object({ examDate: z.string().nullable() });
+export const studyPlanSchema = examDateSchema.extend({
+  title: z.string(),
+  topics: z.array(studyProgressRowSchema),
+  skills: z.array(studyProgressRowSchema),
+  tasks: z.array(studyTaskSchema),
+});
+export type IStudyPlan = z.infer<typeof studyPlanSchema>;

@@ -12,7 +12,7 @@ import { Input } from '@/app/components/ui/input';
 import { Progress } from '@/app/components/ui/progress';
 import { json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
-import type { IStudyPlan, IStudyProgressRow } from '@/lib/study-plan';
+import { examDateSchema, studyPlanSchema, type IStudyProgressRow } from '@/lib/study-plan';
 
 const formatDate = new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', timeZone: 'UTC',
@@ -48,9 +48,9 @@ function PlanContent({ setId }: { setId: string }) {
   const endpoint = '/api/study-sets/' + setId + '/plan';
   const key = ['study-plan', setId, today];
   const plan = useQuery({ queryKey: key,
-    queryFn: () => send<IStudyPlan>(endpoint + '?today=' + today) });
+    queryFn: () => send(endpoint + '?today=' + today, studyPlanSchema) });
   const update = useMutation({
-    mutationFn: (examDate: string | null) => send(endpoint, json('PATCH', { examDate })),
+    mutationFn: (examDate: string | null) => send(endpoint, examDateSchema, json('PATCH', { examDate })),
     onSuccess: () => {
       toast.success('Study plan updated.');
       return client.invalidateQueries({ queryKey: key });

@@ -1,12 +1,14 @@
 'use client';
 
+import { z } from 'zod';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { CirclePlay, History, LoaderCircle, Trophy, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  difficulties, type IGeneratedQuiz, type IQuizJob, type TDifficulty,
+  difficulties, generatedQuizSchema, quizJobSchema, type IQuizJob, type TDifficulty,
 } from '@/lib/quiz-contract';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -14,8 +16,10 @@ import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
 import { Skeleton } from '@/app/components/ui/skeleton';
 import { soloUrl } from '@/lib/solo-url';
-import { json, send } from './requests';
+import { idResponse, json, send } from './requests';
 import { QuizPreview } from './quiz-preview';
+
+const previewSchema = z.object({ quiz: generatedQuizSchema });
 
 const labels = {
   easy: 'Easy · Multiple choice',
@@ -65,17 +69,17 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   const jobKey = ['quiz-jobs', setId];
   const jobs = useQuery({
     queryKey: jobKey,
-    queryFn: () => send<IQuizJob[]>(endpoint),
+    queryFn: () => send(endpoint, quizJobSchema.array()),
     refetchInterval: query => query.state.data?.some(isActive) ? 3500 : false,
   });
   const preview = useQuery({
     queryKey: ['quiz-preview', setId, openQuizId],
-    queryFn: () => send<{ quiz: IGeneratedQuiz }>(`${endpoint}?quiz=${openQuizId}`),
+    queryFn: () => send(`${endpoint}?quiz=${openQuizId}`, previewSchema),
     enabled: Boolean(openQuizId),
   });
   const generate = useMutation({
-    mutationFn: (requestId: string) => send<{ id: string }>(
-      endpoint, json('POST', { difficulty, requestId }),
+    mutationFn: (requestId: string) => send(
+      endpoint, idResponse, json('POST', { difficulty, requestId }),
     ),
     onSuccess: () => {
       requestId.current = null;
@@ -84,7 +88,7 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   });
   const manageQuiz = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'delete' | 'retry' }) =>
-      send(endpoint, json('PATCH', { id, action })),
+      send(endpoint, idResponse, json('PATCH', { id, action })),
     onSuccess: (_result, { id, action }) => {
       if (id === openQuizId) setOpenQuizId(null);
       client.removeQueries({ queryKey: ['quiz-preview', setId, id] });
@@ -124,7 +128,7 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
     if (lastRecovery.current?.id === activeJob.id && now - lastRecovery.current.at < 45_000) return;
     lastRecovery.current = { id: activeJob.id, at: now };
     const { id } = activeJob;
-    void send(endpoint, json('PATCH', { id, action: 'resume' })).then(
+    void send(endpoint, idResponse, json('PATCH', { id, action: 'resume' })).then(
       () => setRecoveryFailure(null),
       (error: Error) => setRecoveryFailure({ id, message: error.message }),
     );
