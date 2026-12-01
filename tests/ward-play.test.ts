@@ -57,6 +57,54 @@ async function fixture() {
   return { database, quiz, server: testDatabase(database) };
 }
 
+test('saves private quiz metadata as immutable revisions and pins attempts', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const previous = await startWard(server, owner, quizId, 0, false);
+  const signIn = (user: string) => database.query(
+    "select set_config('request.jwt.claim.sub', $1, false)", [user],
+  );
+  const edit = (revision: number, title: string, tags = ['cues']) => database.query<{ revision: number }>(
+    'select public.save_quiz_details($1,$2,$3,$4,$5,$6,$7::text[]) as revision',
+    [studySet, quizId, revision, title, 'Compare findings.', 'Assessment', tags],
+  );
+
+  await database.exec('set role authenticated');
+  await signIn(stranger);
+  await assert.rejects(edit(0, 'Someone else’s quiz'), { code: 'P0002' });
+  await assert.rejects(database.query('select quiz from public.quiz_revisions'), { code: '42501' });
+  await signIn(owner);
+  await assert.rejects(edit(0, 'Duplicated tags', ['cues', 'CUES']), { code: '22023' });
+  assert.equal((await edit(0, '  Updated assessment  ')).rows[0].revision, 1);
+  await assert.rejects(edit(0, 'Stale edit'), { code: 'PT409' });
+  assert.equal((await edit(1, 'Updated assessment')).rows[0].revision, 1);
+
+  await database.exec('reset role');
+  const { rows: revisions } = await database.query(`
+    select revision, quiz->>'title' as title from public.quiz_revisions
+    where quiz_id = $1 order by revision
+  `, [quizId]);
+  assert.deepEqual(revisions, [
+    { revision: 0, title: 'First generated quiz' },
+    { revision: 1, title: 'Updated assessment' },
+  ]);
+
+  // Set up a later playable revision to exercise both snapshots independently.
+  await database.query(`
+    update public.quiz_generation_jobs
+    set quiz = jsonb_set(quiz, '{questions,0,prompt}', '"A revised question?"'::jsonb)
+    where id = $1
+  `, [quizId]);
+  assert.equal((await getAttempt(server, owner, previous)).question.prompt, base.prompt);
+  assert.equal((await getWardMap(server, owner, quizId)).title, 'Updated assessment');
+  await database.query('delete from public.quiz_attempts where id = $1', [previous]);
+  const current = await startWard(server, owner, quizId, 0, false);
+  assert.equal((await getAttempt(server, owner, current)).question.prompt, 'A revised question?');
+  const { rows } = await database.query('select quiz_revision from public.quiz_attempts where id=$1',
+    [current]);
+  assert.deepEqual(rows, [{ quiz_revision: 1 }]);
+});
+
 test('plays a saved linked case in order and saves one partial grade per item', async context => {
   const { server, database, quiz } = await fixture();
   context.after(() => database.close());

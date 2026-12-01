@@ -1,14 +1,12 @@
 'use client';
 
-import { z } from 'zod';
-
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { CirclePlay, History, LoaderCircle, Trophy, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  difficulties, generatedQuizSchema, quizJobSchema, type IQuizJob, type TDifficulty,
+  difficulties, quizJobSchema, type IQuizJob, type TDifficulty,
 } from '@/lib/quiz-contract';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -16,10 +14,8 @@ import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
 import { Skeleton } from '@/app/components/ui/skeleton';
 import { soloUrl } from '@/lib/solo-url';
+import { ownerQuizUrl } from '@/lib/quiz-detail';
 import { idResponse, json, send } from './requests';
-import { QuizPreview } from './quiz-preview';
-
-const previewSchema = z.object({ quiz: generatedQuizSchema });
 
 const labels = {
   easy: 'Easy · Recognize clear cues',
@@ -48,14 +44,12 @@ function isActive(job: IQuizJob) {
   return job.status === 'queued' || job.status === 'processing';
 }
 
-export default function QuizPanel({ setId, selectedCount, selectedTextCount, sourceTitles }: {
+export default function QuizPanel({ setId, selectedCount, selectedTextCount }: {
   setId: string;
   selectedCount: number;
   selectedTextCount: number;
-  sourceTitles: ReadonlyMap<string, string>;
 }) {
   const [difficulty, setDifficulty] = useState<TDifficulty>('easy');
-  const [openQuizId, setOpenQuizId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const deleteDialog = useRef<HTMLDialogElement>(null);
@@ -73,11 +67,6 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount, sou
     queryFn: () => send(endpoint, quizJobSchema.array()),
     refetchInterval: query => query.state.data?.some(isActive) ? 3500 : false,
   });
-  const preview = useQuery({
-    queryKey: ['quiz-preview', setId, openQuizId],
-    queryFn: () => send(`${endpoint}?quiz=${openQuizId}`, previewSchema),
-    enabled: Boolean(openQuizId),
-  });
   const generate = useMutation({
     mutationFn: (requestId: string) => send(
       endpoint, idResponse, json('POST', { difficulty, requestId }),
@@ -90,9 +79,7 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount, sou
   const manageQuiz = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'delete' | 'retry' }) =>
       send(endpoint, idResponse, json('PATCH', { id, action })),
-    onSuccess: (_result, { id, action }) => {
-      if (id === openQuizId) setOpenQuizId(null);
-      client.removeQueries({ queryKey: ['quiz-preview', setId, id] });
+    onSuccess: (_result, { action }) => {
       const notices = {
         cancel: 'Quiz generation cancelled.', delete: 'Quiz deleted.', retry: 'Retry queued.',
       };
@@ -251,9 +238,8 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount, sou
                     <Button asChild size="sm" className="min-h-11">
                       <Link href={soloUrl(job.id)}><CirclePlay aria-hidden="true" /> Play wards</Link>
                     </Button>
-                    <Button variant="ghost" size="sm" className="min-h-11"
-                      onClick={() => setOpenQuizId(job.id)} aria-pressed={openQuizId === job.id}>
-                      Open quiz
+                    <Button asChild variant="ghost" size="sm" className="min-h-11">
+                      <Link href={ownerQuizUrl(setId, job.id)}>Open quiz</Link>
                     </Button>
                   </>
                 )}
@@ -267,10 +253,6 @@ export default function QuizPanel({ setId, selectedCount, selectedTextCount, sou
           ))}
         </ul>
       )}
-      {openQuizId && preview.isPending && <p role="status">Opening quiz…</p>}
-      {preview.error && <p role="alert">{preview.error.message}</p>}
-      {preview.data && openQuizId && <QuizPreview quiz={preview.data.quiz} quizId={openQuizId}
-        key={openQuizId} sourceTitles={sourceTitles} />}
         </CardContent>
       </Card>
     </div>

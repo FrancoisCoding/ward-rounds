@@ -129,6 +129,9 @@ export function validAnswerKey(question: IQuizQuestion) {
 
 export const generatedQuizSchema = z.object({
   title: z.string(),
+  description: z.string().optional(),
+  topic: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   model: z.string(),
   formatVersion: z.literal(2).optional(),
   questions: z.array(quizQuestionSchema),

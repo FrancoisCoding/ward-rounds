@@ -46,9 +46,9 @@ export async function readBody(request: Request, limit: number) {
   });
 }
 
-export async function readJson(request: Request) {
+export async function readJson(request: Request, limit = 4096) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return null;
-  const body = await readBody(request, 4096);
+  const body = await readBody(request, limit);
   const parsed = z.json().safeParse(await body?.json().catch(() => null));
   return parsed.success ? parsed.data : null;
 }
