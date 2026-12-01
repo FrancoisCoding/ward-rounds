@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, CheckCheck, ClipboardList, FolderOpen, Layers3,
   LogOut, Plus } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
@@ -90,9 +91,11 @@ function StudyLibrary({ email, initialSetId }: { email: string; initialSetId?: s
       requestAnimationFrame(() => createTrigger.current?.focus());
     },
   });
+  const router = useRouter();
   const signOut = useMutation({
     mutationFn: () => send('/api/session', sessionSchema, { method: 'DELETE' }),
     onSuccess: session => {
+      router.refresh();
       client.removeQueries({ queryKey: ['study-set'] });
       client.removeQueries({ queryKey: ['study-sets'] });
       client.removeQueries({ queryKey: ['quiz-jobs'] });

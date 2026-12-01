@@ -10,7 +10,10 @@ import { STUDY_MATERIALS_BUCKET } from '@/lib/study-contract';
 
 import { SlideDiagrams } from './slide-diagrams';
 
-export const metadata = { title: 'Source review | Ward Rounds', robots: { index: false } };
+import { privateMetadata } from '@/app/site-metadata';
+
+export const metadata = privateMetadata('Source review',
+  'Review a study source and its referenced pages, slides, or notes.');
 
 export default async function SourcePage({ params, searchParams }: {
   params: Promise<{ sourceId: string }>;

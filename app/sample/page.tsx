@@ -1,7 +1,14 @@
+import type { Metadata } from 'next';
 import Image from 'next/image';
 import { SiteHeader } from '@/app/components/site-header';
 import wardArtwork from '../../public/sample-ward.webp';
 import SampleQuiz from './quiz';
+
+export const metadata: Metadata = {
+  title: { absolute: 'Sample ward | Ward Rounds' },
+  description: 'Try a free patient case, practice nursing exam questions, and review each answer.',
+  alternates: { canonical: '/sample' },
+};
 
 export default function SampleWardPage() {
   return (

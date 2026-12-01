@@ -225,6 +225,8 @@ svg { flex: none; width: 1.25rem; height: 1.25rem; }
 }
 .practice-heading .ward-art { width: clamp(6rem, 21vw, 10rem); }
 
+.hero h1 { font-size: clamp(2.5rem, 5.2vw, 4.5rem); }
+
 .hero {
   display: grid;
   grid-template-columns: 1fr 1fr;
