@@ -98,6 +98,11 @@ function WardMap({ quizId }: { quizId: string }) {
   const wards = map.data.wards;
   const cleared = wards.filter(ward => ward.bestScore !== null
     ? ward.bestScore >= WARD_PASS_SCORE : ward.scoredQuestionCount === 0 && ward.hasFinished).length;
+  const scored = wards.reduce((total, ward) => ({
+    questions: total.questions + (ward.bestScore === null ? 0 : ward.scoredQuestionCount),
+    available: total.available + ward.scoredQuestionCount,
+    weighted: total.weighted + (ward.bestScore ?? 0) * ward.scoredQuestionCount,
+  }), { questions: 0, available: 0, weighted: 0 });
 
   function handleStart(wardIndex: number) {
     if (pendingStart.current?.wardIndex !== wardIndex || pendingStart.current.timed !== timed) {
@@ -124,6 +129,14 @@ function WardMap({ quizId }: { quizId: string }) {
                 {cleared} of {wards.length} wards cleared
               </p>
               <Progress value={cleared} max={wards.length} aria-label="Wards cleared" />
+              {scored.questions > 0 && (
+                <p className="m-0 font-semibold">
+                  {Math.round(scored.weighted / scored.questions * 100) / 100}% best quiz accuracy
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    Across {scored.questions} of {scored.available} scored questions
+                  </span>
+                </p>
+              )}
               <p className="m-0 text-sm text-muted-foreground">
                 Reach {WARD_PASS_SCORE}% accuracy to unlock the next scored ward.
                 Earn up to 100 extra points for a fast, correct answer.

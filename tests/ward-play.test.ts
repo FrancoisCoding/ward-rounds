@@ -64,12 +64,17 @@ test('plays a saved linked case in order and saves one partial grade per item', 
   await database.query('update quiz_generation_jobs set quiz = $2 where id = $1',
     [quizId, JSON.stringify({ ...quiz, formatVersion: 2, questions })]);
 
-  const id = await startWard(server, owner, quizId, 0, false);
+  const id = await startWard(server, owner, quizId, 0, true);
   const first = await getAttempt(server, owner, id);
   assert.equal(first.question.format, 'cloze');
   assert.equal(first.feedback, null);
   assert.equal('correctChoiceIds' in first.question, false);
   assert.deepEqual(first.question.caseUpdates, []);
+  await changeAttempt(server, owner, id, { action: 'pause', questionId: first.question.id });
+  const paused = await getAttempt(server, owner, id);
+  assert.equal(paused.isPaused, true);
+  assert.deepEqual(paused.question, first.question);
+  await changeAttempt(server, owner, id, { action: 'resume', questionId: first.question.id });
   await assert.rejects(changeAttempt(server, owner, id, {
     action: 'answer', questionId: first.question.id, choiceIds: ['assessment-0'], response: '',
   }), { status: 400 });
@@ -79,7 +84,10 @@ test('plays a saved linked case in order and saves one partial grade per item', 
     choiceIds: ['assessment-0', 'reference-1'], response: '',
   });
   const submitted = await Promise.all([submit(), submit()]);
-  for (const attempt of submitted) assert.equal(attempt.feedback?.score, 50);
+  for (const attempt of submitted) {
+    assert.equal(attempt.feedback?.score, 50);
+    assert.equal(attempt.feedback?.speedPoints, 0);
+  }
   const second = await changeAttempt(server, owner, id, {
     action: 'advance', questionId: first.question.id,
   });

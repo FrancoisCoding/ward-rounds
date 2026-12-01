@@ -131,6 +131,7 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await page.getByRole('button', { name: 'Older attempts' }).click();
     await expect(page.getByText('Accuracy only')).toBeVisible();
     await page.getByRole('link', { name: 'Return to ward map' }).click();
+    await expect(page.getByText('100% best quiz accuracy', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start ward' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retry ward' })).toBeVisible();
   });

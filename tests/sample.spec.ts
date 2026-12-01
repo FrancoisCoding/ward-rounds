@@ -73,6 +73,16 @@ test('sample answer controls pass automated accessibility checks', async ({ page
   await page.getByRole('radio', { name: /Document/ }).check();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expectAccessible();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await page.getByRole('checkbox', { name: /New confusion/ }).check();
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expectAccessible();
+  await page.getByRole('combobox', { name: 'Assessment' }).selectOption('assessment-0');
+  await page.getByRole('combobox', { name: 'Reference' }).selectOption('reference-0');
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expectAccessible();
 });
 
 test('keyboard play moves focus to feedback and the next question', async ({ page }) => {
