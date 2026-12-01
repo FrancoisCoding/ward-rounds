@@ -28,9 +28,12 @@ function ProgressList({ title, rows }: { title: string; rows: IStudyProgressRow[
             {rows.map(row => <li key={row.label}>
               <div className="flex flex-wrap justify-between gap-2">
                 <strong>{row.label}</strong>
-                <span>{row.correct} of {row.practiced} correct</span>
+                <span>{Math.round(100 * row.correct / row.practiced)}% across {row.practiced} questions</span>
               </div>
-              <Progress aria-label={row.label + ' correct'} max={row.practiced}
+              {row.partiallyCorrect && <p className="mb-1 text-sm text-ward-muted">
+                {row.partiallyCorrect} question{row.partiallyCorrect === 1 ? '' : 's'} with partial credit
+              </p>}
+              <Progress aria-label={row.label + ' accuracy'} max={row.practiced}
                 value={row.correct} />
             </li>)}
           </ul>}

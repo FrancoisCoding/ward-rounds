@@ -1,4 +1,6 @@
-export function reply(value: unknown, status = 200) {
+import { z } from 'zod';
+
+export function reply(value: object | null, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
@@ -46,5 +48,7 @@ export async function readBody(request: Request, limit: number) {
 
 export async function readJson(request: Request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return null;
-  return (await readBody(request, 4096))?.json().catch(() => null);
+  const body = await readBody(request, 4096);
+  const parsed = z.json().safeParse(await body?.json().catch(() => null));
+  return parsed.success ? parsed.data : null;
 }

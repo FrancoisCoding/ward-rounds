@@ -52,7 +52,8 @@ async function run() {
 }
 
 run().catch(error => {
-  const code = /^[A-Z0-9_]{2,64}$/.test(error?.code ?? '') ? error.code : 'unknown';
+  const value = error instanceof Error && 'code' in error ? error.code : null;
+  const code = typeof value === 'string' && /^[A-Z0-9_]{2,64}$/.test(value) ? value : 'unknown';
   console.error(`Database migration failed (${code}).`);
   process.exitCode = 1;
 });

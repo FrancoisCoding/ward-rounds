@@ -14,14 +14,38 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('heading', { name: 'Correct' })).toBeVisible();
   await page.getByRole('button', { name: 'Next question' }).click();
-  await page.getByRole('textbox', { name: 'Your response' }).fill('Check SpO2.');
+  await expect(page.getByRole('complementary', { name: 'Patient chart', exact: true }))
+    .toContainText('Patient chart · First shift');
+  await expect(page.getByText('Chart update 1')).toHaveCount(0);
+  const assessment = page.getByRole('combobox', { name: 'Assessment' });
+  await assessment.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('combobox', { name: 'Reference' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Correct' })).toBeFocused();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page.getByText('Chart update 1')).toBeVisible();
+
+  const concern = page.getByRole('radio', { name: 'Routine fatigue' });
+  await concern.focus();
+  await page.keyboard.press('Space');
+  for (const name of ['Stay with the patient', 'Escalate the change promptly',
+    'Breathing effort', 'Oxygen saturation trend']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('checkbox', { name, exact: true })).toBeFocused();
+    await page.keyboard.press('Space');
+  }
   await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.getByRole('heading', { name: 'Correct' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Partial credit' })).toBeVisible();
+  await expect(page.getByText('+80 accuracy points')).toBeVisible();
   await page.getByRole('button', { name: 'See results' }).click();
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
-  await expect(page.getByText('You answered 2 of 3 questions correctly.')).toBeVisible();
+  await expect(page.getByText('70% accuracy')).toBeVisible();
   await page.getByRole('button', { name: 'Replay round' }).click();
-  await expect(page.getByText('Question 1 of 3')).toBeVisible();
+  await expect(page.getByText('Question 1 of 4')).toBeVisible();
   await expect(page.getByRole('radio').first()).toHaveAccessibleName(/Document/);
   await expect(page.getByRole('button', { name: 'Check answer' })).toBeDisabled();
 
@@ -31,9 +55,10 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await page.getByRole('checkbox', { name: /another blanket/ }).check();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await page.getByRole('button', { name: 'Next question' }).click();
-  await page.getByRole('textbox', { name: 'Your response' }).fill('Do not assess breathing.');
+  await page.getByRole('combobox', { name: 'Assessment' }).selectOption({ label: 'Meal preferences' });
+  await page.getByRole('combobox', { name: 'Reference' }).selectOption({ label: 'Baseline findings' });
   await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.getByRole('heading', { name: 'Not quite' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Partial credit' })).toBeVisible();
 });
 
 test('sample answer controls pass automated accessibility checks', async ({ page }) => {

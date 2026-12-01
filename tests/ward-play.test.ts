@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import type { Pool } from 'pg';
+import { testDatabase } from './database-adapter';
+import { sampleQuestions } from '../app/sample/questions';
 import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
@@ -53,8 +54,53 @@ async function fixture() {
       status, source_ids, storage_tokens, quiz)
     values ($1,$2,$3,'hard','completed',$4,'{}',$5)
   `, [quizId, owner, studySet, [sourceId], JSON.stringify(quiz)]);
-  return { database, quiz, server: database as unknown as Pick<Pool, 'query'> };
+  return { database, quiz, server: testDatabase(database) };
 }
+
+test('plays a saved linked case in order and saves one partial grade per item', async context => {
+  const { server, database, quiz } = await fixture();
+  context.after(() => database.close());
+  const questions = sampleQuestions.slice(2);
+  await database.query('update quiz_generation_jobs set quiz = $2 where id = $1',
+    [quizId, JSON.stringify({ ...quiz, formatVersion: 2, questions })]);
+
+  const id = await startWard(server, owner, quizId, 0, false);
+  const first = await getAttempt(server, owner, id);
+  assert.equal(first.question.format, 'cloze');
+  assert.equal(first.feedback, null);
+  assert.equal('correctChoiceIds' in first.question, false);
+  assert.deepEqual(first.question.caseUpdates, []);
+  await assert.rejects(changeAttempt(server, owner, id, {
+    action: 'answer', questionId: first.question.id, choiceIds: ['assessment-0'], response: '',
+  }), { status: 400 });
+
+  const submit = () => changeAttempt(server, owner, id, {
+    action: 'answer', questionId: first.question.id,
+    choiceIds: ['assessment-0', 'reference-1'], response: '',
+  });
+  const submitted = await Promise.all([submit(), submit()]);
+  for (const attempt of submitted) assert.equal(attempt.feedback?.score, 50);
+  const second = await changeAttempt(server, owner, id, {
+    action: 'advance', questionId: first.question.id,
+  });
+  assert.equal(second.question.format, 'bow_tie');
+  assert.equal(second.question.caseUpdates?.length, 1);
+  const saved = await getAttempt(server, owner, id);
+  assert.deepEqual(saved.question, second.question);
+  await changeAttempt(server, owner, id, {
+    action: 'answer', questionId: saved.question.id, choiceIds: questions[1].correctChoiceIds,
+    response: '',
+  });
+  const completed = await changeAttempt(server, owner, id, {
+    action: 'advance', questionId: saved.question.id,
+  });
+  assert.equal(completed.score, 75);
+  assert.deepEqual(completed.partialCredit, [{ id: questions[0].id,
+    prompt: questions[0].prompt, score: 50 }]);
+  const plan = await readStudyPlan(server, owner, studySet, '2026-12-01');
+  assert.deepEqual(plan.topics, [{ label: 'Priority assessment', practiced: 2,
+    correct: 1.5, partiallyCorrect: 1 }]);
+});
 
 test('shows the current source title in saved feedback and falls back to the saved title',
   async context => {
@@ -314,8 +360,8 @@ test('recent outcomes drive an owner-scoped plan and two types of practice', asy
   const { database, server } = await fixture();
   context.after(() => database.close());
   const pool = {
-    connect: async () => ({ query: database.query.bind(database), release() {} }),
-  } as unknown as Pool;
+    connect: async () => ({ query: server.query, release() {} }),
+  };
   await updateExamDate(server, owner, studySet, '2026-12-10');
   await assert.rejects(updateExamDate(server, stranger, studySet, null), { status: 404 });
   await assert.rejects(readStudyPlan(server, stranger, studySet, '2026-12-01'), { status: 404 });

@@ -1,9 +1,9 @@
-import type { Pool } from 'pg';
+import type { IDatabaseQuery } from './database-query';
 import type { IStudyPlan, IStudyProgressRow } from '../study-plan';
 import { readStudyEvidence, type IStudyEvidence } from './study-evidence';
 import { WardPlayError } from './ward-play';
 
-type TDatabase = Pick<Pool, 'query'>;
+type TDatabase = IDatabaseQuery;
 
 function summarize(evidence: IStudyEvidence[], key: 'topic' | 'skill') {
   const result = new Map<string, IStudyProgressRow>();
@@ -11,7 +11,10 @@ function summarize(evidence: IStudyEvidence[], key: 'topic' | 'skill') {
     const label = item[key];
     const row = result.get(label) ?? { label, practiced: 0, correct: 0 };
     row.practiced += 1;
-    row.correct += Number(item.is_correct);
+    row.correct += item.accuracy / 100;
+    if (item.accuracy > 0 && item.accuracy < 100) {
+      row.partiallyCorrect = (row.partiallyCorrect ?? 0) + 1;
+    }
     result.set(label, row);
   }
   return [...result.values()].sort((left, right) => right.practiced - right.correct
@@ -35,7 +38,8 @@ export async function readStudyPlan(database: TDatabase, owner: string, setId: s
   const priorities = topics.filter(item => item.correct < item.practiced).slice(0, 4);
   const tasks = priorities.map((item, index) => ({
     title: 'Practice ' + item.label,
-    description: (item.practiced - item.correct) + ' missed questions in your latest attempts.',
+    description: evidence.filter(row => row.topic === item.label && !row.is_correct).length
+      + ' questions to review from your latest attempts.',
     quizId: evidence.find(row => row.topic === item.label && !row.is_correct)?.quiz_id ?? null,
     date: set.exam_date ? new Date(start + Math.floor(index * days
       / Math.max(1, priorities.length - 1)) * 86_400_000).toISOString().slice(0, 10) : null,
