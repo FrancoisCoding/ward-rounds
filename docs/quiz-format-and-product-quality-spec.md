@@ -94,11 +94,12 @@ Validate answer keys before publishing a quiz and grade structured responses loc
 - Keep Previous image and Next image mounted while a diagram loads or fails. Preserve
   keyboard focus and announce the loading and error states. Continue to provide controls
   for moving between images after a failed request.
-- Extract supported slide images once per uploaded PowerPoint version and store the
-  derived images privately. Authorize each image request against the source owner and
-  serve the requested image without downloading the original deck on every request.
-  Populate images for existing decks on first access with bounded, deduplicated work.
-  Preserve slide and image ordering and invalidate derived images when a source changes.
+- Index supported slide images on first review for new and existing PowerPoint decks.
+  Store derived images privately and authorize each request against the source owner.
+  Serve later requests without downloading the original deck. Bound the indexing work
+  and coordinate concurrent requests for the same source. Preserve slide and image order.
+  Replacements receive a new source ID. Retain older diagrams for existing citations.
+  Decks that exceed the indexing budget use bounded, single-slide extraction.
 
 ### Home, sample, and source naming
 

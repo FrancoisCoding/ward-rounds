@@ -1,8 +1,13 @@
 import { z } from 'zod';
+import { getDatabase } from '@/lib/server/database';
 import { fail } from '@/lib/server/http';
-import { extractSlideDiagram } from '@/lib/server/slide-diagram';
+import { readSourceDiagram } from '@/lib/server/private-slide-diagrams';
 import { createSupabase } from '@/lib/server/supabase';
 import { MAX_SOURCE_BYTES, STUDY_MATERIALS_BUCKET } from '@/lib/study-contract';
+
+export const maxDuration = 60;
+
+class SourceDownloadError extends Error {}
 
 export async function GET(request: Request,
   context: RouteContext<'/api/study-sources/[sourceId]/diagram'>) {
@@ -14,24 +19,37 @@ export async function GET(request: Request,
     return fail('Diagram not found.', 404);
   }
   const supabase = await createSupabase();
-  if (!supabase || !(await supabase.auth.getUser()).data.user) return fail('Sign in first.', 401);
-  const { data: file } = await supabase.from('study_sources').select('object_path')
-    .eq('id', sourceId).eq('kind', 'pptx').maybeSingle();
-  if (!file?.object_path) return fail('Diagram not found.', 404);
-  const { data } = await supabase.storage.from(STUDY_MATERIALS_BUCKET).download(file.object_path,
-    {}, { signal: AbortSignal.timeout(25_000) });
-  if (!data || data.size > MAX_SOURCE_BYTES) return fail('Could not open the source file.', 503);
+  if (!supabase) return fail('Sign in first.', 401);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return fail('Sign in first.', 401);
+  const { data: file, error } = await supabase.from('study_sources').select('object_path')
+    .eq('id', sourceId).eq('owner_id', user.id).eq('kind', 'pptx').maybeSingle();
+  if (error) return fail('Could not open the source file. Try again.', 503);
+  if (!file || typeof file.object_path !== 'string') return fail('Diagram not found.', 404);
+  const path = file.object_path;
+
   try {
-    const image = extractSlideDiagram(new Uint8Array(await data.arrayBuffer()), position.data,
-      index.data);
-    if (!image) return fail('No supported image on this slide.', 404);
-    return new Response(Uint8Array.from(image.bytes), { headers: {
-      'Content-Type': image.mime,
+    const diagram = await readSourceDiagram(getDatabase(), { sourceId, ownerId: user.id },
+      position.data, index.data, async () => {
+        const { data } = await supabase.storage.from(STUDY_MATERIALS_BUCKET).download(path,
+          {}, { signal: AbortSignal.timeout(25_000) });
+        if (!data || data.size > MAX_SOURCE_BYTES) throw new SourceDownloadError();
+        return new Uint8Array(await data.arrayBuffer());
+      });
+    if (diagram.status === 'busy') {
+      const response = fail('Slide images are being prepared. Try again shortly.', 503);
+      response.headers.set('Retry-After', '1');
+      return response;
+    }
+    if (diagram.status !== 'found') return fail('No supported image on this slide.', 404);
+    return new Response(Uint8Array.from(diagram.bytes), { headers: {
+      'Content-Type': diagram.mime,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
-      'X-Diagram-Count': String(image.count),
+      'X-Diagram-Count': String(diagram.count),
     } });
-  } catch {
-    return fail('Could not read diagrams from this file.', 422);
+  } catch (error) {
+    if (error instanceof SourceDownloadError) return fail('Could not open the source file.', 503);
+    return fail('Could not load diagrams. Try again or download the original file.', 503);
   }
 }

@@ -1,11 +1,11 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/app/components/ui/button';
 import { responseErrorMessage } from '@/app/study/requests';
 
-type TDiagramResult = { url: string } | { error: string } | null;
+type TDiagramResult = { url: string } | { error: string; canRetry: boolean } | null;
 
 export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
   sourceId: string; position: number; initiallyOpen: boolean;
@@ -13,7 +13,9 @@ export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
   const [isOpen, setOpen] = useState(initiallyOpen);
   const [index, setIndex] = useState(0);
   const [imageCount, setImageCount] = useState(0);
+  const [requestVersion, setRequestVersion] = useState(0);
   const [result, setResult] = useState<TDiagramResult>(null);
+  const status = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -24,7 +26,9 @@ export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
         + '&index=' + index;
       const response = await fetch(endpoint, { signal: controller.signal });
       if (!response.ok) {
-        throw new Error(await responseErrorMessage(response, 'Could not open a slide diagram.'));
+        const error = await responseErrorMessage(response, 'Could not open a slide diagram.');
+        if (!controller.signal.aborted) setResult({ error, canRetry: response.status >= 500 });
+        return;
       }
       const count = Number(response.headers.get('X-Diagram-Count'));
       if (!Number.isInteger(count) || count <= index) {
@@ -39,6 +43,7 @@ export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
       if (!controller.signal.aborted) {
         setResult({
           error: failure instanceof Error ? failure.message : 'Could not open a slide diagram.',
+          canRetry: true,
         });
       }
     });
@@ -46,7 +51,7 @@ export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [sourceId, position, index, isOpen]);
+  }, [sourceId, position, index, isOpen, requestVersion]);
 
   const canGoBack = index > 0;
   const canGoForward = index + 1 < imageCount;
@@ -64,10 +69,21 @@ export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
       </Button>
       {isOpen && (
         <div className="mt-3 grid gap-2">
-          <p role="status" aria-atomic="true" className="m-0 text-sm text-muted-foreground">
+          <p role="status" aria-atomic="true" tabIndex={-1} ref={status}
+            className="m-0 text-sm text-muted-foreground">
             {!result ? 'Loading image…' : 'error' in result ? result.error
               : 'Image ' + (index + 1) + ' of ' + imageCount + '. Open it to inspect at full size.'}
           </p>
+          {result && 'error' in result && result.canRetry && (
+            <Button type="button" variant="outline" className="min-h-11 justify-self-start"
+              onClick={() => {
+                status.current?.focus();
+                setResult(null);
+                setRequestVersion(version => version + 1);
+              }}>
+              Try image again
+            </Button>
+          )}
           {result && 'url' in result && (
             <a href={result.url} target="_blank" rel="noreferrer"
               aria-label="Open slide image at full size">

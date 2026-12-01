@@ -64,7 +64,7 @@ export default async function SourcePage({ params, searchParams }: {
               </Button>
             )}
             {source.kind === 'pptx' && source.object_path && (
-              <SlideDiagrams sourceId={sourceId} key={selected.position}
+              <SlideDiagrams sourceId={sourceId} key={sourceId + ':' + selected.position}
                 position={selected.position} initiallyOpen={visual === '1'} />
             )}
             {url && source.kind === 'pptx' && (

@@ -5,7 +5,7 @@ import { strToU8, zipSync } from 'fflate';
 const chunkBytes = 6 * 1024 * 1024;
 
 for (const size of [4_000_000, 7_000_000]) {
-  test(`uploads a ${size / 1_000_000} MB deck and keeps its slide reference`, async ({ page }) => {
+  test(`uploads a ${size / 1_000_000} MB deck and keeps its slide reference`, async ({ page, request }) => {
     const signIn = await page.request.post('/api/session', {
       data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
     });
@@ -75,6 +75,16 @@ for (const size of [4_000_000, 7_000_000]) {
       await expect(image).toHaveJSProperty('naturalWidth', 1);
       await expect(page.getByRole('link', { name: 'Open slide image at full size' })).toBeVisible();
 
+      const source = new URL(page.url()).pathname.split('/').at(-1);
+      const diagramPath = `/api/study-sources/${source}/diagram?position=1`;
+      const anonymous = await request.get(diagramPath);
+      expect(anonymous.status()).toBe(401);
+      const other = await request.post('/api/session', {
+        data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
+      });
+      expect(other.ok()).toBe(true);
+      expect((await request.get(diagramPath)).status()).toBe(404);
+
       const pending = Promise.withResolvers<void>();
       await page.route('**/diagram?position=1&index=1', async route => {
         await pending.promise;
@@ -98,6 +108,19 @@ for (const size of [4_000_000, 7_000_000]) {
       await page.keyboard.press('Enter');
       await expect(image).toHaveJSProperty('naturalWidth', 1);
       await expect(previous).toBeFocused();
+
+      await page.keyboard.press('Tab');
+      await expect(next).toBeFocused();
+      await page.keyboard.press('Enter');
+      const errorStatus = page.getByRole('status').filter({ hasText: 'Diagram unavailable.' });
+      await expect(errorStatus).toBeVisible();
+      await page.unroute('**/diagram?position=1&index=1');
+      const retry = page.getByRole('button', { name: 'Try image again' });
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('img', { name: 'Image 2 from slide 1' }))
+        .toHaveJSProperty('naturalWidth', 1);
+      await expect(page.getByRole('status').filter({ hasText: 'Image 2 of 2' })).toBeFocused();
     }
   });
 }
