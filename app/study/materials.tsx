@@ -14,10 +14,10 @@ import { Progress } from '@/app/components/ui/progress';
 import { Textarea } from '@/app/components/ui/textarea';
 import {
   MAX_NOTE_LENGTH, MAX_SOURCE_BYTES, SUPPORTED_FILES,
-  type IStudySource, type TSourceUploadTicket,
+  sourceSelectionSchema, sourceUploadTicketSchema, type IStudySource,
 } from '@/lib/study-contract';
 import { uploadChunks } from './chunked-upload';
-import { json, send } from './requests';
+import { idResponse, json, send } from './requests';
 import { ErrorMessage, field, type ISetDetails } from './study-ui';
 
 const sourceTypes = {
@@ -33,7 +33,7 @@ function SourceList({ detail, onReplace }: {
 }) {
   const client = useQueryClient();
   const selection = useMutation({
-    mutationFn: (source: IStudySource) => send(`/api/study-sets/${detail.id}`, json('PATCH', {
+    mutationFn: (source: IStudySource) => send(`/api/study-sets/${detail.id}`, sourceSelectionSchema, json('PATCH', {
       id: source.id,
       is_selected: !source.is_selected,
     })),
@@ -140,7 +140,7 @@ function AddSource({ setId, replacement, onFinished, shouldFocus }: {
       const file = data.get('file');
       setProgress(null);
       if (!(file instanceof File)) {
-        return send(setEndpoint, { method: 'POST', body: data, signal });
+        return send(setEndpoint, idResponse, { method: 'POST', body: data, signal });
       }
       const details = {
         filename: file.name,
@@ -154,12 +154,12 @@ function AddSource({ setId, replacement, onFinished, shouldFocus }: {
       }
       setProgress(0);
       const uploadEndpoint = `${setEndpoint}/uploads`;
-      const ticket = await send<TSourceUploadTicket>(uploadEndpoint, {
+      const ticket = await send(uploadEndpoint, sourceUploadTicketSchema, {
         ...json('POST', { ...details, id: pendingUpload.current.id }), signal,
       });
       if (!ticket.isStored) await uploadChunks(file, ticket, signal, setProgress);
       setProgress(100);
-      return send(uploadEndpoint, { ...json('PATCH', { id: ticket.id }), signal });
+      return send(uploadEndpoint, idResponse, { ...json('PATCH', { id: ticket.id }), signal });
     },
     onSuccess: async () => {
       toast.success(replacement ? 'Source replaced.' : 'Source added.');

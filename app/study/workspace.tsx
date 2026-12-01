@@ -11,13 +11,13 @@ import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Skeleton } from '@/app/components/ui/skeleton';
-import type { IStudySet } from '@/lib/study-contract';
+import { setDetailsSchema, studySetSchema, type IStudySet } from '@/lib/study-contract';
 import wardArtwork from '@/public/sample-ward.webp';
 import { StudyMaterials } from './materials';
 import QuizPanel from './quiz-panel';
 import { json, send } from './requests';
 import { SignIn } from './sign-in';
-import { ErrorMessage, field, sessionKey, type ISetDetails, type ISession } from './study-ui';
+import { ErrorMessage, field, sessionKey, sessionSchema, type ISetDetails } from './study-ui';
 
 function LibraryLoading({ label }: { label: string }) {
   return (
@@ -73,16 +73,16 @@ function StudyLibrary({ email, initialSetId }: { email: string; initialSetId?: s
   const createTrigger = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
   const listKey = ['study-sets', email];
-  const sets = useQuery({ queryKey: listKey, queryFn: () => send<IStudySet[]>('/api/study-sets') });
+  const sets = useQuery({ queryKey: listKey, queryFn: () => send('/api/study-sets', studySetSchema.array()) });
   const setId = activeId ?? sets.data?.find(set => set.id === initialSetId)?.id
     ?? sets.data?.[0]?.id;
   const details = useQuery({
     queryKey: ['study-set', setId, email],
-    queryFn: () => send<ISetDetails>(`/api/study-sets/${setId}`),
+    queryFn: () => send(`/api/study-sets/${setId}`, setDetailsSchema),
     enabled: Boolean(setId),
   });
   const createSet = useMutation({
-    mutationFn: (title: string) => send<IStudySet>('/api/study-sets', json('POST', { title })),
+    mutationFn: (title: string) => send('/api/study-sets', studySetSchema, json('POST', { title })),
     onSuccess: set => {
       client.setQueryData<IStudySet[]>(listKey, current => [set, ...(current ?? [])]);
       setActiveId(set.id);
@@ -91,7 +91,7 @@ function StudyLibrary({ email, initialSetId }: { email: string; initialSetId?: s
     },
   });
   const signOut = useMutation({
-    mutationFn: () => send<ISession>('/api/session', { method: 'DELETE' }),
+    mutationFn: () => send('/api/session', sessionSchema, { method: 'DELETE' }),
     onSuccess: session => {
       client.removeQueries({ queryKey: ['study-set'] });
       client.removeQueries({ queryKey: ['study-sets'] });
@@ -226,7 +226,7 @@ function StudyLibrary({ email, initialSetId }: { email: string; initialSetId?: s
 function SessionGate({ hasGoogleError, initialSetId }: {
   hasGoogleError: boolean; initialSetId?: string;
 }) {
-  const session = useQuery({ queryKey: sessionKey, queryFn: () => send<ISession>('/api/session') });
+  const session = useQuery({ queryKey: sessionKey, queryFn: () => send('/api/session', sessionSchema) });
   if (session.isPending) return <LibraryLoading label="Opening study library" />;
   if (session.isError) return <ErrorMessage error={session.error} />;
   if (!session.data.email) {

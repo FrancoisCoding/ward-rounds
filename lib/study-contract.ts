@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export const MAX_SOURCE_BYTES = 50_000_000;
 export const INLINE_SOURCE_BYTES = 6 * 1024 * 1024;
 export const UPLOAD_CHUNK_BYTES = 6 * 1024 * 1024;
@@ -20,36 +22,47 @@ export function sourceMimeType(filename: string) {
   return extension && Object.hasOwn(sourceMimeTypes, extension) ? sourceMimeTypes[extension] : null;
 }
 
-export type TSourceUploadTicket =
-  | { id: string; isStored: true }
-  | {
-    id: string;
-    isStored: false;
-    endpoint: string;
-    path: string;
-    token: string;
-    publishableKey: string;
-    contentType: string;
-  };
+export const sourceUploadTicketSchema = z.discriminatedUnion('isStored', [
+  z.object({ id: z.string(), isStored: z.literal(true) }),
+  z.object({
+    id: z.string(),
+    isStored: z.literal(false),
+    endpoint: z.string(),
+    path: z.string(),
+    token: z.string(),
+    publishableKey: z.string(),
+    contentType: z.string(),
+  }),
+]);
+export type TSourceUploadTicket = z.infer<typeof sourceUploadTicketSchema>;
 
-export interface IStudySet {
-  id: string;
-  title: string;
-  created_at: string;
-}
+export const studySetSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  created_at: z.string(),
+});
+export type IStudySet = z.infer<typeof studySetSchema>;
 
-export interface IStudySource {
-  id: string;
-  title: string;
-  kind: 'text' | 'pdf' | 'pptx' | 'image';
-  is_selected: boolean;
-  study_source_sections: {
-    label: string;
-    position: number;
-    status: 'ready' | 'needs_visual_read' | 'unreadable';
-    has_text: boolean;
-  }[];
-}
+export const sourceSelectionSchema = z.object({
+  id: z.string(),
+  is_selected: z.boolean(),
+});
+
+const studySourceSchema = sourceSelectionSchema.extend({
+  title: z.string(),
+  kind: z.enum(['text', 'pdf', 'pptx', 'image']),
+  study_source_sections: z.array(z.object({
+    label: z.string(),
+    position: z.number(),
+    status: z.enum(['ready', 'needs_visual_read', 'unreadable']),
+    has_text: z.boolean(),
+  })),
+});
+export type IStudySource = z.infer<typeof studySourceSchema>;
+
+export const setDetailsSchema = studySetSchema.extend({
+  study_sources: z.array(studySourceSchema),
+});
 
 export interface ISourceSection {
   position: number;

@@ -15,6 +15,39 @@ test('the study library requires sign-in', async ({ page, request }) => {
   expect(accessibility.violations).toEqual([]);
 });
 
+test('rejects invalid library responses and recovers on reload', async ({ page }) => {
+  const session = await page.request.post('/api/session', {
+    data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },
+  });
+  expect(session.ok()).toBe(true);
+
+  const created = await page.request.post('/api/study-sets', {
+    data: { title: 'Recovered library' },
+  });
+  expect(created.ok()).toBe(true);
+
+  const library = '**/api/study-sets';
+  const message = 'The server returned an invalid response. Please try again.';
+  await page.route(library, route => route.fulfill({
+    status: 200, contentType: 'application/json', body: '{',
+  }));
+  await page.goto('/study');
+  await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+
+  await page.unroute(library);
+  await page.route(library, route => route.fulfill({
+    json: [{ id: 10, title: 'Invalid title', created_at: '2026-12-01T00:00:00Z' }],
+  }));
+  await page.reload();
+  await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+  await expect(page.getByText('Invalid title')).toHaveCount(0);
+
+  await page.unroute(library);
+  await page.reload();
+  await expect(page.getByRole('alert').filter({ hasText: message })).toHaveCount(0);
+  await expect(page.getByText('Recovered library').first()).toBeVisible();
+});
+
 test('cancels a queued quiz, then confirms deletion from history', async ({ page }) => {
   const session = await page.request.post('/api/session', {
     data: { email: `student-${randomUUID()}@example.test`, password: 'student-test-password' },

@@ -28,12 +28,18 @@ for (const size of [4_000_000, 7_000_000]) {
       ),
       'ppt/slides/slide1.xml': strToU8(
         '<p:sld xmlns:p="urn:p" xmlns:a="urn:a" xmlns:r="urn:r">'
-        + '<a:t>Lecture objectives</a:t><a:blip r:embed="image"/></p:sld>',
+        + '<a:t>Lecture objectives</a:t><a:blip r:embed="image"/>'
+        + '<a:blip r:embed="secondImage"/></p:sld>',
       ),
       'ppt/slides/_rels/slide1.xml.rels': strToU8(
-        '<Relationships><Relationship Id="image" Target="../media/chart.png"/></Relationships>',
+        '<Relationships><Relationship Id="image" Target="../media/chart.png"/>'
+        + '<Relationship Id="secondImage" Target="../media/another.png"/></Relationships>',
       ),
       'ppt/media/chart.png': Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+      'ppt/media/another.png': Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         'base64',
       ),
@@ -68,6 +74,30 @@ for (const size of [4_000_000, 7_000_000]) {
       const image = page.getByRole('img', { name: 'Image 1 from slide 1' });
       await expect(image).toHaveJSProperty('naturalWidth', 1);
       await expect(page.getByRole('link', { name: 'Open slide image at full size' })).toBeVisible();
+
+      const pending = Promise.withResolvers<void>();
+      await page.route('**/diagram?position=1&index=1', async route => {
+        await pending.promise;
+        await route.fulfill({ status: 503, json: { error: 'Diagram unavailable.' } });
+      });
+      const next = page.getByRole('button', { name: 'Next image' });
+      await next.focus();
+      await page.keyboard.press('Enter');
+      try {
+        await expect(page.getByRole('status').filter({ hasText: 'Loading image' })).toBeVisible();
+        await expect(next).toBeFocused();
+      } finally {
+        pending.resolve();
+      }
+      await expect(page.getByRole('status').filter({ hasText: 'Diagram unavailable.' }))
+        .toBeVisible();
+      await expect(next).toBeFocused();
+      const previous = page.getByRole('button', { name: 'Previous image' });
+      await page.keyboard.press('Shift+Tab');
+      await expect(previous).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(image).toHaveJSProperty('naturalWidth', 1);
+      await expect(previous).toBeFocused();
     }
   });
 }

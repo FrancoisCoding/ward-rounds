@@ -302,13 +302,14 @@ async function handleRequest(request, response) {
         status: job.status ?? (job.reads > 1 ? 'completed' : 'queued'),
         created_at: time, updated_at: time, error_message: null,
         ...(id ? { quiz: {
-          title: 'Clinical cues practice',
+          title: 'Clinical cues practice', model: 'browser-test-fixture',
           objectives: [{ title: 'Recognize changes', status: 'covered',
             detail: 'Reviews changes from baseline.', questionIds: ['question-1'] }],
           sourceIssues: [],
           supplemental: [],
           questions: [{
             id: 'question-1', prompt: 'What signals a change from baseline?',
+            originalPrompt: null, format: 'multiple_choice',
             choices: [{ id: 'choice-1', text: 'A new symptom' }], correctChoiceIds: ['choice-1'],
             rubric: [], topic: 'Clinical cues', skill: 'Assessment',
             rationale: 'Compare the finding with the previous assessment.',

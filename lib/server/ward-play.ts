@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import type { IGeneratedQuiz, IQuizQuestion, TDifficulty } from '../quiz-contract';
 import {
   MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, type IAttemptView, type ISavedAnswer,
-  type IWardMap, type IWardScoreboard,
+  type IWardMap, type IWardScoreboard, type TAttemptAction,
 } from '../ward-contract';
 import { readStudyEvidence } from './study-evidence';
 import { scoreSelectedAnswer } from '../solo-scoring';
@@ -29,12 +29,6 @@ interface IAttemptRow {
   scoring_version: number;
   points_total: number | null;
 }
-
-export type TAttemptAction =
-  | { action: 'answer'; questionId: string; choiceIds: string[]; response: string }
-  | { action: 'advance'; questionId: string }
-  | { action: 'pause'; questionId: string }
-  | { action: 'resume'; questionId: string };
 
 export class WardPlayError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
