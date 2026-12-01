@@ -78,6 +78,8 @@ quizzes. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-mult
 
 Open a citation to review that page, slide, or note. Source review can open the original PDF at
 the cited page, enlarge uploaded images, and show supported pictures embedded in PowerPoint slides.
+The first diagram request indexes the source deck in the private database. Later requests read
+only the requested image. Apply the database migrations before deploying this change.
 Highlights are saved to your account when you select or copy an excerpt from a question's rationale.
 
 Turn off the timer before starting a ward to practice without speed points. You can also pause
