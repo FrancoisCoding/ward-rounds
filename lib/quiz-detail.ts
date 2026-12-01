@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { difficulties, generatedQuizSchema } from './quiz-contract';
+import { quizPublicationStatusSchema } from './quiz-publication';
 
 export const quizDetailsInputSchema = z.object({
   title: z.string().trim().min(1).max(180),
@@ -16,6 +17,7 @@ export const quizRevisionSchema = z.object({ revision });
 export const ownerQuizSchema = quizRevisionSchema.extend({
   quiz: generatedQuizSchema,
   difficulty: z.enum(difficulties),
+  publication: quizPublicationStatusSchema.nullable().optional(),
   sources: z.array(z.object({ id: z.uuid(), title: z.string() })),
 });
 export type TOwnerQuiz = z.infer<typeof ownerQuizSchema>;

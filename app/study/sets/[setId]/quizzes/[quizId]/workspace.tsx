@@ -62,7 +62,7 @@ function QuizDetails({ setId, quizId }: IOwnerQuizProps) {
         <>
           <h1 ref={heading} tabIndex={-1} className="break-words">{details.data.quiz.title}</h1>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Private</Badge>
+            <Badge variant="secondary">{details.data.publication ? 'Public' : 'Private'}</Badge>
             <Badge variant="outline" className="capitalize">{details.data.difficulty}</Badge>
             <span className="text-sm text-muted-foreground">Revision {details.data.revision + 1}</span>
           </div>
@@ -84,7 +84,7 @@ function QuizDetails({ setId, quizId }: IOwnerQuizProps) {
             {!isEditing && editingQuestionId === null && (
               <Button asChild variant="outline" className="min-h-11">
                 <Link href={ownerQuizUrl(setId, quizId) + '/publication'}>
-                  Preview for publication
+                  {details.data.publication ? 'Manage publication' : 'Preview for publication'}
                 </Link>
               </Button>
             )}

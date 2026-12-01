@@ -9,6 +9,7 @@ const signatures = new Map();
 const resumableUploads = new Map();
 const storedFiles = new Map();
 const jobs = new Map();
+const publications = new Map();
 const googleCodes = new Map();
 
 function send(response, status, body) {
@@ -139,6 +140,16 @@ async function handleRequest(request, response) {
       accounts.set(email, account);
     }
     return send(response, 200, account);
+  }
+  if (url.pathname === '/test/publication' && request.method === 'PUT') {
+    const input = JSON.parse(await body(request));
+    if (input.publication) publications.set(input.quizId, input.publication);
+    else publications.delete(input.quizId);
+    return send(response, 200, null);
+  }
+  if (url.pathname === '/rest/v1/rpc/read_public_quiz') {
+    const input = JSON.parse(await body(request));
+    return send(response, 200, publications.get(input.target_quiz)?.listing ?? null);
   }
   const account = [...accounts.values()].find(value =>
     request.headers.authorization === `Bearer ${value.access_token}`,
@@ -291,6 +302,12 @@ async function handleRequest(request, response) {
     const id = url.searchParams.get('request_id')?.slice(3);
     const job = jobs.get(id);
     return send(response, 200, job?.owner === owner && job.setId === setId ? [{ job_id: id }] : []);
+  }
+  if (url.pathname === '/rest/v1/rpc/read_own_quiz_publication') {
+    const input = JSON.parse(await body(request));
+    const job = jobs.get(input.target_quiz);
+    const isOwner = job?.owner === owner && job.setId === input.target_set;
+    return send(response, 200, isOwner ? publications.get(job.id)?.status ?? null : null);
   }
   if (url.pathname === '/rest/v1/rpc/save_quiz_details') {
     const input = JSON.parse(await body(request));
