@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createPublicationPreview } from '../lib/quiz-publication-preview';
 import { parseClozePrompt } from '../lib/cloze-prompt';
 import { explainWardAnswer } from '../lib/ward-contract';
 import { sampleQuestions } from '../app/sample/questions';
@@ -82,4 +83,26 @@ test('explains select-all deductions and legacy grades', () => {
     { ...shared, deductions: 1, earned: 0, possible: 2, isAllOrNothing: false });
   assert.deepEqual(explainWardAnswer(item, answer),
     { ...shared, deductions: 0, earned: 0, possible: 1, isAllOrNothing: true });
+});
+
+
+test('publication preview projects only reviewed quiz fields and strips embedded web links', () => {
+  const cloze = sampleQuestions[2];
+  const secret = 'private-source-deck';
+  const preview = createPublicationPreview({
+    title: 'Test quiz', description: 'Study https://storage.example.test/private?token=secret',
+    model: secret,
+    questions: [{ ...cloze, originalPrompt: secret,
+      citations: [{ sourceId: secret, sourceTitle: secret, evidence: secret, label: secret,
+        position: 1 }] }],
+    sourceIssues: [], objectives: [], supplemental: [{ title: secret, detail: secret, citations: [] }],
+  });
+  assert.equal(preview.description, 'Study [link removed]');
+  assert.equal(preview.questions[0].prompt, 'Check [Blank 1] and compare it with [Blank 2].');
+  assert.deepEqual(preview.questions[0].groups[0], {
+    label: 'Blank 1', choices: [{ text: 'Oxygen saturation', isCorrect: true },
+      { text: 'Meal preferences', isCorrect: false }],
+  });
+  const serialized = JSON.stringify(preview);
+  assert.doesNotMatch(serialized, /private-source-deck|storage\.example|token=secret|"sourceId"/);
 });

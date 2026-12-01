@@ -405,6 +405,22 @@ test('edits quiz details on a private page and preserves the draft after a stale
     await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
     await expect(page.getByText('Practice comparing findings.')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Quiz tags' })).toContainText('baseline');
+
+    const previewLink = page.getByRole('link', { name: 'Preview for publication' });
+    const publication = await previewLink.getAttribute('href');
+    expect(publication).toBeTruthy();
+    const inaccessible = await request.get(publication ?? '');
+    expect(inaccessible.status()).toBe(404);
+    expect(await inaccessible.text()).not.toContain('Assessment practice');
+    await previewLink.click();
+    await expect(page).toHaveTitle('Publication preview | Ward Rounds');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.getByRole('heading', { name: 'Assessment practice' })).toBeVisible();
+    await page.getByText('What signals a change from baseline?', { exact: true }).click();
+    await expect(page.getByText('A new symptom', { exact: false })).toContainText('Correct');
+    await expect(page.getByText('Lecture objectives')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Edit saved quiz' }).click();
+    await expect(page.getByRole('button', { name: 'Edit quiz details' })).toBeVisible();
   });
 
 test('edits bow-tie answers and recovers the draft after a stale save', async ({ page, request }) => {
