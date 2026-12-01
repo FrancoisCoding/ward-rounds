@@ -8,7 +8,7 @@ import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { QuizPreview } from '@/app/study/quiz-preview';
 import { send } from '@/app/study/requests';
-import { ownerQuizSchema } from '@/lib/quiz-detail';
+import { ownerQuizSchema, ownerQuizUrl } from '@/lib/quiz-detail';
 import { soloUrl } from '@/lib/solo-url';
 import { QuizDetailsEditor } from './details-editor';
 import { QuizQuestionEditor } from './question-editor';
@@ -81,6 +81,13 @@ function QuizDetails({ setId, quizId }: IOwnerQuizProps) {
               aria-expanded={isEditing} aria-controls={isEditing ? 'quiz-details-editor' : undefined}
               disabled={editingQuestionId !== null}
               onClick={() => setEditing(true)}>Edit quiz details</Button>
+            {!isEditing && editingQuestionId === null && (
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href={ownerQuizUrl(setId, quizId) + '/publication'}>
+                  Preview for publication
+                </Link>
+              </Button>
+            )}
           </div>
           {isEditing && (
             <Card className="mt-4">
