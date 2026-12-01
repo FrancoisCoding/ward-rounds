@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parseClozePrompt } from '../lib/cloze-prompt';
+import { explainWardAnswer } from '../lib/ward-contract';
 import { sampleQuestions } from '../app/sample/questions';
 import { gradeWardAnswer, scoreSelectedAnswer } from '../lib/solo-scoring';
 
@@ -44,4 +46,40 @@ test('rewards exact choices with a linearly decreasing speed bonus', () => {
     { accuracyPoints: 0, speedPoints: 0 });
   assert.deepEqual(scoreSelectedAnswer('select_all', ['a', 'a'], ['a', 'b'], 0),
     { accuracyPoints: 0, speedPoints: 0 });
+});
+
+
+test('maps cloze markers without removing unrelated clinical brackets', () => {
+  const question = sampleQuestions[2];
+  assert.equal(question.format, 'cloze');
+  const cases = [
+    'Check [assessment] and [reference] [SpO₂].',
+    'Check [Blank 1] and {{dropdown 2}} [SpO₂].',
+    'Check [____] and ___ [SpO₂].',
+  ];
+  for (const prompt of cases) {
+    const result = parseClozePrompt(prompt, question.blanks);
+    assert.equal(result.isInline, true);
+    assert.deepEqual(result.parts, [
+      { type: 'text', text: 'Check ' },
+      { type: 'blank', index: 0 },
+      { type: 'text', text: ' and ' },
+      { type: 'blank', index: 1 },
+      { type: 'text', text: ' [SpO₂].' },
+    ]);
+  }
+  assert.equal(parseClozePrompt('Check [reference].', question.blanks).isInline, false);
+  assert.equal(parseClozePrompt('Check [1], [2], and [1].', question.blanks).isInline, false);
+  assert.equal(parseClozePrompt('Compare these findings.', question.blanks).isInline, false);
+});
+
+test('explains select-all deductions and legacy grades', () => {
+  const item = sampleQuestions[1];
+  const answer = { choiceIds: ['cues-0', 'cues-2'], score: 0 };
+  const shared = { type: 'select_all', correct: ['New confusion'],
+    incorrect: ['A request for another blanket'], missed: ['Sudden difficulty breathing'] };
+  assert.deepEqual(explainWardAnswer(item, answer, 2),
+    { ...shared, deductions: 1, earned: 0, possible: 2, isAllOrNothing: false });
+  assert.deepEqual(explainWardAnswer(item, answer),
+    { ...shared, deductions: 0, earned: 0, possible: 1, isAllOrNothing: true });
 });

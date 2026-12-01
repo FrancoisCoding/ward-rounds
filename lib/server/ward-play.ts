@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { generatedQuizSchema, type IGeneratedQuiz, type IQuizQuestion,
   type TDifficulty } from '../quiz-contract';
 import {
-  MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, presentWardQuestion, partialCreditForWard, savedAnswerSchema, type IAttemptView, type ISavedAnswer,
+  MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, presentWardQuestion, explainWardAnswer, partialCreditForWard, savedAnswerSchema, type IAttemptView, type ISavedAnswer,
   type IWardMap, type IWardScoreboard, type TAttemptAction,
 } from '../ward-contract';
 import { readStudyEvidence } from './study-evidence';
@@ -305,13 +305,14 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     question: displayQuestion,
     partialCredit: attempt.completed_at ? partialCreditForWard(
       quiz.questions.slice(attempt.question_start, attempt.question_start + attempt.question_count),
-      attempt.answers,
+      attempt.answers, quiz.formatVersion,
     ) : undefined,
     feedback: answer ? {
       questionId: answer.questionId, choiceIds: answer.choiceIds, response: answer.response,
       score: answer.score,
       speedPoints: answer.speedPoints, elapsedMs: answer.elapsedMs,
       correctChoiceIds, rationale, tip, citations, rubric, previousGrade,
+      breakdown: explainWardAnswer(question, answer, quiz.formatVersion),
     } : null,
   };
 }

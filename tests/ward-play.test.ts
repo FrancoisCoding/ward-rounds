@@ -245,7 +245,17 @@ test('plays a saved linked case in order and saves one partial grade per item', 
   });
   assert.equal(completed.score, 75);
   assert.deepEqual(completed.partialCredit, [{ id: questions[0].id,
-    prompt: questions[0].prompt, score: 50 }]);
+    prompt: 'Check Blank 1 and compare it with Blank 2.', score: 50,
+    breakdown: submitted[0].feedback?.breakdown }]);
+  assert.deepEqual(submitted[0].feedback?.breakdown, {
+    type: 'groups',
+    groups: [
+      { id: 'assessment', label: 'Blank 1', submitted: ['Oxygen saturation'],
+        correct: ['Oxygen saturation'], earned: 1, possible: 1 },
+      { id: 'reference', label: 'Blank 2', submitted: ['Room assignment'],
+        correct: ['Baseline findings'], earned: 0, possible: 1 },
+    ],
+  });
   const plan = await readStudyPlan(server, owner, studySet, '2026-12-01');
   assert.deepEqual(plan.topics, [{ label: 'Priority assessment', practiced: 2,
     correct: 1.5, partiallyCorrect: 1 }]);

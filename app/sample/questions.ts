@@ -41,7 +41,7 @@ export const sampleQuestions: IQuizQuestion[] = [
   },
   {
     ...detail, id: 'three', format: 'cloze', caseStudy: { ...chart, position: 1 },
-    prompt: 'Complete the assessment plan. Check [assessment] and compare it with [reference].',
+    prompt: 'Check [assessment] and compare it with [reference].',
     blanks: [group('assessment', 'Assessment', 'Oxygen saturation', 'Meal preferences'),
       group('reference', 'Reference', 'Baseline findings', 'Room assignment')],
     correctChoiceIds: ['assessment-0', 'reference-0'],
