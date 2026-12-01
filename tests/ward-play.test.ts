@@ -7,6 +7,8 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { questionEditFields } from '../lib/quiz-question-edit';
+import { saveQuizQuestion } from '../lib/server/quiz-question-edit';
 import { createPracticeQuiz } from '../lib/server/practice-quiz';
 import { changeQuizHighlight, readQuizHighlights } from '../lib/server/quiz-highlights';
 import { readStudyPlan, updateExamDate } from '../lib/server/study-progress';
@@ -103,6 +105,97 @@ test('saves private quiz metadata as immutable revisions and pins attempts', asy
   const { rows } = await database.query('select quiz_revision from public.quiz_attempts where id=$1',
     [current]);
   assert.deepEqual(rows, [{ quiz_revision: 1 }]);
+});
+
+test('revises every format while preserving grouping, IDs, and evidence', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  const legacy = quiz.questions[5];
+  const questions = [...sampleQuestions, legacy];
+  await database.query('update quiz_generation_jobs set quiz = $2 where id = $1',
+    [quizId, JSON.stringify({ ...quiz, questions })]);
+  const edit = (questionId: string, revision: number, actor = owner) =>
+    ({ owner: actor, setId: studySet, quizId, questionId, revision });
+  const bowTie = sampleQuestions[3];
+  const fields = questionEditFields(bowTie);
+  await assert.rejects(saveQuizQuestion(server, edit(bowTie.id, 0, stranger), fields), { status: 404 });
+  await assert.rejects(saveQuizQuestion(server, edit(bowTie.id, 0), {
+    ...fields, correctChoiceIds: fields.correctChoiceIds.slice(0, -1),
+  }), { status: 400 });
+  const cloze = sampleQuestions[2];
+  await assert.rejects(saveQuizQuestion(server, edit(cloze.id, 0), {
+    ...questionEditFields(cloze), correctChoiceIds: ['assessment-0', 'assessment-1'],
+  }), { status: 400 });
+  const first = sampleQuestions[0];
+  await assert.rejects(saveQuizQuestion(server, edit(first.id, 0), {
+    ...questionEditFields(first), correctChoiceIds: ['assessment-1', 'assessment-0'],
+  }), { status: 400 });
+  const selectAll = sampleQuestions[1];
+  await assert.rejects(saveQuizQuestion(server, edit(selectAll.id, 0), {
+    ...questionEditFields(selectAll), correctChoiceIds: ['cues-0'],
+  }), { status: 400 });
+  await assert.rejects(saveQuizQuestion(server, edit(legacy.id, 0), {
+    ...questionEditFields(legacy), correctChoiceIds: ['injected-key'],
+  }), { status: 400 });
+
+  for (const [revision, question] of questions.entries()) {
+    const editable = questionEditFields(question);
+    const updated = await saveQuizQuestion(server, edit(question.id, revision), {
+      ...editable, tip: 'Revised tip.', rationale: 'Revised explanation.',
+      choices: editable.choices.map(choice => ({ ...choice, text: choice.text + ' (reviewed)' })),
+      rubric: editable.rubric.map(item => ({ ...item, criterion: 'Revised legacy criterion.' })),
+      chart: editable.chart && { ...editable.chart, notes: 'Revised nurse notes.' },
+    });
+    assert.equal(updated.revision, revision + 1);
+    assert.deepEqual(updated.question.citations, question.citations);
+    assert.deepEqual(updated.question.caseStudy, question.caseStudy);
+    assert.equal(updated.question.format, question.format);
+    assert.equal(updated.question.id, question.id);
+    const saved = questionEditFields(updated.question);
+    assert.equal(saved.tip, 'Revised tip.');
+    assert.equal(saved.rationale, 'Revised explanation.');
+    assert.deepEqual(saved.choices.map(choice => choice.id),
+      editable.choices.map(choice => choice.id));
+    if (saved.chart) assert.equal(saved.chart.notes, 'Revised nurse notes.');
+    if (saved.rubric.length) assert.equal(saved.rubric[0].criterion, 'Revised legacy criterion.');
+    assert.equal((await saveQuizQuestion(server, edit(question.id, revision + 1), saved)).revision,
+      revision + 1);
+  }
+  const { rows } = await database.query('select revision from quiz_revisions order by revision');
+  assert.deepEqual(rows, [0, 1, 2, 3, 4, 5].map(revision => ({ revision })));
+});
+
+test('keeps the original key for an open attempt when a new answer key is saved', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  const previous = await startWard(server, owner, quizId, 0, false);
+  const target = { owner, setId: studySet, quizId, questionId: base.id, revision: 0 };
+  const fields = questionEditFields(base);
+  const revisions = await Promise.allSettled([
+    saveQuizQuestion(server, target, { ...fields, correctChoiceIds: ['choice-2'] }),
+    saveQuizQuestion(server, target, { ...fields, correctChoiceIds: ['choice-2'] }),
+  ]);
+  const committed = revisions.filter(result => result.status === 'fulfilled');
+  assert.equal(committed.length, 1);
+  await assert.rejects(saveQuizQuestion(server, target, fields), { status: 409 });
+
+  const answered = await changeAttempt(server, owner, previous, {
+    action: 'answer', questionId: base.id, choiceIds: ['choice-1'], response: '',
+  });
+  assert.equal(answered.feedback?.score, 100);
+  await changeAttempt(server, owner, previous, { action: 'advance', questionId: base.id });
+  for (const question of quiz.questions.slice(1, 5)) {
+    await changeAttempt(server, owner, previous, { action: 'answer', questionId: question.id,
+      choiceIds: question.correctChoiceIds, response: '' });
+    await changeAttempt(server, owner, previous, { action: 'advance', questionId: question.id });
+  }
+  const current = await startWard(server, owner, quizId, 0, false);
+  assert.notEqual(current, previous);
+  const replayed = await changeAttempt(server, owner, current, {
+    action: 'answer', questionId: base.id, choiceIds: ['choice-1'], response: '',
+  });
+  assert.equal(replayed.feedback?.score, 0);
+  assert.equal((await getAttempt(server, owner, previous)).score, 100);
 });
 
 test('plays a saved linked case in order and saves one partial grade per item', async context => {

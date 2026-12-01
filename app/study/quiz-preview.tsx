@@ -1,14 +1,16 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { RationaleHighlights } from '@/app/components/rationale-highlights';
 import QuizCitations from '@/app/components/quiz-citations';
 import { Badge } from '@/app/components/ui/badge';
-import { isGroupedQuestion, responseGroups, type IGeneratedQuiz } from '@/lib/quiz-contract';
+import { isGroupedQuestion, responseGroups, type IGeneratedQuiz, type IQuizQuestion } from '@/lib/quiz-contract';
 
-export function QuizPreview({ quiz, quizId, sourceTitles }: {
+export function QuizPreview({ quiz, quizId, sourceTitles, renderQuestionAction }: {
   quiz: IGeneratedQuiz;
   quizId: string;
   sourceTitles: ReadonlyMap<string, string>;
+  renderQuestionAction: (question: IQuizQuestion) => ReactNode;
 }) {
   const sourceOrder = [...new Set(quiz.questions.map(question => question.citations[0]?.sourceId))];
   const questions = quiz.formatVersion === 2 ? quiz.questions : quiz.questions.toSorted((left, right) => {
@@ -76,16 +78,26 @@ export function QuizPreview({ quiz, quizId, sourceTitles }: {
               {question.caseStudy && (
                 <p><strong>{question.caseStudy.title}</strong> · Item {question.caseStudy.position}</p>
               )}
-              {isGroupedQuestion(question) && (
-                <ul className="list-disc pl-5">
-                  {responseGroups(question).map(group => (
-                    <li key={group.id}><strong>{group.label}</strong>{' '}
-                      {group.choices.filter(choice => question.correctChoiceIds.includes(choice.id))
-                        .map(choice => choice.text).join(', ')}
-                    </li>
-                  ))}
-                </ul>
+              {question.format === 'bow_tie' && (
+                <>
+                  <p><strong>Patient assessment</strong> {question.bowTie.assessment}</p>
+                  <p><strong>Nurse notes</strong> {question.bowTie.notes}</p>
+                </>
               )}
+              {isGroupedQuestion(question) && responseGroups(question).map(group => (
+                <div key={group.id} className="mb-3">
+                  <strong>{group.label}</strong>
+                  <ul className="list-disc pl-5">
+                    {group.choices.map(choice => (
+                      <li key={choice.id}>
+                        {choice.text}
+                        {question.correctChoiceIds.includes(choice.id)
+                          && <strong> · Correct</strong>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
               {question.choices.length > 0 && (
                 <ul className="list-disc pl-5">
                   {question.choices.map(choice => (
@@ -106,6 +118,7 @@ export function QuizPreview({ quiz, quizId, sourceTitles }: {
               <RationaleHighlights text={question.rationale} questionId={question.id} quizId={quizId} />
               <p><strong>Test-taking tip</strong> {question.tip}</p>
               <QuizCitations sourceTitles={sourceTitles} citations={question.citations} />
+              {renderQuestionAction(question)}
             </details>
           </li>
         ))}

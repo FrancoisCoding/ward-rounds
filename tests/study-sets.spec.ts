@@ -2,6 +2,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { randomUUID } from 'node:crypto';
+import { sampleQuestions } from '../app/sample/questions';
+import { ownerQuizSchema } from '../lib/quiz-detail';
+import { applyQuestionEdit, saveQuizQuestionSchema } from '../lib/quiz-question-edit';
 
 test('the study library requires sign-in', async ({ page, request }) => {
   const response = await request.get('/api/study-sets');
@@ -403,6 +406,86 @@ test('edits quiz details on a private page and preserves the draft after a stale
     await expect(page.getByText('Practice comparing findings.')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Quiz tags' })).toContainText('baseline');
   });
+
+test('edits bow-tie answers and recovers the draft after a stale save', async ({ page, request }) => {
+  const signedIn = await page.request.post('/api/session', { data: {
+    email: `editor-${randomUUID()}@example.test`, password: 'student-test-password',
+  } });
+  expect(signedIn.ok()).toBe(true);
+  const set = await page.request.post('/api/study-sets', { data: { title: 'Question editor' } });
+  const { id: setId } = await set.json();
+  const note = await page.request.post(`/api/study-sets/${setId}`, {
+    multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
+  });
+  expect(note.ok()).toBe(true);
+  await page.goto(`/study?setId=${setId}`);
+  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('link', { name: 'Open quiz' }).click();
+  await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();
+
+  const quizId = new URL(page.url()).pathname.split('/').at(-1);
+  const endpoint = `/api/study-sets/${setId}/quizzes/${quizId}`;
+  const bowTie = sampleQuestions[3];
+  const saveUrl = endpoint + '/questions/' + bowTie.id;
+  expect((await request.patch(saveUrl, { data: {} })).status()).toBe(401);
+  expect((await page.request.patch(saveUrl, { data: {} })).status()).toBe(400);
+  expect((await page.request.patch(saveUrl, {
+    headers: { origin: 'https://example.test' }, data: {},
+  })).status()).toBe(403);
+
+  const original = ownerQuizSchema.parse(await (await page.request.get(endpoint)).json());
+  let saved = { ...original, quiz: { ...original.quiz, formatVersion: 2 as const,
+    questions: sampleQuestions } };
+  await page.route('**' + endpoint, route => route.fulfill({ json: saved }));
+  await page.route('**' + saveUrl, async route => {
+    const input = saveQuizQuestionSchema.parse(route.request().postDataJSON());
+    if (input.revision !== saved.revision) {
+      return route.fulfill({ status: 409, json: { error: 'This quiz changed in another tab.' } });
+    }
+    const current = saved.quiz.questions.find(question => question.id === bowTie.id);
+    const question = current && applyQuestionEdit(current, input.question);
+    if (!question) return route.fulfill({ status: 400, json: { error: 'Invalid answer key.' } });
+    saved = { ...saved, revision: saved.revision + 1, quiz: { ...saved.quiz,
+      questions: saved.quiz.questions.map(item => item.id === question.id ? question : item),
+    } };
+    await route.fulfill({ json: { revision: saved.revision, question } });
+  });
+  await page.reload();
+
+  await page.getByText(bowTie.prompt, { exact: true }).click();
+  const edit = page.getByRole('button', { name: 'Edit question', exact: true });
+  await edit.click();
+  const editor = page.getByRole('form', { name: 'Edit question' });
+  await expect(editor.getByRole('textbox', { name: 'Question prompt' })).toBeFocused();
+  await editor.getByRole('textbox', { name: 'Nurse notes' }).fill('Updated practice notes.');
+  await editor.getByRole('radio', { name: 'Correct option 2' }).check();
+  const interventions = editor.getByRole('group', { name: 'Interventions', exact: true });
+  await interventions.getByRole('checkbox', { name: 'Correct option 2' }).uncheck();
+  const save = editor.getByRole('button', { name: 'Save question' });
+  await save.click();
+  await expect(editor.getByRole('alert')).toHaveText(
+    'Check the required number of correct answers in each group.',
+  );
+  await interventions.getByRole('checkbox', { name: 'Correct option 3' }).check();
+  const newerTip = 'A newer saved tip from another tab.';
+  saved = { ...saved, revision: 1, quiz: { ...saved.quiz, questions: sampleQuestions.map(item =>
+    item.id === bowTie.id ? { ...item, tip: newerTip } : item),
+  } };
+  await save.click();
+  await expect(editor.getByRole('alert')).toContainText('This quiz changed');
+  await editor.getByRole('button', { name: 'Load latest question revision' }).click();
+  await expect(editor.getByRole('textbox', { name: 'Nurse notes' }))
+    .toHaveValue('Updated practice notes.');
+  await expect(editor.getByRole('textbox', { name: 'Test-taking tip' })).toHaveValue(newerTip);
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await save.click();
+  await expect(edit).toBeFocused();
+  await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
+  await expect(page.getByText('Updated practice notes.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Routine fatigue', { exact: false })).toContainText('Correct');
+});
 
 test('opens a study plan and saves or clears the optional exam date', async ({ page }) => {
   const session = await page.request.post('/api/session', { data: {
