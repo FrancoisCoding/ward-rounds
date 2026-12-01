@@ -27,7 +27,15 @@ for (const size of [4_000_000, 7_000_000]) {
         '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>',
       ),
       'ppt/slides/slide1.xml': strToU8(
-        '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:t>Lecture objectives</a:t></p:sld>',
+        '<p:sld xmlns:p="urn:p" xmlns:a="urn:a" xmlns:r="urn:r">'
+        + '<a:t>Lecture objectives</a:t><a:blip r:embed="image"/></p:sld>',
+      ),
+      'ppt/slides/_rels/slide1.xml.rels': strToU8(
+        '<Relationships><Relationship Id="image" Target="../media/chart.png"/></Relationships>',
+      ),
+      'ppt/media/chart.png': Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
       ),
       'ppt/media/payload.bin': [new Uint8Array(size), { level: 0 }],
     });
@@ -54,5 +62,12 @@ for (const size of [4_000_000, 7_000_000]) {
     expect(offsets).toEqual(size > chunkBytes ? [chunkBytes, chunkBytes] : []);
     await page.getByText('1 source section', { exact: true }).click();
     await expect(page.getByText('Slide 1 · Text extracted')).toBeVisible();
+    if (size > chunkBytes) {
+      await page.getByRole('link', { name: 'Open source' }).click();
+      await page.getByRole('button', { name: 'Show slide images' }).click();
+      const image = page.getByRole('img', { name: 'Image 1 from slide 1' });
+      await expect(image).toHaveJSProperty('naturalWidth', 1);
+      await expect(page.getByRole('link', { name: 'Open slide image at full size' })).toBeVisible();
+    }
   });
 }

@@ -223,6 +223,7 @@ async function handleRequest(request, response) {
       id: input.source_id,
       title: input.source_title,
       kind: input.source_kind,
+      object_path: input.source_path,
       is_selected: true,
       study_source_sections: input.sections,
     });
@@ -240,11 +241,12 @@ async function handleRequest(request, response) {
   if (url.pathname === '/rest/v1/study_sources') {
     const entry = sets.get(url.searchParams.get('study_set_id')?.slice(3));
     const id = url.searchParams.get('id')?.slice(3);
-    const sources = entry?.owner === owner
-      ? entry.sources.filter(source => id ? source.id === id : source.is_selected)
-      : [];
+    const candidates = entry ? [entry] : [...sets.values()];
+    const sources = candidates.filter(set => set.owner === owner)
+      .flatMap(set => set.sources.filter(source => id ? source.id === id : source.is_selected));
     return send(response, 200, sources.map(source => ({
-      id: source.id, kind: source.kind, object_path: null,
+      id: source.id, title: source.title, kind: source.kind, object_path: source.object_path,
+      study_source_sections: source.study_source_sections,
     })));
   }
   if (url.pathname === '/rest/v1/rpc/enqueue_quiz_generation') {

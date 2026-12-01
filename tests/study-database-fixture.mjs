@@ -33,6 +33,8 @@ export async function createStudyDatabase(includeQuiz = false, includeSavedPlay 
     '202611300007_quiz_history_actions.sql');
   if (includeSavedPlay) scripts.push('202611300008_ward_attempt_ranges.sql');
   if (includeQuiz) scripts.push('202611300009_retry_quiz_generation.sql');
+  if (includeSavedPlay) scripts.push('202612010001_review_and_plan.sql');
+  if (includeQuiz) scripts.push('202612010002_adaptive_rematches.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

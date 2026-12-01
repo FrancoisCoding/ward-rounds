@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { IGeneratedQuiz, IQuizQuestion, TDifficulty } from '../quiz-contract';
 import {
   MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, type IAttemptView, type ISavedAnswer,
   type IWardMap, type IWardScoreboard,
 } from '../ward-contract';
+import { readStudyEvidence } from './study-evidence';
 import { scoreSelectedAnswer } from '../solo-scoring';
 
 type TDatabase = Pick<Pool, 'query'>;
@@ -17,9 +18,11 @@ interface IAttemptRow {
   question_count: number;
   cursor: number;
   timed: boolean;
+  shuffle_choices: boolean;
   answers: ISavedAnswer[];
   started_at: Date;
   question_started_at: Date | null;
+  question_paused_at: Date | null;
   read_at: Date;
   completed_at: Date | null;
   score: number | null;
@@ -29,14 +32,16 @@ interface IAttemptRow {
 
 export type TAttemptAction =
   | { action: 'answer'; questionId: string; choiceIds: string[]; response: string }
-  | { action: 'advance'; questionId: string };
+  | { action: 'advance'; questionId: string }
+  | { action: 'pause'; questionId: string }
+  | { action: 'resume'; questionId: string };
 
 export class WardPlayError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-const attemptFields = 'id,quiz_id,ward_index,question_start,question_count,cursor,timed,started_at,'
-  + 'answers,question_started_at,completed_at,score,scoring_version,points_total,'
+const attemptFields = 'id,quiz_id,ward_index,question_start,question_count,cursor,timed,shuffle_choices,started_at,'
+  + 'answers,question_started_at,question_paused_at,completed_at,score,scoring_version,points_total,'
   + 'clock_timestamp() as read_at';
 
 interface IWardGroup {
@@ -88,8 +93,8 @@ function rangeKey(start: number, count: number) {
 }
 
 async function loadQuiz(database: TDatabase, owner: string, id: string) {
-  const result = await database.query<{ quiz: IGeneratedQuiz; difficulty: TDifficulty }>(`
-    select quiz, difficulty from public.quiz_generation_jobs
+  const result = await database.query<{ quiz: IGeneratedQuiz; difficulty: TDifficulty; study_set_id: string }>(`
+    select quiz, difficulty, study_set_id from public.quiz_generation_jobs
     where owner_id = $1 and id = $2 and status = 'completed'
   `, [owner, id]);
   if (!result.rows[0]?.quiz) throw new WardPlayError('Quiz not found.', 404);
@@ -98,7 +103,7 @@ async function loadQuiz(database: TDatabase, owner: string, id: string) {
 
 export async function getWardMap(database: TDatabase, owner: string,
   quizId: string): Promise<IWardMap> {
-  const { quiz, difficulty } = await loadQuiz(database, owner, quizId);
+  const { quiz, difficulty, study_set_id } = await loadQuiz(database, owner, quizId);
   const { rows } = await database.query<{
     question_start: number; question_count: number; id: string; best_score: number | null;
     completed_at: Date | null; has_finished: boolean;
@@ -116,6 +121,8 @@ export async function getWardMap(database: TDatabase, owner: string,
   return {
     title: quiz.title,
     difficulty,
+    hasMisses: (await readStudyEvidence(database, owner, study_set_id, quizId))
+      .some(item => !item.is_correct),
     wards: wards.map((ward, index) => {
       const mark = marks.get(rangeKey(ward.start, ward.count));
       const priorWard = wards[index - 1];
@@ -225,18 +232,30 @@ function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
   return totals;
 }
 
+function choiceOrder(attempt: IAttemptRow, question: IQuizQuestion) {
+  const positionDependent = /\b(?:above|below|first|last) (?:choice|answer|option)s?\b|\b(?:all|none|both|neither) of (?:the )?(?:above|below|these|them)\b|\b(?:options? [a-g]|[a-g] and [a-g])\b/i;
+  if (!attempt.shuffle_choices || positionDependent.test(question.prompt)
+    || question.choices.some(choice =>
+    positionDependent.test(choice.text))) return question.choices;
+
+  return question.choices.map(choice => ({
+    choice,
+    order: createHash('sha256').update(`${attempt.id}:${question.id}:${choice.id}`).digest('hex'),
+  })).sort((left, right) => left.order.localeCompare(right.order)).map(item => item.choice);
+}
+
 function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptView {
-  const { id, prompt, topic, choices, format, correctChoiceIds, rationale, tip, citations, rubric } =
-    currentQuestion(attempt, quiz);
+  const question = currentQuestion(attempt, quiz);
+  const { id, prompt, topic, format, correctChoiceIds, rationale, tip, citations, rubric } = question;
   const answer = attempt.answers[attempt.cursor];
   const totals = wardTotals(attempt, quiz);
   const wards = groupWards(quiz.questions);
   const wardIndex = wards.findIndex(ward =>
     ward.start === attempt.question_start && ward.count === attempt.question_count,
   );
-  const usesSpeedPoints = attempt.scoring_version === 1;
-  const clockStart = attempt.question_started_at ?? (!usesSpeedPoints && attempt.timed
-    ? attempt.started_at : null);
+  const usesSpeedPoints = attempt.scoring_version === 1 && attempt.timed;
+  const clockStart = attempt.timed
+    ? attempt.question_started_at ?? (usesSpeedPoints ? null : attempt.started_at) : null;
   const previousGrade = !usesSpeedPoints && format === 'short_response' && answer?.rubric?.length
     ? answer.rubric : undefined;
   return {
@@ -247,16 +266,18 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     title: wards[wardIndex]?.title ?? topic,
     cursor: attempt.cursor,
     questionCount: attempt.question_count,
+    isPaused: Boolean(attempt.question_paused_at),
     questionStartedAt: clockStart ? new Date(clockStart).toISOString() : null,
     questionElapsedMs: clockStart
-      ? Math.max(0, new Date(attempt.read_at).getTime() - new Date(clockStart).getTime()) : null,
+      ? Math.max(0, new Date(attempt.question_paused_at ?? attempt.read_at).getTime()
+          - new Date(clockStart).getTime()) : null,
     completedAt: attempt.completed_at ? new Date(attempt.completed_at).toISOString() : null,
     score: attempt.score,
     ...totals,
     usesSpeedPoints,
     totalPoints: usesSpeedPoints && totals.scoredQuestionCount > 0
       ? (attempt.points_total ?? totals.accuracyPoints + totals.speedPoints) : null,
-    question: { id, prompt, topic, choices, format },
+    question: { id, prompt, topic, choices: choiceOrder(attempt, question), format },
     feedback: answer ? {
       questionId: answer.questionId, choiceIds: answer.choiceIds, response: answer.response,
       score: answer.score,
@@ -268,7 +289,7 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
 
 async function presentAttempt(database: TDatabase, owner: string, attempt: IAttemptRow,
   quiz: IGeneratedQuiz) {
-  if (attempt.scoring_version === 1 && !attempt.question_started_at && !attempt.completed_at
+  if (attempt.scoring_version === 1 && attempt.timed && !attempt.question_started_at && !attempt.completed_at
     && !attempt.answers[attempt.cursor] && currentQuestion(attempt, quiz).format !== 'short_response') {
     const { rows } = await database.query<IAttemptRow>(`
       update public.quiz_attempts set question_started_at = clock_timestamp()
@@ -305,6 +326,29 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
     throw new WardPlayError('This ward advanced on another device. Reloaded your progress.', 409);
   }
   const previous = attempt.answers[attempt.cursor];
+  if (input.action === 'pause' || input.action === 'resume') {
+    if (!attempt.timed || !attempt.question_started_at || previous) {
+      throw new WardPlayError('This question has no running timer.', 409);
+    }
+    if (input.action === 'pause') {
+      await database.query(`
+        UPDATE public.quiz_attempts SET question_paused_at=clock_timestamp()
+        WHERE owner_id=$1 AND id=$2 AND cursor=$3 AND completed_at IS NULL
+          AND question_paused_at IS NULL AND question_started_at IS NOT NULL
+          AND jsonb_array_length(answers)=cursor
+      `, [owner, id, attempt.cursor]);
+    } else {
+      await database.query(`
+        UPDATE public.quiz_attempts
+        SET question_started_at=question_started_at + (clock_timestamp() - question_paused_at),
+          question_paused_at=NULL
+        WHERE owner_id=$1 AND id=$2 AND cursor=$3 AND completed_at IS NULL
+          AND question_paused_at IS NOT NULL
+      `, [owner, id, attempt.cursor]);
+    }
+    return presentAttempt(database, owner, await readAttempt(database, owner, id), quiz);
+  }
+  if (attempt.question_paused_at) throw new WardPlayError('Resume the timer first.', 409);
 
   if (input.action === 'advance') {
     if (!previous) throw new WardPlayError('Submit an answer first.', 409);
@@ -312,7 +356,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
     const { accuracyPoints, scoredQuestionCount, speedPoints } = wardTotals(attempt, quiz);
     const score = scoredQuestionCount > 0 ? Math.floor(accuracyPoints / scoredQuestionCount * 100
       + 1e-7) / 100 : null;
-    const points = attempt.scoring_version === 1 && score !== null
+    const points = attempt.scoring_version === 1 && attempt.timed && score !== null
       ? accuracyPoints + speedPoints : null;
     await database.query(`
       update public.quiz_attempts set cursor = case when $4 then cursor else cursor + 1 end,
@@ -338,7 +382,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
         || input.choiceIds.some(choice => !question.choices.some(item => item.id === choice))) {
         throw new WardPlayError('Choose a valid answer.', 400);
       }
-      if (attempt.scoring_version === 1) {
+      if (attempt.scoring_version === 1 && attempt.timed) {
         if (!attempt.question_started_at) {
           throw new WardPlayError('Open the question before submitting an answer.', 409);
         }
@@ -359,7 +403,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
       update public.quiz_attempts set answers = answers || $4::jsonb,
         grading_token = null, grading_expires_at = null
       where owner_id = $1 and id = $2 and cursor = $3 and completed_at is null
-        and jsonb_array_length(answers) = cursor
+        and jsonb_array_length(answers) = cursor and question_paused_at is null
     `, [owner, id, attempt.cursor, JSON.stringify([answer])]);
   }
 

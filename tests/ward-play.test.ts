@@ -6,6 +6,10 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { createPracticeQuiz } from '../lib/server/practice-quiz';
+import { changeQuizHighlight, readQuizHighlights } from '../lib/server/quiz-highlights';
+import { readStudyPlan, updateExamDate } from '../lib/server/study-progress';
+import { processNextQuiz } from '../lib/server/quiz-worker';
 import { createStudyDatabase } from './study-database-fixture.mjs';
 
 const owner = '10000000-0000-4000-8000-000000000001';
@@ -243,4 +247,144 @@ test('keeps awarded rubric grades and ward clocks for older active attempts', as
     { action: 'advance', questionId: 'question-6' });
   assert.equal(completed.score, 60);
   assert.equal(completed.totalPoints, null);
+});
+
+
+test('untimed attempts keep accuracy and choice ordering across reloads', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const id = await startWard(server, owner, quizId, 0, false);
+  const attempt = await getAttempt(server, owner, id);
+  assert.equal(attempt.questionElapsedMs, null);
+  assert.equal(attempt.usesSpeedPoints, false);
+  assert.deepEqual((await getAttempt(server, owner, id)).question.choices, attempt.question.choices);
+  const saved = await changeAttempt(server, owner, id, {
+    action: 'answer', questionId: 'question-1', choiceIds: ['choice-1'], response: '',
+  });
+  assert.equal(saved.feedback?.score, 100);
+  assert.equal(saved.feedback?.speedPoints, 0);
+});
+
+test('highlights are source-checked and private', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const excerpt = 'new findings';
+  await changeQuizHighlight(server, owner, quizId, 'question-1', excerpt, false);
+  await changeQuizHighlight(server, owner, quizId, 'question-1', excerpt, false);
+  await assert.rejects(changeQuizHighlight(server, owner, quizId, 'question-1', 'invented', false),
+    { status: 422 });
+  await assert.rejects(changeQuizHighlight(server, stranger, quizId, 'question-1', excerpt, false),
+    { status: 422 });
+  assert.deepEqual(await readQuizHighlights(server, stranger, quizId), []);
+  await changeQuizHighlight(server, stranger, quizId, 'question-1', excerpt, true);
+  assert.deepEqual(await readQuizHighlights(server, owner, quizId),
+    [{ questionId: 'question-1', excerpt }]);
+  await changeQuizHighlight(server, owner, quizId, 'question-1', excerpt, true);
+  assert.deepEqual(await readQuizHighlights(server, owner, quizId), []);
+});
+
+test('recent outcomes drive an owner-scoped plan and two types of practice', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const pool = {
+    connect: async () => ({ query: database.query.bind(database), release() {} }),
+  } as unknown as Pool;
+  await updateExamDate(server, owner, studySet, '2026-12-10');
+  await assert.rejects(updateExamDate(server, stranger, studySet, null), { status: 404 });
+  await assert.rejects(readStudyPlan(server, stranger, studySet, '2026-12-01'), { status: 404 });
+  let plan = await readStudyPlan(server, owner, studySet, '2026-12-01');
+  assert.equal(plan.tasks[0].title, 'Complete your first practice ward');
+
+  const ward = await startWard(server, owner, quizId, 0, false);
+  for (let index = 0; index < 5; index += 1) {
+    const current = await getAttempt(server, owner, ward);
+    const choices = index === 0 ? ['choice-2'] : index === 1
+      ? ['choice-1', 'choice-3'] : ['choice-1'];
+    await changeAttempt(server, owner, ward, {
+      action: 'answer', questionId: current.question.id, choiceIds: choices, response: '',
+    });
+    await changeAttempt(server, owner, ward, { action: 'advance', questionId: current.question.id });
+  }
+  plan = await readStudyPlan(server, owner, studySet, '2026-12-01');
+  assert.deepEqual(plan.topics, [{ label: 'Assessment', practiced: 5, correct: 4 }]);
+  assert.deepEqual(plan.skills, [{ label: 'Recognize cues', practiced: 5, correct: 4 }]);
+  assert.equal(plan.tasks[0].title, 'Practice Assessment');
+  assert.equal(plan.tasks[0].date, '2026-12-01');
+  assert.equal(plan.tasks[0].quizId, quizId);
+  assert.equal((await getWardMap(server, owner, quizId)).hasMisses, true);
+
+  await assert.rejects(createPracticeQuiz(pool, stranger, quizId, randomUUID(), 'missed'),
+    { status: 404 });
+  const requestId = randomUUID();
+  const drill = await createPracticeQuiz(pool, owner, quizId, requestId, 'missed');
+  assert.equal(drill.queued, false);
+  assert.equal((await createPracticeQuiz(pool, owner, quizId, requestId, 'missed')).id, drill.id);
+  const play = await startWard(server, owner, drill.id, 0, false);
+  assert.equal((await getAttempt(server, owner, play)).question.id, 'question-1');
+  for (let count = 0; count < 2; count += 1) {
+    const current = await getAttempt(server, owner, play);
+    const choices = current.question.format === 'select_all'
+      ? ['choice-1', 'choice-3'] : ['choice-1'];
+    await changeAttempt(server, owner, play, {
+      action: 'answer', questionId: current.question.id, choiceIds: choices, response: '',
+    });
+    await changeAttempt(server, owner, play, { action: 'advance', questionId: current.question.id });
+  }
+  const refreshed = await readStudyPlan(server, owner, studySet, '2026-12-01');
+  assert.deepEqual(refreshed.topics, [{ label: 'Assessment', practiced: 5, correct: 5 }]);
+  assert.equal(refreshed.tasks[0].title, 'Keep your recall active');
+
+  await database.query(`
+    INSERT INTO study_sources(id,study_set_id,owner_id,title,kind)
+    VALUES($1,$2,$3,'Lecture notes','text')
+  `, [sourceId, studySet, owner]);
+  await database.query(`
+    INSERT INTO study_source_sections(source_id,owner_id,position,label,body,status)
+    VALUES($1,$2,1,'Notes','Assess new findings promptly. Compare current with baseline.','ready')
+  `, [sourceId, owner]);
+  const rematch = await createPracticeQuiz(pool, owner, quizId, randomUUID(), 'rematch');
+  assert.equal(rematch.queued, true);
+  const generate = async () => Response.json({
+    candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
+      title: 'Assessment scenarios',
+      questions: ['Which cue warrants assessment?', 'What matters in a change from baseline?',
+        'Which finding should the learner document first?'].map(prompt => ({
+          prompt, originalPrompt: null, originalOrder: null, format: 'multiple_choice',
+          topic: 'Assessment', skill: 'Recognize cues', choices: ['New finding', 'Lunch menu'],
+          correctChoices: [1], rubric: [], rationale: 'Assess new findings promptly.',
+          tip: 'Check what changed.',
+          citations: [{ sourceId, position: 1, evidenceType: 'quote',
+            evidence: 'Assess new findings promptly.' }],
+        })),
+    }) }] } }],
+  });
+  assert.equal(await processNextQuiz({
+    database: server, apiKey: 'fixture', model: 'test', fetcher: generate,
+    target: { id: rematch.id, ownerId: owner, setId: studySet },
+  }), true);
+  const { rows: [saved] } = await database.query<{ quiz: IGeneratedQuiz }>(
+    'SELECT quiz FROM public.quiz_generation_jobs WHERE id=$1', [rematch.id],
+  );
+  assert.deepEqual(saved.quiz.questions.map(question => question.prompt),
+    ['What matters in a change from baseline?', 'Which finding should the learner document first?']);
+});
+
+
+test('a paused timer stays stopped across reloads and can be resumed', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const id = await startWard(server, owner, quizId, 0, true);
+  const current = await getAttempt(server, owner, id);
+  const questionId = current.question.id;
+  const paused = await changeAttempt(server, owner, id, { action: 'pause', questionId });
+  assert.equal(paused.isPaused, true);
+  assert.equal((await getAttempt(server, owner, id)).questionElapsedMs, paused.questionElapsedMs);
+  await assert.rejects(changeAttempt(server, owner, id, {
+    action: 'answer', questionId, choiceIds: ['choice-1'], response: '',
+  }), { status: 409 });
+  const resumed = await changeAttempt(server, owner, id, { action: 'resume', questionId });
+  assert.equal(resumed.isPaused, false);
+  assert.equal((await changeAttempt(server, owner, id, {
+    action: 'answer', questionId, choiceIds: ['choice-1'], response: '',
+  })).feedback?.score, 100);
 });

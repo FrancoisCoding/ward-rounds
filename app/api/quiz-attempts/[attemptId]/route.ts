@@ -6,6 +6,8 @@ import { changeAttempt, getAttempt } from '@/lib/server/ward-play';
 const questionId = z.string().min(1).max(100);
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('advance'), questionId }),
+  z.object({ action: z.literal('pause'), questionId }),
+  z.object({ action: z.literal('resume'), questionId }),
   z.object({
     action: z.literal('answer'),
     questionId,

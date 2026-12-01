@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, FileImage, FileText, FileUp, Layers3, NotebookPen,
   Plus, Presentation } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -90,6 +91,8 @@ function SourceList({ detail, onReplace }: {
                 <ChevronDown aria-hidden="true" className="size-4" />
                 {sectionCount} source {sectionCount === 1 ? 'section' : 'sections'}
               </summary>
+              <Link prefetch={false} href={'/study/sources/' + source.id}
+                className="toplink text-primary">Open source</Link>
               <ul className="mt-0 list-disc pl-5">
                 {source.study_source_sections.toSorted((a, b) => a.position - b.position)
                   .map(section => (

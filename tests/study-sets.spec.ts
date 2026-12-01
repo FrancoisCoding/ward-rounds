@@ -152,6 +152,10 @@ test('creates a study set and persists source selection and replacement', async 
   await expect(notifications.getByText('Source replaced.')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Revised objectives' })).toBeChecked();
   await expect(source).not.toBeChecked();
+  await page.getByText('1 source section', { exact: true }).last().click();
+  await page.getByRole('link', { name: 'Open source' }).click();
+  await expect(page.getByRole('heading', { name: 'Revised objectives' })).toBeVisible();
+  await expect(page.getByText('Recognize changes from baseline.', { exact: true })).toBeVisible();
 });
 
 function samplePdf() {
@@ -260,4 +264,43 @@ test('resumes a queued quiz after reload and opens its source citations', async 
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(accessibility.violations).toEqual([]);
+});
+
+
+test('opens a study plan and saves or clears the optional exam date', async ({ page }) => {
+  const session = await page.request.post('/api/session', { data: {
+    email: 'test-' + randomUUID() + '@example.test', password: 'student-test-password',
+  } });
+  expect(session.ok()).toBe(true);
+  const created = await page.request.post('/api/study-sets', { data: { title: 'Review exam' } });
+  const { id } = await created.json();
+  let examDate: string | null = null;
+  await page.route('**/api/study-sets/' + id + '/plan**', async route => {
+    if (route.request().method() === 'PATCH') {
+      examDate = route.request().postDataJSON().examDate;
+      return route.fulfill({ json: { examDate } });
+    }
+    return route.fulfill({ json: {
+      title: 'Review exam', examDate,
+      topics: [{ label: 'Assessment', practiced: 5, correct: 4 }],
+      skills: [{ label: 'Recognize cues', practiced: 5, correct: 4 }],
+      tasks: [{ title: 'Practice Assessment', description: 'One missed question.',
+        date: examDate ? '2026-12-01' : null, quizId: randomUUID() }],
+    } });
+  });
+  await page.goto('/study');
+  await page.getByRole('link', { name: 'Progress & study plan' }).click();
+  await expect(page.getByRole('heading', { name: 'Practice Assessment' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Assessment correct' }))
+    .toHaveAttribute('aria-valuenow', '4');
+  await page.getByLabel('Exam date (optional)').fill('2026-12-10');
+  await page.getByRole('button', { name: 'Save date' }).click();
+  await expect(page.getByRole('button', { name: 'Clear date' })).toBeVisible();
+  await expect(page.locator('time')).toHaveText('Dec 1');
+  await page.getByRole('button', { name: 'Clear date' }).click();
+  await expect(page.getByLabel('Exam date (optional)')).toHaveValue('');
+  await expect(page.locator('time')).toHaveCount(0);
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations).toEqual([]);
 });

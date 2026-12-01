@@ -74,6 +74,20 @@ to compare total points with past attempts. Short responses use an unscored rubr
 Saved play uses a server-side database connection and scores answers locally. Gemini generates
 quizzes. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
+## Review and plan your study
+
+Open a citation to review that page, slide, or note. Source review can open the original PDF at
+the cited page, enlarge uploaded images, and show supported pictures embedded in PowerPoint slides.
+Highlights are saved to your account when you select or copy an excerpt from a question's rationale.
+
+Turn off the timer before starting a ward to practice without speed points. You can also pause
+and resume the timer on a scored question. Saved attempts keep
+their choice order when resumed. After a miss, you can practice selected questions again or queue
+an adaptive rematch with new cases grounded in the same sources.
+
+Open **Progress & study plan** from a study set to see recent results by topic and skill. Add an
+exam date to schedule review tasks. The plan updates as you complete more wards.
+
 ## Verify
 
 ```bash
