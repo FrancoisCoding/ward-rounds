@@ -21,11 +21,15 @@ export async function GET(_request: Request, context: TContext) {
   if (error) return fail('Could not load this quiz.', 503);
   if (!row?.quiz) return fail('Quiz not found.', 404);
 
-  const { data: sources, error: sourceError } = await supabase.from('study_sources')
-    .select('id,title').eq('study_set_id', setId).eq('owner_id', user.id);
-  if (sourceError) return fail('Could not load quiz sources. Try again.', 503);
+  const [sources, publication] = await Promise.all([
+    supabase.from('study_sources').select('id,title')
+      .eq('study_set_id', setId).eq('owner_id', user.id),
+    supabase.rpc('read_own_quiz_publication', { target_set: setId, target_quiz: quizId }),
+  ]);
+  if (sources.error || publication.error) return fail('Could not load quiz details. Try again.', 503);
   const parsed = ownerQuizSchema.safeParse({
-    quiz: row.quiz, difficulty: row.difficulty, revision: row.current_revision, sources,
+    quiz: row.quiz, difficulty: row.difficulty, revision: row.current_revision,
+    sources: sources.data, publication: publication.data,
   });
   return parsed.success ? reply(parsed.data) : fail('Could not read the saved quiz.', 503);
 }

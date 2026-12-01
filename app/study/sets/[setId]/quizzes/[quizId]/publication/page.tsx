@@ -8,7 +8,9 @@ import { privateMetadata } from '@/app/site-metadata';
 import { generatedQuizSchema } from '@/lib/quiz-contract';
 import { ownerQuizUrl, quizRevisionSchema } from '@/lib/quiz-detail';
 import { createPublicationPreview } from '@/lib/quiz-publication-preview';
+import { publicQuizUrl, quizPublicationResultSchema } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
+import { PublicationControls } from './publication-controls';
 
 export const metadata = privateMetadata('Publication preview',
   'Review the questions and explanations that a shared quiz would include.');
@@ -33,6 +35,11 @@ export default async function PublicationPreviewPage({ params }: PageProps<
   const saved = publicationSource.safeParse({ quiz: row?.quiz, revision: row?.current_revision });
   if (!saved.success) notFound();
 
+  const status = await supabase.rpc('read_own_quiz_publication', {
+    target_set: setId, target_quiz: quizId,
+  });
+  if (status.error) throw new Error('Could not load quiz visibility.');
+  const { publication } = quizPublicationResultSchema.parse({ publication: status.data });
   const { title, description, topic, tags, questions } = createPublicationPreview(saved.data.quiz);
   const quizUrl = ownerQuizUrl(setId, quizId);
 
@@ -43,14 +50,31 @@ export default async function PublicationPreviewPage({ params }: PageProps<
         <Link href={quizUrl} className="toplink">Back to quiz</Link>
         <h1>Publication preview</h1>
         <div className="mb-4 rounded-lg border border-ward-line bg-ward-mint p-3 sm:p-4">
-          <Badge variant="outline">Private</Badge>
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge variant="outline">{publication ? 'Public' : 'Private'}</Badge>
+            {publication && (
+              <Link href={publicQuizUrl(quizId)} prefetch={false} className="toplink">
+                Open public page
+              </Link>
+            )}
+          </div>
           <p className="mb-0 mt-2">
             Review saved revision {saved.data.revision + 1} for patient-identifying information
             and material you need permission to share.
           </p>
-          <Button asChild variant="outline" className="mt-3 min-h-11">
-            <Link href={quizUrl}>Edit saved quiz</Link>
-          </Button>
+          {publication && publication.privateRevision !== saved.data.revision && (
+            <p className="mb-0 mt-2 text-sm">
+              Revision {publication.privateRevision + 1} is currently public.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button asChild variant="outline" className="min-h-11">
+              <Link href={quizUrl}>Edit saved quiz</Link>
+            </Button>
+            <Button asChild variant="ghost" className="min-h-11">
+              <a href="#publication-controls-heading">Go to sharing controls</a>
+            </Button>
+          </div>
         </div>
         <section aria-labelledby="preview-title"
           className="rounded-lg border border-ward-line bg-card p-3 sm:p-5">
@@ -104,6 +128,9 @@ export default async function PublicationPreviewPage({ params }: PageProps<
             ))}
           </ol>
         </section>
+        <PublicationControls key={`${saved.data.revision}:${publication?.id ?? 'private'}`}
+          endpoint={`/api/study-sets/${setId}/quizzes/${quizId}/publication`}
+          revision={saved.data.revision} publication={publication} />
       </main>
     </>
   );

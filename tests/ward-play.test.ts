@@ -7,6 +7,8 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { quizPublicationActionSchema, publicQuizSchema } from '../lib/quiz-publication';
+import { changeQuizPublication } from '../lib/server/quiz-publication';
 import { questionEditFields } from '../lib/quiz-question-edit';
 import { saveQuizQuestion } from '../lib/server/quiz-question-edit';
 import { createPracticeQuiz } from '../lib/server/practice-quiz';
@@ -105,6 +107,87 @@ test('saves private quiz metadata as immutable revisions and pins attempts', asy
   const { rows } = await database.query('select quiz_revision from public.quiz_attempts where id=$1',
     [current]);
   assert.deepEqual(rows, [{ quiz_revision: 1 }]);
+});
+
+test('publishes only approved quiz details and preserves private revisions', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const transactional = {
+    connect: async () => ({ query: server.query, release() {} }),
+  };
+  const target = { owner, setId: studySet, quizId };
+  const request = {
+    action: 'publish', publicationId: null, revision: 0, displayName: 'Nursing Club',
+    hasSharingPermission: true, hasRemovedIdentifiers: true,
+  };
+  const publish = quizPublicationActionSchema.parse(request);
+  const readPublic = () => database.query<{ quiz: null | { title: string } }>(
+    'SELECT public.read_public_quiz($1) AS quiz', [quizId],
+  ).then(result => result.rows[0].quiz);
+  const readOwnerStatus = () => database.query<{ publication: object | null }>(
+    'SELECT public.read_own_quiz_publication($1,$2) AS publication', [studySet, quizId],
+  ).then(result => result.rows[0].publication);
+
+  assert.equal(await readPublic(), null);
+  assert.equal(quizPublicationActionSchema.safeParse({ ...request, hasSharingPermission: false })
+    .success, false);
+  assert.equal(quizPublicationActionSchema.safeParse({ ...request, hasRemovedIdentifiers: false })
+    .success, false);
+  assert.equal(quizPublicationActionSchema.safeParse({ ...request, displayName: 'user@example.test' })
+    .success, false);
+  await assert.rejects(changeQuizPublication(transactional, { ...target, owner: stranger }, publish),
+    { status: 404 });
+  const first = await changeQuizPublication(transactional, target, publish);
+  assert.ok(first);
+
+  await database.exec('SET ROLE anon');
+  const listed = await readPublic();
+  assert.deepEqual(publicQuizSchema.parse(listed), {
+    title: 'First generated quiz', description: '', topic: '', tags: [],
+    questionCount: 9, displayName: 'Nursing Club', difficulty: 'hard',
+  });
+  assert.deepEqual(Object.keys(listed ?? {}).sort(),
+    ['description', 'difficulty', 'displayName', 'questionCount', 'tags', 'title', 'topic']);
+  await assert.rejects(database.query('SELECT snapshot FROM public.quiz_publications'),
+    { code: '42501' });
+  await assert.rejects(readOwnerStatus(), { code: '42501' });
+
+  await database.exec('SET ROLE authenticated');
+  const signIn = (user: string) => database.query(
+    "SELECT set_config('request.jwt.claim.sub', $1, false)", [user],
+  );
+  await signIn(stranger);
+  assert.equal(await readOwnerStatus(), null);
+  await signIn(owner);
+  assert.deepEqual(await readOwnerStatus(), first);
+  await database.query('SELECT public.save_quiz_details($1,$2,0,$3,$4,$5,$6::text[])',
+    [studySet, quizId, 'Revised quiz title', 'Compare findings.', 'Assessment', ['cues']]);
+  await database.exec('RESET ROLE');
+
+  assert.equal((await readPublic())?.title, 'First generated quiz');
+  await assert.rejects(changeQuizPublication(transactional, target,
+    quizPublicationActionSchema.parse({ ...request, publicationId: first.id })), { status: 409 });
+  const second = await changeQuizPublication(transactional, target,
+    quizPublicationActionSchema.parse({ ...request, revision: 1, publicationId: first.id }));
+  assert.ok(second);
+  assert.notEqual(second.id, first.id);
+  assert.equal((await readPublic())?.title, 'Revised quiz title');
+  await assert.rejects(changeQuizPublication(transactional, target,
+    { action: 'withdraw', publicationId: first.id }), { status: 409 });
+  await changeQuizPublication(transactional, target, { action: 'withdraw', publicationId: second.id });
+  await database.exec('SET ROLE anon');
+  assert.equal(await readPublic(), null);
+  await database.exec('RESET ROLE');
+
+  const history = await database.query<{ snapshot: object }>(
+    'SELECT snapshot FROM public.quiz_publications WHERE quiz_id = $1 ORDER BY id', [quizId],
+  );
+  assert.equal(history.rows.length, 2);
+  for (const entry of history.rows) {
+    assert.doesNotMatch(JSON.stringify(entry.snapshot), /Lecture notes|"citations"|"sourceId"/);
+  }
+  const playable = await startWard(server, owner, quizId, 0, false);
+  assert.equal((await getAttempt(server, owner, playable)).question.prompt, base.prompt);
 });
 
 test('revises every format while preserving grouping, IDs, and evidence', async context => {

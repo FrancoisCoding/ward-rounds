@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { randomUUID } from 'node:crypto';
 import { sampleQuestions } from '../app/sample/questions';
+import { quizPublicationActionSchema } from '../lib/quiz-publication';
 import { ownerQuizSchema } from '../lib/quiz-detail';
 import { applyQuestionEdit, saveQuizQuestionSchema } from '../lib/quiz-question-edit';
 
@@ -421,6 +422,104 @@ test('edits quiz details on a private page and preserves the draft after a stale
     await expect(page.getByText('Lecture objectives')).toHaveCount(0);
     await page.getByRole('link', { name: 'Edit saved quiz' }).click();
     await expect(page.getByRole('button', { name: 'Edit quiz details' })).toBeVisible();
+  });
+
+test('reviews, publishes, updates, and withdraws a quiz from its public page',
+  async ({ page, request }) => {
+    const signedIn = await page.request.post('/api/session', { data: {
+      email: `publisher-${randomUUID()}@example.test`, password: 'student-test-password',
+    } });
+    expect(signedIn.ok()).toBe(true);
+    const set = await page.request.post('/api/study-sets', { data: { title: 'Quiz to publish' } });
+    const { id: setId } = await set.json();
+    const note = await page.request.post(`/api/study-sets/${setId}`, {
+      multipart: { title: 'Private lecture', text: 'Compare findings with baseline.' },
+    });
+    expect(note.ok()).toBe(true);
+    await page.goto(`/study?setId=${setId}`);
+    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('link', { name: 'Open quiz' }).click();
+    await page.getByRole('link', { name: 'Preview for publication' }).click();
+    await expect(page.getByRole('heading', { name: 'Publication preview' })).toBeVisible();
+
+    const quizId = new URL(page.url()).pathname.split('/').at(-2);
+    const privateApi = `/api/study-sets/${setId}/quizzes/${quizId}`;
+    const publicationApi = privateApi + '/publication';
+    const publicUrl = `/quizzes/${quizId}`;
+    const slug = page.url();
+    expect((await request.get(publicUrl)).status()).toBe(404);
+    expect((await request.patch(publicationApi, { data: {} })).status()).toBe(401);
+    const missingChecks = await page.request.patch(publicationApi, { data: {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Nursing club',
+    } });
+    expect(missingChecks.status()).toBe(400);
+
+    let publicationId = 0;
+    let expectedId: number | null = null;
+    await page.route('**' + publicationApi, async route => {
+      const payload = quizPublicationActionSchema.parse(route.request().postDataJSON());
+      expect(payload.publicationId).toBe(expectedId);
+      const saved = ownerQuizSchema.parse(await (await page.request.get(privateApi)).json());
+      let publication = null;
+      if (payload.action === 'publish') {
+        expect(payload.revision).toBe(saved.revision);
+        expectedId = ++publicationId;
+        publication = {
+          status: { id: expectedId, privateRevision: saved.revision, displayName: payload.displayName },
+          listing: { title: saved.quiz.title, description: saved.quiz.description ?? '',
+            topic: saved.quiz.topic ?? '', tags: saved.quiz.tags ?? [],
+            questionCount: saved.quiz.questions.length, difficulty: saved.difficulty,
+            displayName: payload.displayName },
+        };
+      } else {
+        expectedId = null;
+      }
+      const seed = await request.put('http://127.0.0.1:3139/test/publication', {
+        data: { quizId, publication },
+      });
+      expect(seed.ok()).toBe(true);
+      await route.fulfill({ json: { publication: publication?.status ?? null } });
+    });
+
+    async function approve() {
+      await page.getByRole('checkbox', { name: /permission to share/ }).check();
+      await page.getByRole('checkbox', { name: /identify a patient/ }).check();
+    }
+
+    const publish = page.getByRole('button', { name: 'Publish quiz' });
+    await expect(publish).toBeDisabled();
+    await page.getByRole('textbox', { name: 'Public display name' }).fill('Nursing club');
+    await expect(publish).toBeDisabled();
+    await approve();
+    await publish.click();
+    const publicLink = page.getByRole('link', { name: 'Open public page' });
+    await expect(publicLink).toHaveAttribute('href', publicUrl);
+    const visitor = await request.get(publicUrl);
+    expect(visitor.status()).toBe(200);
+    expect(visitor.headers()['cache-control']).toContain('no-store');
+    const html = await visitor.text();
+    expect(html).toContain('Nursing club');
+    expect(html).toContain('noindex');
+    expect(html).not.toContain('Compare the finding with the previous assessment.');
+    expect(html).not.toContain('Private lecture');
+    expect((await request.get(privateApi)).status()).toBe(401);
+
+    const edit = await page.request.patch(privateApi, { data: {
+      title: 'Revised public title', description: '', topic: '', tags: [], revision: 0,
+    } });
+    expect(edit.ok()).toBe(true);
+    expect(await (await request.get(publicUrl)).text()).not.toContain('Revised public title');
+    await page.goto(slug);
+    await expect(page.getByText('Revision 1 is currently public.')).toBeVisible();
+    await approve();
+    await page.getByRole('button', { name: 'Publish update' }).click();
+    await expect(page.getByText('Revision 1 is currently public.')).toHaveCount(0);
+    expect(await (await request.get(publicUrl)).text()).toContain('Revised public title');
+
+    await page.getByRole('button', { name: 'Make private' }).click();
+    await expect(publicLink).toHaveCount(0);
+    expect((await request.get(publicUrl)).status()).toBe(404);
+    expect((await page.request.get(privateApi)).ok()).toBe(true);
   });
 
 test('edits bow-tie answers and recovers the draft after a stale save', async ({ page, request }) => {
