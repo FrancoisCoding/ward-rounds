@@ -1,3 +1,4 @@
+import { publicPlayQuiz } from '../lib/public-play-quiz';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPublicationPreview } from '../lib/quiz-publication-preview';
@@ -105,4 +106,18 @@ test('publication preview projects only reviewed quiz fields and strips embedded
   });
   const serialized = JSON.stringify(preview);
   assert.doesNotMatch(serialized, /private-source-deck|storage\.example|token=secret|"sourceId"/);
+});
+
+test('public play retains structured question grading with fresh public identifiers', () => {
+  const quiz = publicPlayQuiz({ title: 'Public practice', model: 'private',
+    formatVersion: 2, questions: sampleQuestions,
+    objectives: [], supplemental: [], sourceIssues: [] });
+  assert.deepEqual(quiz.questions.map(question => question.format),
+    ['multiple_choice', 'select_all', 'cloze', 'bow_tie']);
+  for (const question of quiz.questions) {
+    assert.deepEqual(gradeWardAnswer(question, question.correctChoiceIds, null, 2),
+      { accuracyPoints: 100, speedPoints: 0 });
+    assert.deepEqual(question.citations, []);
+  }
+  assert.doesNotMatch(JSON.stringify(quiz), /Sample lesson|first-shift|"sourceId"/);
 });

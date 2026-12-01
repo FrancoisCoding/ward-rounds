@@ -74,7 +74,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
               paused={isSaving || Boolean(attempt.isPaused)} />
           )}
         </div>
-        {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !hasFeedback && (
+        {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !hasFeedback && onTogglePause && (
           <Button variant="ghost" type="button" className="min-h-11"
             onClick={onTogglePause} disabled={isSaving}>
             {attempt.isPaused ? 'Resume timer' : 'Pause timer'}

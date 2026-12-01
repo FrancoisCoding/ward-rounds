@@ -6,6 +6,7 @@ import { Badge } from '@/app/components/ui/badge';
 import { privateMetadata } from '@/app/site-metadata';
 import { publicQuizSchema } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
+import { PublicPlay } from './public-play';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export default async function PublicQuizPage({ params }: TPublicQuizPage) {
             </ul>
           )}
         </section>
+        <PublicPlay quizId={(await params).quizId} />
       </main>
     </>
   );

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { IDatabaseQuery } from './database-query';
 import { z } from 'zod';
 import { generatedQuizSchema, type IGeneratedQuiz, type IQuizQuestion,
@@ -8,6 +8,7 @@ import {
   type IWardMap, type IWardScoreboard, type TAttemptAction,
 } from '../ward-contract';
 import { readStudyEvidence } from './study-evidence';
+import { orderQuizChoices } from './quiz-choice-order';
 import { gradeWardAnswer } from '../solo-scoring';
 
 type TDatabase = IDatabaseQuery;
@@ -251,14 +252,7 @@ function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
 
 function choiceOrder(attempt: IAttemptRow, question: IQuizQuestion,
   choices = question.choices) {
-  const positionDependent = /\b(?:above|below|first|last) (?:choice|answer|option)s?\b|\b(?:all|none|both|neither) of (?:the )?(?:above|below|these|them)\b|\b(?:options? [a-g]|[a-g] and [a-g])\b/i;
-  if (!attempt.shuffle_choices || positionDependent.test(question.prompt)
-    || choices.some(choice => positionDependent.test(choice.text))) return choices;
-
-  return choices.map(choice => ({
-    choice,
-    order: createHash('sha256').update(`${attempt.id}:${question.id}:${choice.id}`).digest('hex'),
-  })).sort((left, right) => left.order.localeCompare(right.order)).map(item => item.choice);
+  return attempt.shuffle_choices ? orderQuizChoices(attempt.id, question, choices) : choices;
 }
 
 function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptView {

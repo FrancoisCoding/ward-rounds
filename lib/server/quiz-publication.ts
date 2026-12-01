@@ -48,6 +48,12 @@ export async function changeQuizPublication(
       );
     }
 
+    if (action.action === 'withdraw') {
+      await transaction.query(
+        'UPDATE public.public_quiz_runs SET revoked_at = now() WHERE quiz_id = $1',
+        [target.quizId],
+      );
+    }
     let publication: TQuizPublicationStatus | null = null;
     if (action.action === 'publish') {
       const quiz = generatedQuizSchema.safeParse(job.quiz);
