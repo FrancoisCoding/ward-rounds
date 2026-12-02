@@ -130,7 +130,7 @@ export default async function PublicationPreviewPage({ params }: PageProps<
         </section>
         <PublicationControls key={`${saved.data.revision}:${publication?.id ?? 'private'}`}
           endpoint={`/api/study-sets/${setId}/quizzes/${quizId}/publication`}
-          revision={saved.data.revision} publication={publication} />
+          revision={saved.data.revision} publication={publication} author={saved.data.quiz.author} />
       </main>
     </>
   );

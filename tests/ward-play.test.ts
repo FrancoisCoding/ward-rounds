@@ -111,6 +111,46 @@ test('saves private quiz metadata as immutable revisions and pins attempts', asy
   assert.deepEqual(rows, [{ quiz_revision: 1 }]);
 });
 
+test('author and description updates preserve revisions and refresh public metadata', async context => {
+  const { database, server } = await fixture();
+  context.after(() => database.close());
+  const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+  const published = await changeQuizPublication(transactional, { owner, setId: studySet, quizId }, {
+    action: 'publish', publicationId: null, revision: 0, displayName: 'Original author',
+    hasSharingPermission: true, hasRemovedIdentifiers: true,
+  });
+  assert.ok(published);
+  const prior = await startWard(server, owner, quizId, 0, false);
+  await database.exec('SET ROLE authenticated');
+  const signIn = (id: string) => database.query(
+    "SELECT set_config('request.jwt.claim.sub', $1, false)", [id],
+  );
+  const save = (version: number, author = 'Updated author') => database.query<{
+    result: { revision: number; metadataVersion: number };
+  }>('SELECT public.save_quiz_creator_details($1,$2,0,$3,$4,$5,$6,$7,$8) AS result',
+    [studySet, quizId, 'First generated quiz', 'Review https://example.test/private',
+      '', [], author, version]);
+  await signIn(stranger);
+  await assert.rejects(save(0), { code: 'P0002' });
+  await signIn(owner);
+  await assert.rejects(save(0, 'user@example.test'), { code: '22023' });
+  assert.deepEqual((await save(0)).rows[0].result, { revision: 0, metadataVersion: 1 });
+  await assert.rejects(save(0), { code: 'PT409' });
+  assert.deepEqual((await save(1)).rows[0].result, { revision: 0, metadataVersion: 1 });
+  await database.exec('RESET ROLE');
+  const publicRow = await database.query<{ result: { displayName: string; description: string } }>(
+    'SELECT public.read_public_quiz($1) AS result', [quizId],
+  );
+  assert.equal(publicRow.rows[0].result.displayName, 'Updated author');
+  assert.equal(publicRow.rows[0].result.description, 'Review [link removed]');
+  assert.deepEqual((await database.query('SELECT revision FROM quiz_revisions')).rows, []);
+  assert.equal((await getAttempt(server, owner, prior)).question.prompt, base.prompt);
+  const active = await database.query<{ id: number }>(
+    'SELECT id FROM quiz_publications WHERE withdrawn_at IS NULL',
+  );
+  assert.equal(active.rows[0].id, published.id);
+});
+
 test('publishes only approved quiz details and preserves private revisions', async context => {
   const { database, server } = await fixture();
   context.after(() => database.close());

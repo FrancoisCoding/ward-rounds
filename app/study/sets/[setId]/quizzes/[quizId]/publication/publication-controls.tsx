@@ -12,15 +12,16 @@ import { quizPublicationActionSchema, quizPublicationResultSchema,
 interface IPublicationControlsProps {
   endpoint: string;
   revision: number;
+  author?: string;
   publication: TQuizPublicationStatus | null;
 }
 
 /** Require both owner confirmations before submitting the exact revision they reviewed. */
 export function PublicationControls({
-  endpoint, revision, publication,
+  endpoint, revision, publication, author,
 }: IPublicationControlsProps) {
   const router = useRouter();
-  const [displayName, setDisplayName] = useState(publication?.displayName ?? '');
+  const [displayName, setDisplayName] = useState(author ?? publication?.displayName ?? '');
   const [hasSharingPermission, setSharingPermission] = useState(false);
   const [hasRemovedIdentifiers, setRemovedIdentifiers] = useState(false);
   const [isSaving, setSaving] = useState(false);
