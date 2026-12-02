@@ -11,6 +11,8 @@ const storedFiles = new Map();
 const jobs = new Map();
 const publications = new Map();
 const quizLikes = new Map();
+const comments = new Map();
+const closedComments = new Set();
 const googleCodes = new Map();
 
 function send(response, status, body) {
@@ -162,6 +164,29 @@ async function handleRequest(request, response) {
     const input = JSON.parse(await body(request));
     return send(response, 200, publications.get(input.target_quiz)?.listing ?? null);
   }
+  if (url.pathname === '/rest/v1/rpc/read_quiz_comments') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const account = [...accounts.values()].find(value =>
+      request.headers.authorization === `Bearer ${value.access_token}`);
+    const enabled = !closedComments.has(input.target_quiz);
+    const rows = [...comments.values()].filter(comment => comment.quizId === input.target_quiz)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt)
+        || right.id.localeCompare(left.id))
+      .filter(comment => !input.before_time || comment.createdAt < input.before_time
+        || comment.createdAt === input.before_time && comment.id < input.before_id);
+    const items = rows.slice(0, 12).map(comment => ({
+      id: comment.id, body: comment.body, displayName: comment.displayName, version: comment.version,
+      createdAt: comment.createdAt, isEdited: comment.version > 0,
+      canEdit: comment.owner === account?.user.id, publicationRevision: 1,
+    }));
+    return send(response, 200, {
+      enabled, canPost: Boolean(account) && enabled, isSignedIn: Boolean(account),
+      canManage: Boolean(account && jobs.get(input.target_quiz)?.owner === account.user.id),
+      items, nextCursor: rows.length > 12
+        ? { id: items.at(-1).id, createdAt: items.at(-1).createdAt } : null,
+    });
+  }
   if (url.pathname === '/rest/v1/rpc/read_quiz_likes') {
     const input = JSON.parse(await body(request));
     if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
@@ -176,6 +201,38 @@ async function handleRequest(request, response) {
   );
   if (!account) return send(response, 401, { code: 'invalid_token', message: 'Sign in first.' });
   const owner = account.user.id;
+  if (url.pathname === '/rest/v1/rpc/change_quiz_comment') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    if (['open', 'close'].includes(input.change_action)) {
+      if (jobs.get(input.target_quiz)?.owner !== owner) {
+        return send(response, 403, { code: '42501' });
+      }
+      if (input.change_action === 'close') closedComments.add(input.target_quiz);
+      else closedComments.delete(input.target_quiz);
+      return send(response, 200, null);
+    }
+    const saved = comments.get(input.comment_id);
+    if (saved && saved.owner !== owner) return send(response, 404, { code: 'P0002' });
+    if (input.change_action === 'delete') comments.delete(input.comment_id);
+    else if (closedComments.has(input.target_quiz)) {
+      return send(response, 409, { code: 'PT409', message: 'Comments are closed.' });
+    } else if (input.change_action === 'create') {
+      if (!saved) comments.set(input.comment_id, {
+        id: input.comment_id, quizId: input.target_quiz, owner, body: input.new_body,
+        displayName: input.new_display_name, version: 0, createdAt: new Date().toISOString(),
+      });
+    } else {
+      if (!saved) return send(response, 404, { code: 'P0002' });
+      if (saved.version !== input.expected_version) {
+        return send(response, 409, { code: 'PT409', message: 'Comment changed.' });
+      }
+      saved.body = input.new_body;
+      saved.displayName = input.new_display_name;
+      saved.version += 1;
+    }
+    return send(response, 200, null);
+  }
   if (url.pathname === '/rest/v1/rpc/set_quiz_like') {
     const input = JSON.parse(await body(request));
     if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });

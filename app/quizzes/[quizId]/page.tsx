@@ -6,6 +6,7 @@ import { Badge } from '@/app/components/ui/badge';
 import { privateMetadata } from '@/app/site-metadata';
 import { publicQuizSchema } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
+import { QuizComments } from './quiz-comments';
 import { QuizLikes } from './quiz-likes';
 import { PublicPlay } from './public-play';
 
@@ -60,6 +61,7 @@ export default async function PublicQuizPage({ params }: TPublicQuizPage) {
           <QuizLikes quizId={(await params).quizId} />
         </section>
         <PublicPlay quizId={(await params).quizId} />
+        <QuizComments quizId={(await params).quizId} />
       </main>
     </>
   );
