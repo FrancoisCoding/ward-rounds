@@ -125,7 +125,7 @@ are implementation defaults. They were not separate user requirements.
   debug logs, or document-level event listeners.
 - Retain Next.js, TypeScript, TanStack Query, Tailwind, the existing shadcn components, and
   Supabase. Apply additive migrations with row-level security and scoped server operations.
-- This specification does not authorize implementation or production schema changes yet.
+- This deliverable specifies behavior; implementation proceeds in the slices listed below.
 
 ### Patient scenario generation and structure
 
@@ -376,6 +376,3 @@ than component internals or private scheduler implementation details.
 - This is educational practice from uploaded course material. Do not claim exam prediction,
   clinical certification, or a retention guarantee. Show source gaps and contradictions
   rather than silently replacing course content with outside medical claims.
-- The requested Grill Me wrapper was located, but its referenced grilling and domain-modeling
-  dependencies were unavailable. The decisions above come from the direct interview and the
-  user's explicit acceptance of its recommendations and testing approach.
