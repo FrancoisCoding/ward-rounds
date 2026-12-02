@@ -318,6 +318,54 @@ test('public play pins revisions, grades once, resumes privately, and stops on w
     await assert.rejects(database.query('SELECT quiz FROM public.public_quiz_runs'), { code: '42501' });
   });
 
+test('public likes are account-scoped, idempotent, rate limited, and hidden after withdrawal',
+  async context => {
+    const { database, server } = await fixture();
+    context.after(() => database.close());
+    const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+    const target = { owner, setId: studySet, quizId };
+    const publication = await changeQuizPublication(transactional, target, {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Student club',
+      hasSharingPermission: true, hasRemovedIdentifiers: true,
+    });
+    assert.ok(publication);
+    const read = () => database.query<{ likes: { count: number; hasLiked: boolean; canLike: boolean } }>(
+      'SELECT public.read_quiz_likes($1) AS likes', [quizId],
+    ).then(result => result.rows[0].likes);
+    const like = (state: boolean) => database.query<{ likes: { count: number; hasLiked: boolean } }>(
+      'SELECT public.set_quiz_like($1,$2) AS likes', [quizId, state],
+    ).then(result => result.rows[0].likes);
+    const signIn = (id: string) => database.query(
+      "SELECT set_config('request.jwt.claim.sub', $1, false)", [id],
+    );
+    await database.exec('SET ROLE anon');
+    assert.deepEqual(await read(), { count: 0, hasLiked: false, canLike: false });
+    await assert.rejects(like(true), { code: '42501' });
+    await assert.rejects(database.query('SELECT owner_id FROM public.quiz_likes'), { code: '42501' });
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    assert.deepEqual(await like(true), { count: 1, hasLiked: true, canLike: true });
+    assert.equal((await like(true)).count, 1);
+    await signIn(stranger);
+    assert.deepEqual(await read(), { count: 1, hasLiked: false, canLike: true });
+    assert.equal((await like(true)).count, 2);
+    assert.equal((await like(false)).count, 1);
+    assert.equal((await like(false)).count, 1);
+    await database.exec('RESET ROLE');
+    await database.query('UPDATE public.quiz_like_limits SET changes = 60 WHERE owner_id = $1',
+      [stranger]);
+    await database.exec('SET ROLE authenticated');
+    await assert.rejects(like(true), { code: 'PT429' });
+    assert.equal((await read()).count, 1);
+    await database.exec('RESET ROLE');
+    await changeQuizPublication(transactional, target, {
+      action: 'withdraw', publicationId: publication.id,
+    });
+    await database.exec('SET ROLE authenticated');
+    await assert.rejects(like(true), { code: 'P0002' });
+    await assert.rejects(read(), { code: 'P0002' });
+  });
+
 test('revises every format while preserving grouping, IDs, and evidence', async context => {
   const { database, server, quiz } = await fixture();
   context.after(() => database.close());

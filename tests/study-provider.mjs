@@ -10,6 +10,7 @@ const resumableUploads = new Map();
 const storedFiles = new Map();
 const jobs = new Map();
 const publications = new Map();
+const quizLikes = new Map();
 const googleCodes = new Map();
 
 function send(response, status, body) {
@@ -161,11 +162,29 @@ async function handleRequest(request, response) {
     const input = JSON.parse(await body(request));
     return send(response, 200, publications.get(input.target_quiz)?.listing ?? null);
   }
+  if (url.pathname === '/rest/v1/rpc/read_quiz_likes') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const account = [...accounts.values()].find(value =>
+      request.headers.authorization === `Bearer ${value.access_token}`);
+    const likes = quizLikes.get(input.target_quiz) ?? new Set();
+    return send(response, 200, { count: likes.size, canLike: Boolean(account),
+      hasLiked: Boolean(account && likes.has(account.user.id)) });
+  }
   const account = [...accounts.values()].find(value =>
     request.headers.authorization === `Bearer ${value.access_token}`,
   );
   if (!account) return send(response, 401, { code: 'invalid_token', message: 'Sign in first.' });
   const owner = account.user.id;
+  if (url.pathname === '/rest/v1/rpc/set_quiz_like') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const likes = quizLikes.get(input.target_quiz) ?? new Set();
+    if (input.should_like) likes.add(owner);
+    else likes.delete(owner);
+    quizLikes.set(input.target_quiz, likes);
+    return send(response, 200, { count: likes.size, canLike: true, hasLiked: likes.has(owner) });
+  }
   if (url.pathname === '/auth/v1/user') return send(response, 200, account.user);
   if (url.pathname === '/auth/v1/logout') return send(response, 200, {});
   if (url.pathname === '/rest/v1/study_sets') {

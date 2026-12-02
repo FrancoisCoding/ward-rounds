@@ -6,6 +6,7 @@ import { Badge } from '@/app/components/ui/badge';
 import { privateMetadata } from '@/app/site-metadata';
 import { publicQuizSchema } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
+import { QuizLikes } from './quiz-likes';
 import { PublicPlay } from './public-play';
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +57,7 @@ export default async function PublicQuizPage({ params }: TPublicQuizPage) {
               {quiz.tags.map((tag, index) => <li key={index}><Badge>{tag}</Badge></li>)}
             </ul>
           )}
+          <QuizLikes quizId={(await params).quizId} />
         </section>
         <PublicPlay quizId={(await params).quizId} />
       </main>
