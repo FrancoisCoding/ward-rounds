@@ -7,6 +7,7 @@ import { privateMetadata } from '@/app/site-metadata';
 import { publicQuizSchema } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
 import { QuizComments } from './quiz-comments';
+import { ReportContent } from '@/app/components/report-content';
 import { QuizLikes } from './quiz-likes';
 import { PublicPlay } from './public-play';
 
@@ -59,6 +60,7 @@ export default async function PublicQuizPage({ params }: TPublicQuizPage) {
             </ul>
           )}
           <QuizLikes quizId={(await params).quizId} />
+          <ReportContent quizId={(await params).quizId} />
         </section>
         <PublicPlay quizId={(await params).quizId} />
         <QuizComments quizId={(await params).quizId} />

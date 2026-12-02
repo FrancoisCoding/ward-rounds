@@ -15,7 +15,7 @@ export async function GET(_request: Request, context: TContext) {
   const { setId, quizId } = ids.data;
 
   const { data: row, error } = await supabase.from('quiz_generation_jobs')
-    .select('quiz, difficulty, current_revision, metadata_version')
+    .select('quiz, difficulty, current_revision, metadata_version, moderation_hold')
     .eq('id', quizId).eq('study_set_id', setId).eq('owner_id', user.id)
     .eq('status', 'completed').maybeSingle();
   if (error) return fail('Could not load this quiz.', 503);
@@ -29,7 +29,7 @@ export async function GET(_request: Request, context: TContext) {
   if (sources.error || publication.error) return fail('Could not load quiz details. Try again.', 503);
   const parsed = ownerQuizSchema.safeParse({
     quiz: row.quiz, difficulty: row.difficulty, revision: row.current_revision,
-    metadataVersion: row.metadata_version, sources: sources.data, publication: publication.data,
+    moderationHold: row.moderation_hold, metadataVersion: row.metadata_version, sources: sources.data, publication: publication.data,
   });
   return parsed.success ? reply(parsed.data) : fail('Could not read the saved quiz.', 503);
 }

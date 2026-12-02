@@ -22,9 +22,9 @@ export async function changeQuizPublication(
   try {
     await transaction.query('BEGIN');
     const selected = await transaction.query<{
-      quiz: IGeneratedQuiz; current_revision: number; difficulty: TDifficulty;
+      quiz: IGeneratedQuiz; current_revision: number; difficulty: TDifficulty; moderation_hold: boolean;
     }>(`
-      SELECT quiz, current_revision, difficulty
+      SELECT quiz, current_revision, difficulty, moderation_hold
       FROM public.quiz_generation_jobs
       WHERE id = $1 AND study_set_id = $2 AND owner_id = $3 AND status = 'completed'
       FOR UPDATE
@@ -32,6 +32,9 @@ export async function changeQuizPublication(
     const job = selected.rows[0];
     if (!job?.quiz) throw new QuizPublicationError('Quiz not found.', 404);
 
+    if (action.action === 'publish' && job.moderation_hold) {
+      throw new QuizPublicationError('This quiz is on moderation hold. Contact a moderator.', 403);
+    }
     const active = await transaction.query<{ id: number; ranking_key: string | null; scoring_fingerprint: string | null }>(`
       SELECT id, ranking_key, scoring_fingerprint FROM public.quiz_publications WHERE quiz_id = $1 AND withdrawn_at IS NULL
     `, [target.quizId]);

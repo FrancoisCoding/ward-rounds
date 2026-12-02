@@ -62,6 +62,7 @@ function QuizDetails({ setId, quizId }: IOwnerQuizProps) {
         <>
           <h1 ref={heading} tabIndex={-1} className="break-words">{details.data.quiz.title}</h1>
           <div className="mb-4 flex flex-wrap items-center gap-2">
+            {details.data.moderationHold && <Badge variant="outline">Moderation hold</Badge>}
             <Badge variant="secondary">{details.data.publication ? 'Public' : 'Private'}</Badge>
             <Badge variant="outline" className="capitalize">{details.data.difficulty}</Badge>
             <span className="text-sm text-muted-foreground">Revision {details.data.revision + 1}</span>

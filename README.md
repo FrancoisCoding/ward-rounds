@@ -93,6 +93,20 @@ an adaptive rematch with new cases grounded in the same sources.
 Open **Progress & study plan** from a study set to see recent results by topic and skill. Add an
 exam date to schedule review tasks. The plan updates as you complete more wards.
 
+## Report and moderate public content
+
+Use **Report quiz** or **Report comment** to send a private report. Choose a reason and describe
+what needs review. Failed submissions preserve your draft. Reports are limited to 20 per account
+or anonymous browser session per hour.
+
+Assigned moderators can open **Moderation queue** from Study library, or visit `/moderation`.
+Privacy and private-material reports appear first. Review the reported publication, record a
+moderation note, and dismiss the report, remove the comment, or take the quiz down. Takedowns
+end public access and public runs, and hold republishing until a moderator releases the hold.
+Releasing a hold allows its creator to publish again; it does not restore public access itself.
+Apply the database migrations before deploying. Assign moderator membership only through the
+private `quiz_moderators` database table after verifying the account's identity.
+
 ## Verify
 
 ```bash

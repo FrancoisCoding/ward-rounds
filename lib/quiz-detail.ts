@@ -19,6 +19,7 @@ export const quizRevisionSchema = z.object({ revision });
 export const quizDetailsResultSchema = quizRevisionSchema.extend({ metadataVersion: revision });
 export const ownerQuizSchema = quizRevisionSchema.extend({
   metadataVersion: revision.default(0),
+  moderationHold: z.boolean().default(false),
   quiz: generatedQuizSchema,
   difficulty: z.enum(difficulties),
   publication: quizPublicationStatusSchema.nullable().optional(),

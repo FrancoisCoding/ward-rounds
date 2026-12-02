@@ -13,12 +13,13 @@ interface IPublicationControlsProps {
   endpoint: string;
   revision: number;
   author?: string;
+  isOnHold?: boolean;
   publication: TQuizPublicationStatus | null;
 }
 
 /** Require both owner confirmations before submitting the exact revision they reviewed. */
 export function PublicationControls({
-  endpoint, revision, publication, author,
+  endpoint, revision, publication, author, isOnHold,
 }: IPublicationControlsProps) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState(author ?? publication?.displayName ?? '');
@@ -46,7 +47,7 @@ export function PublicationControls({
 
   function handlePublish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSaving || !needsPublish) return;
+    if (isSaving || !needsPublish || isOnHold) return;
     const action = quizPublicationActionSchema.safeParse({
       action: 'publish', publicationId: publication?.id ?? null, revision,
       displayName, hasSharingPermission, hasRemovedIdentifiers,
@@ -62,6 +63,9 @@ export function PublicationControls({
     <form className="mt-4 grid gap-3 rounded-lg border border-ward-line bg-card p-3 sm:p-5"
       aria-labelledby="publication-controls-heading" onSubmit={handlePublish}>
       <h2 id="publication-controls-heading" className="m-0 text-2xl">Sharing controls</h2>
+      {isOnHold && <p role="status" className="m-0 text-sm">
+        Publishing is paused while this quiz is on moderation hold.
+      </p>}
       <fieldset disabled={isSaving} className="m-0 grid min-w-0 gap-2 border-0 p-0">
         <label className="grid max-w-sm gap-1 font-semibold">
           Public display name
@@ -86,7 +90,7 @@ export function PublicationControls({
       )}
       {isSaving && <p role="status" className="m-0 text-sm">Updating visibility…</p>}
       <div className="flex flex-wrap gap-2">
-        <Button className="min-h-11" type="submit" disabled={isSaving || !needsPublish
+        <Button className="min-h-11" type="submit" disabled={isSaving || isOnHold || !needsPublish
           || !displayName.trim() || !hasSharingPermission || !hasRemovedIdentifiers}>
           {publication ? 'Publish update' : 'Publish quiz'}
         </Button>
