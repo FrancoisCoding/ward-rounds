@@ -59,6 +59,12 @@ export async function publicQuizPlay(database: ITransactionalDatabase, identity:
   try {
     await transaction.query('BEGIN');
     await transaction.query('SELECT pg_advisory_xact_lock(hashtext($1))', [identity.actorHash]);
+    if (action.type === 'start') {
+      await transaction.query(
+        'SELECT id FROM public.quiz_generation_jobs WHERE id = $1 FOR KEY SHARE',
+        [identity.quizId],
+      );
+    }
     const publication = (await transaction.query<{
       id: number; quiz: IGeneratedQuiz;
     }>(`
@@ -70,7 +76,7 @@ export async function publicQuizPlay(database: ITransactionalDatabase, identity:
       LEFT JOIN public.quiz_revisions AS revision
         ON revision.quiz_id = job.id AND revision.revision = publication.private_revision
       WHERE publication.quiz_id = $1 AND publication.withdrawn_at IS NULL
-      FOR SHARE OF publication
+      FOR ${action.type === 'start' ? 'UPDATE' : 'SHARE'} OF publication
     `, [identity.quizId])).rows[0];
     if (!publication) throw new PublicPlayError('This quiz is no longer public.', 404);
 
@@ -82,6 +88,12 @@ export async function publicQuizPlay(database: ITransactionalDatabase, identity:
       `, [identity.actorHash])).rows[0].count;
       if (recent >= 20) throw new PublicPlayError('Try again after a short break.', 429);
       const quiz = publicPlayQuiz(generatedQuizSchema.parse(publication.quiz));
+      await transaction.query(
+        'UPDATE public.quiz_publications SET ranking_key = coalesce(ranking_key, id::text), '
+          + 'scoring_fingerprint = coalesce(scoring_fingerprint, public.quiz_ranking_key($2::jsonb)) '
+          + 'WHERE id = $1',
+        [publication.id, JSON.stringify(quiz)],
+      );
       run = (await transaction.query<IRun>(`
         INSERT INTO public.public_quiz_runs
           (id, quiz_id, publication_id, owner_id, actor_hash, quiz, timed, expires_at)

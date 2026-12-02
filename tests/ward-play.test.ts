@@ -7,6 +7,7 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { leaderboardSchema } from '../lib/quiz-leaderboard';
 import { quizCommentsSchema } from '../lib/quiz-comments';
 import { quizPublicationActionSchema, publicQuizSchema } from '../lib/quiz-publication';
 import { changeQuizPublication } from '../lib/server/quiz-publication';
@@ -441,6 +442,106 @@ test('comments enforce authorship, paging, revision context, closure, and privat
     await assert.rejects(change('create', randomUUID()), { code: 'PT429' });
     await database.exec('RESET ROLE');
     await changeQuizPublication(transactional, target, { action: 'withdraw', publicationId: publication.id });
+    await database.exec('SET ROLE anon');
+    await assert.rejects(read(), { code: 'P0002' });
+  });
+
+test('leaderboards share completed scores with ties, separate modes, and fresh scoring revisions',
+  async context => {
+    const { database, server, quiz } = await fixture();
+    context.after(() => database.close());
+    const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+    const target = { owner, setId: studySet, quizId };
+    const publish = (publicationId: number | null, revision: number) =>
+      changeQuizPublication(transactional, target, {
+        action: 'publish', publicationId, revision, displayName: 'Quiz author',
+        hasSharingPermission: true, hasRemovedIdentifiers: true,
+      });
+    const firstPublication = await publish(null, 0);
+    assert.ok(firstPublication);
+    const sanitized = publicPlayQuiz(quiz);
+    async function complete(account: string, timed = false, incorrect = false) {
+      const identity = { quizId, actorHash: account, owner: account };
+      const run = await publicQuizPlay(transactional, identity, { type: 'start', timed });
+      assert.ok(run);
+      for (const [index, question] of sanitized.questions.entries()) {
+        await publicQuizPlay(transactional, identity, { type: 'change', input: {
+          action: 'answer', questionId: question.id,
+          choiceIds: incorrect && index === 0 ? [question.choices[1].id] : question.correctChoiceIds,
+          response: question.format === 'short_response' ? 'Practice' : '',
+        } });
+        await publicQuizPlay(transactional, identity, { type: 'change', input: {
+          action: 'advance', questionId: question.id,
+        } });
+      }
+      const completed = await publicQuizPlay(transactional, identity, { type: 'read' });
+      assert.ok(completed?.completedAt);
+      return completed;
+    }
+    const top = await complete(owner);
+    const lower = await complete(owner, false, true);
+    const tied = await complete(stranger);
+    const timed = await complete(owner, true);
+    const unfinished = await publicQuizPlay(transactional,
+      { quizId, owner, actorHash: owner }, { type: 'start', timed: false });
+    assert.ok(unfinished);
+    const signIn = (id: string) => database.query(
+      "SELECT set_config('request.jwt.claim.sub', $1, false)", [id],
+    );
+    const share = (runId: string, name = 'Player') => database.query(
+      'SELECT public.share_quiz_score($1,$2,$3)', [quizId, runId, name],
+    );
+    const read = async (timedBoard = false) => {
+      const result = await database.query<{ result: object }>(
+        'SELECT public.read_public_leaderboard($1,$2,1) AS result', [quizId, timedBoard]);
+      return leaderboardSchema.parse(result.rows[0].result);
+    };
+    await database.exec('SET ROLE anon');
+    assert.deepEqual((await read()).entries, []);
+    await assert.rejects(share(top.id), { code: '42501' });
+    await assert.rejects(database.query('SELECT run_id FROM quiz_shared_scores'), { code: '42501' });
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    await assert.rejects(share(unfinished.id), { code: 'PT409' });
+    await assert.rejects(share(tied.id), { code: 'PT409' });
+    await share(top.id, 'First player');
+    await share(top.id, 'First player');
+    await share(lower.id, 'First player');
+    assert.equal((await read()).entries.length, 1);
+    assert.equal((await read()).entries[0].points, 700);
+    await share(timed.id, 'First player');
+    assert.equal((await read(true)).entries[0].points, timed.totalPoints);
+    await signIn(stranger);
+    await share(tied.id, 'Second player');
+    assert.deepEqual((await read()).entries.map(entry => entry.rank), [1, 1]);
+    await signIn(owner);
+    await database.query('SELECT public.withdraw_quiz_score($1,false)', [quizId]);
+    assert.equal((await read()).entries.length, 1);
+    assert.equal((await read(true)).entries.length, 1);
+    await share(top.id, 'First player');
+    await database.exec('RESET ROLE');
+    await saveQuizQuestion(server, { ...target, questionId: base.id, revision: 0 },
+      { ...questionEditFields(base), rationale: 'Improved feedback.' });
+    const feedbackPublication = await publish(firstPublication.id, 1);
+    assert.ok(feedbackPublication);
+    assert.equal((await read()).entries.length, 2);
+    await saveQuizQuestion(server, { ...target, questionId: base.id, revision: 1 },
+      { ...questionEditFields(base), prompt: 'Changed scored question?' });
+    const changedPublication = await publish(feedbackPublication.id, 2);
+    assert.ok(changedPublication);
+    assert.equal((await read()).entries.length, 0);
+    await saveQuizQuestion(server, { ...target, questionId: base.id, revision: 2 },
+      questionEditFields(base));
+    const revertedPublication = await publish(changedPublication.id, 3);
+    assert.ok(revertedPublication);
+    assert.equal((await read()).entries.length, 0);
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    await assert.rejects(share(top.id), { code: 'PT409' });
+    await database.exec('RESET ROLE');
+    await changeQuizPublication(transactional, target, {
+      action: 'withdraw', publicationId: revertedPublication.id,
+    });
     await database.exec('SET ROLE anon');
     await assert.rejects(read(), { code: 'P0002' });
   });
