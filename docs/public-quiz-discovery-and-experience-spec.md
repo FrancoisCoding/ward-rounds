@@ -156,6 +156,21 @@ policies, and support.
   reported patient identifiers or private material. Apply rate limits to public interactions
   and render user-entered discussion as text. Never display reporter identities to the public.
 
+### Reporting and moderation implementation
+
+- Visitors can privately report a public quiz or comment, choose a reason, and describe the
+  issue. Failed submissions preserve the draft and reuse the same report ID on retry.
+- Rate limits allow 20 reports per account or anonymous browser session per hour. Anonymous
+  sessions use an HttpOnly cookie; reports store a hash rather than that cookie value.
+- Only explicitly assigned moderators can access `/moderation` and its API. Patient privacy
+  and private-material reports appear first. Each report retains its published revision and
+  original comment text; evidence excludes private source uploads and account identities.
+- Moderators can dismiss a report, remove a comment, or take down a quiz. A note is required
+  for every action and appears in a private audit trail. Takedowns withdraw public access,
+  revoke public runs, and hold republishing until a moderator releases the hold.
+- Releasing a hold does not publish a quiz automatically. Its creator must review and publish
+  again. Moderator membership is managed through the private database, never self-service.
+
 ### Public leaderboards
 
 - Show high scores on every public quiz detail page. Rank only completed whole-quiz runs in

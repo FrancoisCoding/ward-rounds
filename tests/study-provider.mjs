@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const accounts = new Map();
+const moderators = new Set();
 const sets = new Map();
 const uploads = new Set();
 const uploadTickets = new Map();
@@ -144,6 +145,12 @@ async function handleRequest(request, response) {
     }
     return send(response, 200, account);
   }
+  if (url.pathname === '/test/moderator' && request.method === 'PUT') {
+    const input = JSON.parse(await body(request));
+    if (input.enabled) moderators.add(input.email);
+    else moderators.delete(input.email);
+    return send(response, 200, null);
+  }
   if (url.pathname === '/test/publication' && request.method === 'PUT') {
     const input = JSON.parse(await body(request));
     if (input.publication) publications.set(input.quizId, input.publication);
@@ -220,6 +227,13 @@ async function handleRequest(request, response) {
     request.headers.authorization === `Bearer ${value.access_token}`,
   );
   if (!account) return send(response, 401, { code: 'invalid_token', message: 'Sign in first.' });
+  if (url.pathname === '/rest/v1/rpc/is_quiz_moderator') {
+    return send(response, 200, moderators.has(account.user.email));
+  }
+  if (url.pathname.startsWith('/rest/v1/rpc/read_moderation_')
+    || url.pathname === '/rest/v1/rpc/resolve_quiz_report') {
+    return send(response, 403, { code: '42501', message: 'Moderator access required.' });
+  }
   const owner = account.user.id;
   if (url.pathname === '/rest/v1/rpc/change_quiz_comment') {
     const input = JSON.parse(await body(request));

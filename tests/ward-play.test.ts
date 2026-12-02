@@ -7,6 +7,7 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { moderationQueueSchema, moderationReportSchema } from '../lib/quiz-reports';
 import { featuredQuizzesSchema } from '../lib/quiz-discovery';
 import { leaderboardSchema } from '../lib/quiz-leaderboard';
 import { quizCommentsSchema } from '../lib/quiz-comments';
@@ -629,6 +630,112 @@ test('Featured counts distinct signed-in completions in rolling windows and brea
       action: 'withdraw', publicationId: publications.get(secondQuiz) ?? 0,
     });
     assert.deepEqual((await read(7)).map(item => item.id), [quizId]);
+  });
+
+test('reports stay private, prioritize privacy, and moderator takedowns block all public access',
+  async context => {
+    const { database, server } = await fixture();
+    context.after(() => database.close());
+    const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+    const target = { owner, setId: studySet, quizId };
+    const publication = await changeQuizPublication(transactional, target, {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Student club',
+      hasSharingPermission: true, hasRemovedIdentifiers: true,
+    });
+    assert.ok(publication);
+    const run = await publicQuizPlay(transactional,
+      { quizId, owner, actorHash: owner }, { type: 'start', timed: false });
+    assert.ok(run);
+    const ordinary = randomUUID();
+    const urgent = randomUUID();
+    const visitorHash = 'a'.repeat(64);
+    const report = (id: string, category: string, comment: string | null = null) =>
+      database.query('SELECT public.submit_public_quiz_report($1,$2,$3,$4,$5,$6,$7)',
+        [id, quizId, comment, category, 'Please review this material.', visitorHash, stranger]);
+    await report(ordinary, 'incorrect_content');
+    await report(urgent, 'patient_privacy');
+    await report(urgent, 'patient_privacy');
+    const signIn = (id: string) => database.query(
+      "SELECT set_config('request.jwt.claim.sub', $1, false)", [id],
+    );
+    const queue = async (status = 'open') => {
+      const result = await database.query<{ data: object }>(
+        'SELECT public.read_moderation_queue($1,1) AS data', [status]);
+      return moderationQueueSchema.parse(result.rows[0].data);
+    };
+    const details = async (id: string) => {
+      const result = await database.query<{ data: object }>(
+        'SELECT public.read_moderation_report($1) AS data', [id]);
+      return moderationReportSchema.parse(result.rows[0].data);
+    };
+    const resolve = (id: string, action: string) => database.query(
+      'SELECT public.resolve_quiz_report($1,$2,$3)', [id, action, 'Reviewed the reported content.'],
+    );
+    await database.exec('SET ROLE anon');
+    await assert.rejects(queue(), { code: '42501' });
+    await assert.rejects(database.query('SELECT reporter_id FROM quiz_reports'), { code: '42501' });
+    await assert.rejects(report(randomUUID(), 'other'), { code: '42501' });
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    await assert.rejects(queue(), { code: '42501' });
+    await assert.rejects(resolve(urgent, 'take_down'), { code: '42501' });
+    await assert.rejects(database.query('INSERT INTO quiz_moderators(user_id) VALUES ($1)', [owner]),
+      { code: '42501' });
+    await database.exec('RESET ROLE');
+    await database.query('INSERT INTO quiz_moderators(user_id) VALUES ($1)', [owner]);
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    assert.deepEqual((await queue()).items.map(item => item.id), [urgent, ordinary]);
+    assert.doesNotMatch(JSON.stringify(await queue()), /reporter_id|actor_hash/);
+    const evidence = await details(urgent);
+    assert.ok(evidence.evidence?.questions.length);
+    await resolve(urgent, 'take_down');
+    await resolve(urgent, 'take_down');
+    assert.equal((await details(urgent)).events.length, 1);
+    assert.equal((await details(urgent)).hasHold, true);
+    assert.equal((await queue('resolved')).items.length, 1);
+    const publicRead = await database.query<{ result: object | null }>(
+      'SELECT public.read_public_quiz($1) AS result', [quizId]);
+    assert.equal(publicRead.rows[0].result, null);
+    await assert.rejects(database.query('SELECT public.read_public_leaderboard($1)', [quizId]),
+      { code: 'P0002' });
+    await assert.rejects(database.query('SELECT public.read_quiz_comments($1)', [quizId]),
+      { code: 'P0002' });
+    await database.exec('RESET ROLE');
+    await assert.rejects(publicQuizPlay(transactional,
+      { quizId, owner, actorHash: owner }, { type: 'read' }), { status: 404 });
+    await assert.rejects(changeQuizPublication(transactional, target, {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Student club',
+      hasSharingPermission: true, hasRemovedIdentifiers: true,
+    }), { status: 403 });
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    await resolve(urgent, 'release_hold');
+    assert.equal((await details(urgent)).hasHold, false);
+    assert.equal((await details(urgent)).events.length, 2);
+    await resolve(ordinary, 'dismiss');
+    assert.equal((await queue()).items.length, 0);
+    await database.exec('RESET ROLE');
+    const republished = await changeQuizPublication(transactional, target, {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Student club',
+      hasSharingPermission: true, hasRemovedIdentifiers: true,
+    });
+    assert.ok(republished);
+    const comment = randomUUID();
+    await database.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [stranger]);
+    await database.query('SELECT public.change_quiz_comment($1,$2,$3,0,$4,$5)',
+      [quizId, comment, 'create', 'A reported comment.', 'Student']);
+    const commentReport = randomUUID();
+    await report(commentReport, 'harassment', comment);
+    await database.exec('SET ROLE authenticated');
+    await signIn(owner);
+    await resolve(commentReport, 'remove_comment');
+    assert.equal((await details(commentReport)).commentBody, 'A reported comment.');
+    await database.exec('RESET ROLE');
+    assert.equal((await database.query('SELECT id FROM quiz_comments WHERE id=$1', [comment]))
+      .rows.length, 0);
+    for (let index = 0; index < 17; index += 1) await report(randomUUID(), 'other');
+    await assert.rejects(report(randomUUID(), 'other'), { code: 'PT429' });
   });
 
 test('revises every format while preserving grouping, IDs, and evidence', async context => {

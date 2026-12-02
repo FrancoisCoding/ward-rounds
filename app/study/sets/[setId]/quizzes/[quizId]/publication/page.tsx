@@ -16,7 +16,7 @@ export const metadata = privateMetadata('Publication preview',
   'Review the questions and explanations that a shared quiz would include.');
 
 const quizIdentity = z.object({ setId: z.uuid(), quizId: z.uuid() });
-const publicationSource = quizRevisionSchema.extend({ quiz: generatedQuizSchema });
+const publicationSource = quizRevisionSchema.extend({ quiz: generatedQuizSchema, moderationHold: z.boolean().default(false) });
 
 export default async function PublicationPreviewPage({ params }: PageProps<
   '/study/sets/[setId]/quizzes/[quizId]/publication'
@@ -29,10 +29,11 @@ export default async function PublicationPreviewPage({ params }: PageProps<
   if (!supabase || !user) redirect('/study');
 
   const { data: row, error } = await supabase.from('quiz_generation_jobs')
-    .select('quiz,current_revision').eq('study_set_id', setId).eq('id', quizId)
+    .select('quiz,current_revision,moderation_hold').eq('study_set_id', setId).eq('id', quizId)
     .eq('owner_id', user.id).eq('status', 'completed').maybeSingle();
   if (error) throw new Error('Could not open the publication preview.');
-  const saved = publicationSource.safeParse({ quiz: row?.quiz, revision: row?.current_revision });
+  const saved = publicationSource.safeParse({ quiz: row?.quiz, revision: row?.current_revision,
+    moderationHold: row?.moderation_hold });
   if (!saved.success) notFound();
 
   const status = await supabase.rpc('read_own_quiz_publication', {
@@ -130,7 +131,7 @@ export default async function PublicationPreviewPage({ params }: PageProps<
         </section>
         <PublicationControls key={`${saved.data.revision}:${publication?.id ?? 'private'}`}
           endpoint={`/api/study-sets/${setId}/quizzes/${quizId}/publication`}
-          revision={saved.data.revision} publication={publication} author={saved.data.quiz.author} />
+          revision={saved.data.revision} publication={publication} author={saved.data.quiz.author} isOnHold={saved.data.moderationHold} />
       </main>
     </>
   );

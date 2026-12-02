@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { ReportContent } from '@/app/components/report-content';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Textarea } from '@/app/components/ui/textarea';
@@ -182,6 +183,7 @@ export function QuizComments({ quizId }: { quizId: string }) {
                   </span>
                 </div>
                 <p className="mb-0 mt-2 wrap-anywhere whitespace-pre-wrap">{comment.body}</p>
+                <ReportContent quizId={quizId} commentId={comment.id} />
                 {comment.canEdit && <div className="mt-2 flex flex-wrap gap-2">
                   {data.enabled && <Button type="button" variant="ghost" className="min-h-11"
                     disabled={isBusy || editingId !== null} onClick={event => {
