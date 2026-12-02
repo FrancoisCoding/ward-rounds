@@ -3,6 +3,8 @@ import { difficulties, generatedQuizSchema } from './quiz-contract';
 import { quizPublicationStatusSchema } from './quiz-publication';
 
 export const quizDetailsInputSchema = z.object({
+  author: z.string().trim().max(60).refine(name =>
+    !/[@<>\u0000-\u001f\u007f]|:\/\/|www\./i.test(name)).optional(),
   title: z.string().trim().min(1).max(180),
   description: z.string().trim().max(800),
   topic: z.string().trim().max(80),
@@ -12,9 +14,11 @@ export const quizDetailsInputSchema = z.object({
 export type TQuizDetailsInput = z.infer<typeof quizDetailsInputSchema>;
 
 const revision = z.number().int().nonnegative().max(2_147_483_647);
-export const saveQuizDetailsSchema = quizDetailsInputSchema.extend({ revision }).strict();
+export const saveQuizDetailsSchema = quizDetailsInputSchema.extend({ revision, metadataVersion: revision.optional() }).strict();
 export const quizRevisionSchema = z.object({ revision });
+export const quizDetailsResultSchema = quizRevisionSchema.extend({ metadataVersion: revision });
 export const ownerQuizSchema = quizRevisionSchema.extend({
+  metadataVersion: revision.default(0),
   quiz: generatedQuizSchema,
   difficulty: z.enum(difficulties),
   publication: quizPublicationStatusSchema.nullable().optional(),

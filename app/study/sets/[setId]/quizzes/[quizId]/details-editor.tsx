@@ -7,7 +7,7 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Textarea } from '@/app/components/ui/textarea';
 import { json, send } from '@/app/study/requests';
-import { quizDetailsInputSchema, quizRevisionSchema,
+import { quizDetailsInputSchema, quizDetailsResultSchema,
   type TOwnerQuiz, type TQuizDetailsInput } from '@/lib/quiz-detail';
 
 interface IQuizDetailsEditorProps {
@@ -18,9 +18,10 @@ interface IQuizDetailsEditorProps {
   onLoadLatest: () => Promise<TOwnerQuiz | null>;
 }
 
-function editorFields({ quiz }: TOwnerQuiz) {
+function editorFields({ quiz, publication }: TOwnerQuiz) {
   return {
     title: quiz.title,
+    author: quiz.author ?? publication?.displayName ?? '',
     description: quiz.description ?? '',
     topic: quiz.topic ?? '',
     tags: quiz.tags?.join(', ') ?? '',
@@ -32,6 +33,7 @@ export function QuizDetailsEditor({
   details, endpoint, queryKey, onClose, onLoadLatest,
 }: IQuizDetailsEditorProps) {
   const [draft, setDraft] = useState(() => editorFields(details));
+  const [baseMetadataVersion, setBaseMetadataVersion] = useState(details.metadataVersion);
   const [baseRevision, setBaseRevision] = useState(details.revision);
   const [loadError, setLoadError] = useState('');
   const [validationError, setValidationError] = useState('');
@@ -43,17 +45,22 @@ export function QuizDetailsEditor({
 
   const save = useMutation({
     mutationFn: (fields: TQuizDetailsInput) =>
-      send(endpoint, quizRevisionSchema, json('PATCH', { ...fields, revision: baseRevision })),
-    onSuccess: ({ revision }, fields) => {
+      send(endpoint, quizDetailsResultSchema, json('PATCH', {
+        ...fields, revision: baseRevision, metadataVersion: baseMetadataVersion,
+      })),
+    onSuccess: ({ revision, metadataVersion }, fields) => {
       client.setQueryData<TOwnerQuiz>(queryKey, current => current && ({
-        ...current, revision, quiz: { ...current.quiz, ...fields },
+        ...current, revision, metadataVersion,
+        publication: current.publication && {
+          ...current.publication, displayName: fields.author || current.publication.displayName,
+        }, quiz: { ...current.quiz, ...fields },
       }));
       toast.success('Quiz details saved.');
       onClose();
     },
   });
   const isBusy = save.isPending || isLoadingLatest;
-  const hasChanges = draft.title !== saved.title || draft.description !== saved.description
+  const hasChanges = draft.author !== saved.author || draft.title !== saved.title || draft.description !== saved.description
     || draft.topic !== saved.topic || draft.tags !== saved.tags;
 
   useEffect(() => { title.current?.focus(); }, []);
@@ -83,6 +90,7 @@ export function QuizDetailsEditor({
         return;
       }
       setBaseRevision(latest.revision);
+      setBaseMetadataVersion(latest.metadataVersion);
       setLoadedLatest(true);
       save.reset();
       requestAnimationFrame(() => title.current?.focus());
@@ -108,6 +116,15 @@ export function QuizDetailsEditor({
         <Input ref={title} required maxLength={180} value={draft.title} readOnly={isBusy}
           className="h-11" onChange={event => setDraft({ ...draft, title: event.target.value })} />
       </label>
+      <label className="grid gap-1 font-semibold">
+        Author
+        <Input maxLength={60} value={draft.author} readOnly={isBusy} className="h-11"
+          onChange={event => setDraft({ ...draft, author: event.target.value })} />
+      </label>
+      <p className="m-0 text-sm text-muted-foreground">
+        Author and description updates save without a new quiz revision.
+        {details.publication && ' These updates appear on the public page immediately.'}
+      </p>
       <label className="grid gap-1 font-semibold">
         Description
         <Textarea maxLength={800} value={draft.description} readOnly={isBusy}

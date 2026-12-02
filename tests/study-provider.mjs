@@ -319,19 +319,37 @@ async function handleRequest(request, response) {
     const isOwner = job?.owner === owner && job.setId === input.target_set;
     return send(response, 200, isOwner ? publications.get(job.id)?.status ?? null : null);
   }
-  if (url.pathname === '/rest/v1/rpc/save_quiz_details') {
+  if (['/rest/v1/rpc/save_quiz_details', '/rest/v1/rpc/save_quiz_creator_details']
+    .includes(url.pathname)) {
     const input = JSON.parse(await body(request));
     const job = jobs.get(input.target_quiz);
     if (job?.owner !== owner || job.setId !== input.target_set) {
       return send(response, 404, { code: 'P0002' });
     }
-    if ((job.revision ?? 0) !== input.expected_revision) {
+    if ((job.revision ?? 0) !== input.expected_revision
+      || (input.expected_metadata_version != null
+        && (job.metadataVersion ?? 0) !== input.expected_metadata_version)) {
       return send(response, 409, { code: 'PT409' });
     }
-    job.revision = (job.revision ?? 0) + 1;
-    job.details = { title: input.new_title, description: input.new_description,
-      topic: input.new_topic, tags: input.new_tags };
-    return send(response, 200, job.revision);
+    const old = job.details ?? { title: 'Clinical cues practice', topic: '', tags: [] };
+    if (old.title !== input.new_title || old.topic !== input.new_topic
+      || JSON.stringify(old.tags) !== JSON.stringify(input.new_tags)) {
+      job.revision = (job.revision ?? 0) + 1;
+    }
+    job.metadataVersion = (job.metadataVersion ?? 0) + 1;
+    job.details = { ...job.details, title: input.new_title, description: input.new_description,
+      topic: input.new_topic, tags: input.new_tags,
+      ...(input.new_author != null ? { author: input.new_author } : {}) };
+    const publication = publications.get(job.id);
+    if (publication) {
+      publication.listing.description = input.new_description;
+      if (input.new_author) {
+        publication.listing.displayName = input.new_author;
+        publication.status.displayName = input.new_author;
+      }
+    }
+    return send(response, 200, { revision: job.revision ?? 0,
+      metadataVersion: job.metadataVersion });
   }
   if (url.pathname === '/rest/v1/quiz_generation_jobs') {
     const setId = url.searchParams.get('study_set_id')?.slice(3);
@@ -346,7 +364,7 @@ async function handleRequest(request, response) {
         id: job.id, difficulty: job.difficulty,
         status: job.status ?? (job.reads > 1 ? 'completed' : 'queued'),
         created_at: time, updated_at: time, error_message: null,
-        ...(id ? { current_revision: job.revision ?? 0, quiz: {
+        ...(id ? { current_revision: job.revision ?? 0, metadata_version: job.metadataVersion ?? 0, quiz: {
           title: 'Clinical cues practice', model: 'browser-test-fixture', ...job.details,
           objectives: [{ title: 'Recognize changes', status: 'covered',
             detail: 'Reviews changes from baseline.', questionIds: ['question-1'] }],

@@ -66,6 +66,11 @@ function QuizDetails({ setId, quizId }: IOwnerQuizProps) {
             <Badge variant="outline" className="capitalize">{details.data.difficulty}</Badge>
             <span className="text-sm text-muted-foreground">Revision {details.data.revision + 1}</span>
           </div>
+          {(details.data.quiz.author || details.data.publication?.displayName) && (
+            <p className="break-words text-sm text-muted-foreground">
+              By {details.data.quiz.author || details.data.publication?.displayName}
+            </p>
+          )}
           {details.data.quiz.description && (
             <p className="whitespace-pre-wrap break-words">{details.data.quiz.description}</p>
           )}

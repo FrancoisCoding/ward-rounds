@@ -406,6 +406,14 @@ test('edits quiz details on a private page and preserves the draft after a stale
     await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
     await expect(page.getByText('Practice comparing findings.')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Quiz tags' })).toContainText('baseline');
+    await edit.click();
+    await page.getByRole('textbox', { name: 'Author', exact: true }).fill('Student author');
+    await page.getByRole('textbox', { name: 'Description' }).fill('Updated quiz description.');
+    await save.click();
+    await expect(page.getByText('By Student author', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
+    await expect(page.getByText('Updated quiz description.', { exact: true })).toBeVisible();
 
     const previewLink = page.getByRole('link', { name: 'Preview for publication' });
     const publication = await previewLink.getAttribute('href');
