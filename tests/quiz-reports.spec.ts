@@ -12,6 +12,11 @@ test('guest reports preserve drafts and retry identity with an accessible reason
       difficulty: 'easy', questionCount: 2, displayName: 'Study club' },
   } } });
   try {
+    const endpoint = '/api/public-quizzes/' + id + '/reports';
+    expect((await page.request.post(endpoint, {
+      data: {}, headers: { origin: 'https://example.test' },
+    })).status()).toBe(403);
+    expect((await page.request.post(endpoint, { data: {} })).status()).toBe(400);
     let firstId = '';
     let attempts = 0;
     await page.route('**/api/public-quizzes/' + id + '/reports', async route => {
@@ -48,9 +53,15 @@ test('guest reports preserve drafts and retry identity with an accessible reason
 
 test('moderation is private and reviewers can inspect evidence and save a resolution', async ({ page, request }) => {
   expect((await page.request.get('/api/moderation/reports')).status()).toBe(401);
+  expect((await page.request.post('/api/moderation/reports', {
+    data: {}, headers: { origin: 'https://example.test' },
+  })).status()).toBe(403);
   const email = 'moderator-' + randomUUID() + '@example.test';
   await page.request.post('/api/session', { data: { email, password: 'test-password' } });
   expect((await page.request.get('/api/moderation/reports')).status()).toBe(403);
+  expect((await page.request.post('/api/moderation/reports', { data: {
+    reportId: randomUUID(), action: 'take_down', note: 'Unauthorized attempt.',
+  } })).status()).toBe(403);
   expect((await page.goto('/moderation'))?.status()).toBe(404);
   await request.put(provider + '/test/moderator', { data: { email, enabled: true } });
   const id = randomUUID();
