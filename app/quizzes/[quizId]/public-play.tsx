@@ -6,6 +6,7 @@ import { WardQuestion } from '@/app/components/ward-question';
 import { PartialCredit } from '@/app/components/partial-credit';
 import { Button } from '@/app/components/ui/button';
 import { json, send } from '@/app/study/requests';
+import { QuizLeaderboard } from './quiz-leaderboard';
 import { attemptViewSchema, type IAttemptView, type TAttemptAction } from '@/lib/ward-contract';
 
 const result = z.object({ attempt: attemptViewSchema.nullable() });
@@ -50,6 +51,7 @@ export function PublicPlay({ quizId }: { quizId: string }) {
   }
 
   return (
+    <>
     <section className="mt-5" aria-label="Play published quiz">
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {error === 'This quiz is no longer public.' ? null : isLoading ? <p role="status">Checking saved progress…</p> : (
@@ -87,5 +89,9 @@ export function PublicPlay({ quizId }: { quizId: string }) {
         </>
       )}
     </section>
+    <QuizLeaderboard key={attempt?.completedAt ? attempt.id : 'public-board'} quizId={quizId}
+      completedRun={attempt?.completedAt && attempt.scoredQuestionCount > 0
+        ? { id: attempt.id, timed: attempt.usesSpeedPoints } : undefined} />
+    </>
   );
 }

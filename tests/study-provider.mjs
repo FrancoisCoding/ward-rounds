@@ -187,6 +187,15 @@ async function handleRequest(request, response) {
         ? { id: items.at(-1).id, createdAt: items.at(-1).createdAt } : null,
     });
   }
+  if (url.pathname === '/rest/v1/rpc/read_public_leaderboard') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const account = [...accounts.values()].find(value =>
+      request.headers.authorization === `Bearer ${value.access_token}`);
+    return send(response, 200, {
+      entries: [], hasMore: false, sharedName: null, isSignedIn: Boolean(account),
+    });
+  }
   if (url.pathname === '/rest/v1/rpc/read_quiz_likes') {
     const input = JSON.parse(await body(request));
     if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });

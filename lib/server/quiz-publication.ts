@@ -1,4 +1,5 @@
 import { generatedQuizSchema, type IGeneratedQuiz, type TDifficulty } from '../quiz-contract';
+import { publicPlayQuiz } from '../public-play-quiz';
 import { createPublicationPreview } from '../quiz-publication-preview';
 import type { TQuizPublicationAction, TQuizPublicationStatus } from '../quiz-publication';
 import type { ITransactionalDatabase } from './database-query';
@@ -31,8 +32,8 @@ export async function changeQuizPublication(
     const job = selected.rows[0];
     if (!job?.quiz) throw new QuizPublicationError('Quiz not found.', 404);
 
-    const active = await transaction.query<{ id: number }>(`
-      SELECT id FROM public.quiz_publications WHERE quiz_id = $1 AND withdrawn_at IS NULL
+    const active = await transaction.query<{ id: number; ranking_key: string | null; scoring_fingerprint: string | null }>(`
+      SELECT id, ranking_key, scoring_fingerprint FROM public.quiz_publications WHERE quiz_id = $1 AND withdrawn_at IS NULL
     `, [target.quizId]);
     if ((active.rows[0]?.id ?? null) !== action.publicationId
       || (action.action === 'publish' && action.revision !== job.current_revision)) {
@@ -65,11 +66,14 @@ export async function changeQuizPublication(
       const snapshot = createPublicationPreview(quiz.data);
       const inserted = await transaction.query<TQuizPublicationStatus>(`
         INSERT INTO public.quiz_publications
-          (quiz_id, private_revision, display_name, difficulty, snapshot)
-        VALUES ($1, $2, $3, $4, $5::jsonb)
+          (quiz_id, private_revision, display_name, difficulty, snapshot, ranking_key, scoring_fingerprint)
+        VALUES ($1, $2, $3, $4, $5::jsonb,
+          CASE WHEN $7 = public.quiz_ranking_key($6::jsonb) THEN $8 ELSE gen_random_uuid()::text END,
+          public.quiz_ranking_key($6::jsonb))
         RETURNING id, private_revision AS "privateRevision", display_name AS "displayName"
       `, [target.quizId, job.current_revision, action.displayName, job.difficulty,
-        JSON.stringify(snapshot)]);
+        JSON.stringify(snapshot), JSON.stringify(publicPlayQuiz(quiz.data)),
+        active.rows[0]?.scoring_fingerprint ?? null, active.rows[0]?.ranking_key ?? null]);
       publication = inserted.rows[0];
     }
     await transaction.query('COMMIT');
