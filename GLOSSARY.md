@@ -29,3 +29,22 @@ same questions, answer keys, and scoring rules.
 
 **Qualifying completion** is a signed-in player's finished run of a **public quiz** that
 counts toward **Featured**. A player counts once per quiz in each popularity window.
+
+**Patient scenario** is a fixed patient chart and three linked stages: priority action,
+diagnosis, and continued care. Its stages follow one authored clinical timeline.
+
+**Exam mode** withholds answer keys, grades, and explanations until every stage in the
+current patient scenario is submitted. It does not imply a proctored or timed examination.
+
+**Vocabulary deck** is a private collection of source-grounded concepts and their recall cards.
+
+**Vocabulary note** is one concept with its term, definition, context, and source references.
+
+**Vocabulary card** is one basic, reverse, or cloze recall prompt derived from a vocabulary
+note. Each card has its own review schedule.
+
+**Sibling cards** test the same vocabulary note in different directions or formats.
+
+**Review event** is one saved self-rating and its versioned scheduling outcome for a card.
+
+**Due card** is a vocabulary card whose saved next-review timestamp has arrived.
