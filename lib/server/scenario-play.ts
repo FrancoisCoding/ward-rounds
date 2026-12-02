@@ -23,8 +23,8 @@ export function scenarioView(attempt: TScenarioAttempt, now = new Date()) {
   const completed = Boolean(attempt.completed_at);
   const cursor = Math.min(answers.length, 2);
   const question = snapshot.questions[cursor];
-  const elapsedMs = attempt.elapsed_ms + (attempt.timed && !attempt.paused_at && !completed
-    ? Math.max(0, now.getTime() - attempt.question_started_at.getTime()) : 0);
+  const elapsedMs = attempt.elapsed_ms + (attempt.timed && !completed
+    ? Math.max(0, (attempt.paused_at ?? now).getTime() - attempt.question_started_at.getTime()) : 0);
   return {
     id: attempt.id, caseId: snapshot.id, title: snapshot.title,
     assessment: snapshot.assessment, notes: snapshot.notes, diagnosisKind: snapshot.diagnosisKind,
@@ -62,6 +62,10 @@ export async function changeScenario(connection: IDatabaseTransaction, owner: st
     WHERE id=$1 AND owner_id=$2 AND activity_id=$3 FOR UPDATE`, [id, owner, activity.id]);
   if (!rows.rows[0]) throw new ActivityError('Attempt not found.', 404);
   const attempt = attemptSchema.parse(rows.rows[0]);
+  if (action.action === 'start' && attempt.snapshot.id !== action.caseId) {
+    throw new ActivityError('This start request belongs to another case.');
+  }
+  if (action.action === 'attempt') return scenarioView(attempt, now);
   if (action.action === 'answer') {
     const previous = attempt.answers[action.position];
     if (previous) {
@@ -73,6 +77,7 @@ export async function changeScenario(connection: IDatabaseTransaction, owner: st
     if (action.position !== attempt.answers.length || attempt.completed_at) {
       throw new ActivityError('Complete the current stage first.');
     }
+    if (attempt.paused_at) throw new ActivityError('Resume the timer before answering.');
     const elapsedMs = attempt.timed ? attempt.elapsed_ms + Math.max(0,
       (attempt.paused_at ?? now).getTime() - attempt.question_started_at.getTime()) : null;
     const grade = gradeWardAnswer(attempt.snapshot.questions[action.position],

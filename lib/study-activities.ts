@@ -20,15 +20,16 @@ export const scenarioSchema = z.object({
   questions: z.array(quizQuestionSchema).length(3),
 }).refine(value => value.questions.every(validAnswerKey), 'Invalid scenario answer key.');
 export const activityPayloadSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('scenario'), cases: z.array(scenarioSchema).min(1).max(26),
+  z.object({ kind: z.literal('scenario'), cases: z.array(scenarioSchema).max(26),
     coverage: z.array(z.string()) }),
-  z.object({ kind: z.literal('vocabulary'), notes: z.array(noteSchema).min(1).max(200),
+  z.object({ kind: z.literal('vocabulary'), notes: z.array(noteSchema).max(200),
     coverage: z.array(z.string()) }),
 ]);
 export type TActivityPayload = z.infer<typeof activityPayloadSchema>;
 export type TScenario = z.infer<typeof scenarioSchema>;
 export type TVocabularyNote = z.infer<typeof noteSchema>;
 export const activityInputSchema = z.object({
+  fromActivityId: z.uuid().optional(),
   requestId: z.uuid(), kind: z.enum(activityKinds), difficulty: z.enum(difficulties),
   variants: z.array(z.enum(cardKinds)).min(1).max(3),
   excludeTerms: z.array(z.string().max(180)).max(200).default([]),
@@ -71,7 +72,7 @@ export function noteCards(note: TVocabularyNote, variants: typeof cardKinds[numb
     if (kind === 'cloze' && (!note.cloze.includes('{{answer}}')
       || note.cloze.split('{{answer}}').length !== 2)) return [];
     return [{ kind, front: kind === 'basic' ? note.term
-      : kind === 'reverse' ? note.definition : note.cloze.replace('{{answer}}', '[â€¦]'),
+      : kind === 'reverse' ? note.definition : note.cloze.replace('{{answer}}', '[ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦]'),
     back: kind === 'reverse' ? note.term : note.definition }];
   });
 }

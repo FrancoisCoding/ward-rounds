@@ -65,7 +65,7 @@ export type ISavedAnswer = z.infer<typeof savedAnswerSchema>;
 const attemptQuestionDetails = quizQuestionDetailsSchema.pick({
   id: true, prompt: true, topic: true, choices: true, caseStudy: true,
 }).extend({ caseUpdates: z.array(z.string()).optional() });
-const attemptQuestionSchema = z.discriminatedUnion('format', [
+export const attemptQuestionSchema = z.discriminatedUnion('format', [
   attemptQuestionDetails.extend({ format: z.enum(['multiple_choice', 'select_all', 'short_response']) }),
   attemptQuestionDetails.extend({ format: z.literal('cloze'), blanks: clozeSchema }),
   attemptQuestionDetails.extend({ format: z.literal('bow_tie'), bowTie: bowTieSchema }),
@@ -98,7 +98,7 @@ export function presentWardQuestion(question: IQuizQuestion, caseUpdates: string
   }
 }
 
-const answerBreakdownSchema = z.discriminatedUnion('type', [
+export const answerBreakdownSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('groups'),
     groups: z.array(z.object({

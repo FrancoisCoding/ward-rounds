@@ -45,25 +45,42 @@ export async function queueActivity(database: ITransactionalDatabase, owner: str
     const owned = await connection.query<{ id: string }>(
       'SELECT id FROM public.study_sets WHERE id=$1 AND owner_id=$2', [setId, owner]);
     if (!owned.rows.length) throw new ActivityError('Study set not found.', 404);
-    const previous = await connection.query<{ id: string }>(
-      'SELECT id FROM public.study_activities WHERE id=$1 AND owner_id=$2', [input.requestId, owner]);
-    if (previous.rows.length) return { id: previous.rows[0].id };
+    const previous = await connection.query<{ id: string; kind: string; difficulty: string;
+      study_set_id: string; variants: string[] }>(
+      'SELECT id,kind,difficulty,study_set_id,variants FROM public.study_activities WHERE id=$1 AND owner_id=$2', [input.requestId, owner]);
+    if (previous.rows.length) {
+      const saved = previous.rows[0];
+      if (saved.kind !== input.kind || saved.difficulty !== input.difficulty
+        || saved.study_set_id !== setId
+        || JSON.stringify([...saved.variants].sort()) !== JSON.stringify([...input.variants].sort())) {
+        throw new ActivityError('This generation request was already used with different options.');
+      }
+      return { id: saved.id };
+    }
     const recent = await connection.query<{ count: number }>(`SELECT count(*)::int AS count
       FROM public.study_activities WHERE owner_id=$1
       AND (status IN ('queued','processing') OR created_at > now()-interval '1 hour')`, [owner]);
     if (recent.rows[0].count >= 10) throw new ActivityError('Wait before generating more activities.', 429);
+    const original = input.fromActivityId ? await readActivity(connection, owner, input.fromActivityId) : null;
+    if (original && (original.kind !== 'vocabulary' || original.study_set_id !== setId
+      || input.kind !== 'vocabulary' || original.status !== 'completed')) {
+      throw new ActivityError('Choose a completed vocabulary deck from this study set.', 400);
+    }
+    const excluded = [...new Set([...input.excludeTerms, ...(original?.exclude_terms ?? []),
+      ...(original?.payload?.kind === 'vocabulary' ? original.payload.notes.map(note => note.term) : [])])];
     const sources = await connection.query<{ id: string }>(`SELECT source.id
-      FROM public.study_sources source WHERE study_set_id=$1 AND owner_id=$2 AND is_selected
+      FROM public.study_sources source WHERE study_set_id=$1 AND owner_id=$2
+      AND (CASE WHEN $3::uuid[] IS NULL THEN is_selected ELSE source.id=ANY($3::uuid[]) END)
       AND EXISTS (SELECT 1 FROM public.study_source_sections section
         WHERE section.source_id=source.id AND length(trim(section.body)) > 0)
-      ORDER BY source.created_at,source.id LIMIT 25`, [setId, owner]);
+      ORDER BY source.created_at,source.id LIMIT 25`, [setId, owner, original?.source_ids ?? null]);
     if (!sources.rows.length || sources.rows.length > 24) {
       throw new ActivityError('Select 1 to 24 materials with extracted text.', 422);
     }
     await connection.query(`INSERT INTO public.study_activities
       (id,owner_id,study_set_id,kind,source_ids,difficulty,variants,exclude_terms)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [input.requestId, owner, setId, input.kind,
-      sources.rows.map(row => row.id), input.difficulty, input.variants, input.excludeTerms]);
+      sources.rows.map(row => row.id), input.difficulty, input.variants, excluded]);
     return { id: input.requestId };
   });
 }

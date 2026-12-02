@@ -15,6 +15,7 @@ CREATE TABLE public.study_activities (
   payload jsonb,
   revision integer NOT NULL DEFAULT 0,
   attempts integer NOT NULL DEFAULT 0,
+  batch_cursor integer NOT NULL DEFAULT 0,
   lease_id uuid,
   lease_expires_at timestamptz,
   available_at timestamptz NOT NULL DEFAULT now(),
