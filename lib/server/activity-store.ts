@@ -1,0 +1,69 @@
+import { z } from 'zod';
+import { activityInputSchema, activityPayloadSchema, activityRowSchema, cardKinds }
+  from '../study-activities';
+import type { IDatabaseTransaction, ITransactionalDatabase } from './database-query';
+
+export class ActivityError extends Error {
+  constructor(message: string, readonly status = 409) { super(message); }
+}
+const storedSchema = activityRowSchema.extend({
+  source_ids: z.array(z.uuid()), variants: z.array(z.enum(cardKinds)),
+  difficulty: z.enum(['easy', 'medium', 'hard']),
+  exclude_terms: z.array(z.string()), payload: activityPayloadSchema.nullable(),
+});
+export type TStoredActivity = z.infer<typeof storedSchema>;
+export const activityFields = 'id,study_set_id,kind,title,description,status,error_message,'
+  + 'created_at::text,revision';
+
+/** Serialize private study mutations for one learner and roll failures back. */
+export async function activityTransaction<T>(database: ITransactionalDatabase, owner: string,
+  handle: (connection: IDatabaseTransaction) => Promise<T>) {
+  const connection = await database.connect();
+  try {
+    await connection.query('BEGIN');
+    await connection.query('SELECT pg_advisory_xact_lock(hashtext($1))', [owner]);
+    const result = await handle(connection);
+    await connection.query('COMMIT');
+    return result;
+  } catch (error) { await connection.query('ROLLBACK'); throw error; }
+  finally { connection.release(); }
+}
+
+/** Read a private activity under its owner's row lock. */
+export async function readActivity(connection: IDatabaseTransaction, owner: string, id: string) {
+  const result = await connection.query<TStoredActivity>(`SELECT ${activityFields},
+    source_ids,variants,difficulty,exclude_terms,payload FROM public.study_activities
+    WHERE id=$1 AND owner_id=$2 FOR UPDATE`, [id, owner]);
+  if (!result.rows[0]) throw new ActivityError('Study activity not found.', 404);
+  return storedSchema.parse(result.rows[0]);
+}
+
+/** Queue an idempotent job using only selected readable materials owned by this learner. */
+export async function queueActivity(database: ITransactionalDatabase, owner: string, setId: string,
+  input: z.infer<typeof activityInputSchema>) {
+  return activityTransaction(database, owner, async connection => {
+    const owned = await connection.query<{ id: string }>(
+      'SELECT id FROM public.study_sets WHERE id=$1 AND owner_id=$2', [setId, owner]);
+    if (!owned.rows.length) throw new ActivityError('Study set not found.', 404);
+    const previous = await connection.query<{ id: string }>(
+      'SELECT id FROM public.study_activities WHERE id=$1 AND owner_id=$2', [input.requestId, owner]);
+    if (previous.rows.length) return { id: previous.rows[0].id };
+    const recent = await connection.query<{ count: number }>(`SELECT count(*)::int AS count
+      FROM public.study_activities WHERE owner_id=$1
+      AND (status IN ('queued','processing') OR created_at > now()-interval '1 hour')`, [owner]);
+    if (recent.rows[0].count >= 10) throw new ActivityError('Wait before generating more activities.', 429);
+    const sources = await connection.query<{ id: string }>(`SELECT source.id
+      FROM public.study_sources source WHERE study_set_id=$1 AND owner_id=$2 AND is_selected
+      AND EXISTS (SELECT 1 FROM public.study_source_sections section
+        WHERE section.source_id=source.id AND length(trim(section.body)) > 0)
+      ORDER BY source.created_at,source.id LIMIT 25`, [setId, owner]);
+    if (!sources.rows.length || sources.rows.length > 24) {
+      throw new ActivityError('Select 1 to 24 materials with extracted text.', 422);
+    }
+    await connection.query(`INSERT INTO public.study_activities
+      (id,owner_id,study_set_id,kind,source_ids,difficulty,variants,exclude_terms)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [input.requestId, owner, setId, input.kind,
+      sources.rows.map(row => row.id), input.difficulty, input.variants, input.excludeTerms]);
+    return { id: input.requestId };
+  });
+}
