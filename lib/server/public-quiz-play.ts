@@ -59,6 +59,12 @@ export async function publicQuizPlay(database: ITransactionalDatabase, identity:
   try {
     await transaction.query('BEGIN');
     await transaction.query('SELECT pg_advisory_xact_lock(hashtext($1))', [identity.actorHash]);
+    if (action.type === 'start') {
+      await transaction.query(
+        'SELECT id FROM public.quiz_generation_jobs WHERE id = $1 FOR KEY SHARE',
+        [identity.quizId],
+      );
+    }
     const publication = (await transaction.query<{
       id: number; quiz: IGeneratedQuiz;
     }>(`
