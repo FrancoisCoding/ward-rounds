@@ -42,6 +42,7 @@ export async function createStudyDatabase(includeQuiz = false, includeSavedPlay 
   if (includeQuiz) scripts.push('202612010009_public_quiz_play.sql');
   if (includeQuiz) scripts.push('202612010010_quiz_creator_metadata.sql');
   if (includeQuiz) scripts.push('202612010011_public_quiz_likes.sql');
+  if (includeQuiz) scripts.push('202612010012_public_quiz_comments.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

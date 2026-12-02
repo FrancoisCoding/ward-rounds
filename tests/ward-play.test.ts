@@ -7,6 +7,7 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { quizCommentsSchema } from '../lib/quiz-comments';
 import { quizPublicationActionSchema, publicQuizSchema } from '../lib/quiz-publication';
 import { changeQuizPublication } from '../lib/server/quiz-publication';
 import { questionEditFields } from '../lib/quiz-question-edit';
@@ -363,6 +364,84 @@ test('public likes are account-scoped, idempotent, rate limited, and hidden afte
     });
     await database.exec('SET ROLE authenticated');
     await assert.rejects(like(true), { code: 'P0002' });
+    await assert.rejects(read(), { code: 'P0002' });
+  });
+
+test('comments enforce authorship, paging, revision context, closure, and private access',
+  async context => {
+    const { database, server } = await fixture();
+    context.after(() => database.close());
+    const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+    const target = { owner, setId: studySet, quizId };
+    const publication = await changeQuizPublication(transactional, target, {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Student club',
+      hasSharingPermission: true, hasRemovedIdentifiers: true,
+    });
+    assert.ok(publication);
+    const commentId = randomUUID();
+    const signIn = (id: string) => database.query(
+      "SELECT set_config('request.jwt.claim.sub', $1, false)", [id],
+    );
+    const change = (action: string, id: string | null = commentId, version = 0,
+      body = 'Review this clinical cue.') => database.query(
+      'SELECT public.change_quiz_comment($1,$2,$3,$4,$5,$6)',
+      [quizId, id, action, version, body, 'Comment author'],
+    );
+    const read = async (before?: { createdAt: string; id: string }) => {
+      const result = await database.query<{ result: object }>(
+        'SELECT public.read_quiz_comments($1,$2,$3) AS result',
+        [quizId, before?.createdAt ?? null, before?.id ?? null],
+      );
+      return quizCommentsSchema.parse(result.rows[0].result);
+    };
+
+    await database.exec('SET ROLE anon');
+    assert.equal((await read()).canPost, false);
+    await assert.rejects(change('create'), { code: '42501' });
+    await assert.rejects(database.query('SELECT owner_id FROM public.quiz_comments'),
+      { code: '42501' });
+    await database.exec('SET ROLE authenticated');
+    await signIn(stranger);
+    await change('create');
+    await change('create');
+    assert.equal((await read()).items.length, 1);
+    assert.equal((await read()).items[0].publicationRevision, 1);
+    assert.equal((await read()).items[0].canEdit, true);
+    await signIn(owner);
+    assert.equal((await read()).items[0].canEdit, false);
+    await assert.rejects(change('edit'), { code: 'P0002' });
+    await assert.rejects(change('delete'), { code: 'P0002' });
+    await signIn(stranger);
+    await assert.rejects(change('close', null), { code: '42501' });
+    await change('edit', commentId, 0, '<script>still plain text</script>');
+    await assert.rejects(change('edit', commentId, 0), { code: 'PT409' });
+    assert.equal((await read()).items[0].version, 1);
+    for (let index = 0; index < 13; index += 1) await change('create', randomUUID());
+    const firstPage = await read();
+    assert.equal(firstPage.items.length, 12);
+    assert.ok(firstPage.nextCursor);
+    const secondPage = await read(firstPage.nextCursor);
+    assert.equal(secondPage.items.length, 2);
+    assert.equal(secondPage.nextCursor, null);
+    assert.equal(new Set([...firstPage.items, ...secondPage.items].map(item => item.id)).size, 14);
+    await signIn(owner);
+    await change('close', null);
+    assert.equal((await read()).enabled, false);
+    await signIn(stranger);
+    await assert.rejects(change('create', randomUUID()), { code: 'PT409' });
+    await assert.rejects(change('edit', commentId, 1), { code: 'PT409' });
+    await change('delete', commentId, 1);
+    await signIn(owner);
+    await change('open', null);
+    await database.exec('RESET ROLE');
+    await database.query('UPDATE public.quiz_comment_limits SET changes=60 WHERE owner_id=$1',
+      [stranger]);
+    await database.exec('SET ROLE authenticated');
+    await signIn(stranger);
+    await assert.rejects(change('create', randomUUID()), { code: 'PT429' });
+    await database.exec('RESET ROLE');
+    await changeQuizPublication(transactional, target, { action: 'withdraw', publicationId: publication.id });
+    await database.exec('SET ROLE anon');
     await assert.rejects(read(), { code: 'P0002' });
   });
 
