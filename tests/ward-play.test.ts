@@ -7,6 +7,7 @@ import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
 } from '../lib/server/ward-play';
+import { featuredQuizzesSchema } from '../lib/quiz-discovery';
 import { leaderboardSchema } from '../lib/quiz-leaderboard';
 import { quizCommentsSchema } from '../lib/quiz-comments';
 import { quizPublicationActionSchema, publicQuizSchema } from '../lib/quiz-publication';
@@ -544,6 +545,90 @@ test('leaderboards share completed scores with ties, separate modes, and fresh s
     });
     await database.exec('SET ROLE anon');
     await assert.rejects(read(), { code: 'P0002' });
+  });
+
+test('Featured counts distinct signed-in completions in rolling windows and breaks ties with likes',
+  async context => {
+    const { database, server, quiz } = await fixture();
+    context.after(() => database.close());
+    const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+    const secondQuiz = randomUUID();
+    const thirdQuiz = randomUUID();
+    const thirdStudent = randomUUID();
+    await database.query('INSERT INTO auth.users(id) VALUES ($1)', [thirdStudent]);
+    for (const id of [secondQuiz, thirdQuiz]) {
+      await database.query(
+        "INSERT INTO quiz_generation_jobs(id,owner_id,study_set_id,difficulty,status,source_ids,"
+          + "storage_tokens,quiz) SELECT $1,owner_id,study_set_id,difficulty,status,source_ids,"
+          + "storage_tokens,quiz FROM quiz_generation_jobs WHERE id=$2", [id, quizId],
+      );
+    }
+    const publications = new Map<string, number>();
+    for (const id of [quizId, secondQuiz, thirdQuiz]) {
+      const publication = await changeQuizPublication(transactional,
+        { owner, setId: studySet, quizId: id }, {
+          action: 'publish', publicationId: null, revision: 0, displayName: 'Student club',
+          hasSharingPermission: true, hasRemovedIdentifiers: true,
+        });
+      assert.ok(publication);
+      publications.set(id, publication.id);
+    }
+    const playable = publicPlayQuiz(quiz);
+    const answers = playable.questions.map(question => ({
+      questionId: question.id, choiceIds: question.correctChoiceIds, response: '',
+      score: question.format === 'short_response' ? 0 : 100,
+    }));
+    async function record(id: string, account: string | null, days: number,
+      completed = true, revoked = false) {
+      await database.query(
+        "INSERT INTO public_quiz_runs(id,quiz_id,publication_id,owner_id,actor_hash,quiz,timed,"
+          + "cursor,answers,started_at,question_started_at,completed_at,revoked_at) "
+          + "VALUES ($1,$2,$3,$4,$5,$6::jsonb,false,$7,$8::jsonb,"
+          + "now()-make_interval(days=>$9)-interval '10 minutes',"
+          + "now()-make_interval(days=>$9)-interval '1 minute',"
+          + "CASE WHEN $10 THEN now()-make_interval(days=>$9) ELSE NULL END,"
+          + "CASE WHEN $11 THEN now() ELSE NULL END)",
+        [randomUUID(), id, publications.get(id) ?? null, account, randomUUID(),
+          JSON.stringify(playable), playable.questions.length - 1, JSON.stringify(answers),
+          days, completed, revoked],
+      );
+    }
+    await record(quizId, owner, 1);
+    await record(quizId, owner, 2);
+    await record(quizId, stranger, 1);
+    await record(secondQuiz, owner, 1);
+    await record(secondQuiz, stranger, 1);
+    for (const account of [owner, stranger, thirdStudent]) await record(thirdQuiz, account, 15);
+    await record(secondQuiz, thirdStudent, 1, false);
+    await record(secondQuiz, thirdStudent, 1, true, true);
+    await record(quizId, thirdStudent, 40);
+    await record(quizId, null, 1);
+    await record(quizId, thirdStudent, -1);
+    await database.query('INSERT INTO quiz_likes(quiz_id,owner_id) VALUES ($1,$2)',
+      [secondQuiz, owner]);
+    await database.query("INSERT INTO quiz_likes(quiz_id,owner_id,liked_at) VALUES ($1,$2,"
+      + "now()-interval '40 days')", [quizId, owner]);
+
+    const read = async (days: number) => {
+      const result = await database.query<{ result: object }>(
+        'SELECT public.read_featured_quizzes($1) AS result', [days]);
+      return featuredQuizzesSchema.parse(result.rows[0].result);
+    };
+    await database.exec('SET ROLE anon');
+    const weekly = await read(7);
+    assert.deepEqual(weekly.map(item => item.id), [secondQuiz, quizId]);
+    assert.deepEqual(weekly.map(item => [item.players, item.likes]), [[2, 1], [2, 0]]);
+    assert.deepEqual(await read(7), weekly);
+    const monthly = await read(30);
+    assert.deepEqual(monthly.map(item => item.id), [thirdQuiz, secondQuiz, quizId]);
+    assert.equal(monthly[0].players, 3);
+    assert.doesNotMatch(JSON.stringify(monthly), /owner_id|actor_hash|answers|sourceId/);
+    await assert.rejects(read(14), { code: '22023' });
+    await database.exec('RESET ROLE');
+    await changeQuizPublication(transactional, { owner, setId: studySet, quizId: secondQuiz }, {
+      action: 'withdraw', publicationId: publications.get(secondQuiz) ?? 0,
+    });
+    assert.deepEqual((await read(7)).map(item => item.id), [quizId]);
   });
 
 test('revises every format while preserving grouping, IDs, and evidence', async context => {

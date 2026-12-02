@@ -150,6 +150,17 @@ async function handleRequest(request, response) {
     else publications.delete(input.quizId);
     return send(response, 200, null);
   }
+  if (url.pathname === '/rest/v1/rpc/read_featured_quizzes') {
+    const input = JSON.parse(await body(request));
+    const items = [...publications].filter(([, publication]) =>
+      input.window_days === 30 ? publication.monthPlayers > 0 : publication.weekPlayers > 0)
+      .map(([id, publication]) => ({ id, ...publication.listing,
+        players: input.window_days === 30 ? publication.monthPlayers : publication.weekPlayers,
+        likes: publication.recentLikes ?? 0,
+      })).sort((left, right) => right.players - left.players || right.likes - left.likes
+        || left.id.localeCompare(right.id)).slice(0, 6);
+    return send(response, 200, items);
+  }
   if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
     const input = JSON.parse(await body(request));
     const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing }))

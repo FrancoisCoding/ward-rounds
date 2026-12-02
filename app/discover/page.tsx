@@ -5,9 +5,10 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
 import { Card, CardContent } from '@/app/components/ui/card';
-import { discoveryFiltersSchema, discoveryResultsSchema, discoveryUrl } from '@/lib/quiz-discovery';
+import { discoveryFiltersSchema, discoveryResultsSchema, discoveryUrl, featuredQuizzesSchema } from '@/lib/quiz-discovery';
 import { publicQuizUrl } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
+import { FeaturedQuizzes } from './featured-quizzes';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
@@ -20,10 +21,18 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
   const parsed = discoveryFiltersSchema.safeParse(await searchParams);
   const filters = parsed.success ? parsed.data : discoveryFiltersSchema.parse({});
   const supabase = await createSupabase();
-  const response = parsed.success && supabase ? await supabase.rpc('search_public_quizzes', {
-    search_text: filters.q, difficulty_filter: filters.difficulty,
-    topic_filter: filters.topic, page_number: filters.page,
-  }) : null;
+  const showFeatured = parsed.success && !filters.q && !filters.difficulty
+    && !filters.topic && filters.page === 1;
+  const [response, featuredResponse] = await Promise.all([
+    parsed.success && supabase ? supabase.rpc('search_public_quizzes', {
+      search_text: filters.q, difficulty_filter: filters.difficulty,
+      topic_filter: filters.topic, page_number: filters.page,
+    }) : null,
+    showFeatured && supabase ? supabase.rpc('read_featured_quizzes', {
+      window_days: filters.period === 'month' ? 30 : 7,
+    }) : null,
+  ]);
+  const featured = featuredQuizzesSchema.safeParse(featuredResponse?.data);
   const results = discoveryResultsSchema.safeParse(response?.data);
   const hasError = !parsed.success || !results.success || Boolean(response?.error);
 
@@ -36,6 +45,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
         <form action="/discover" method="get"
           className="mb-6 grid items-end gap-3 rounded-lg border border-ward-line bg-card p-4
             sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">
+          {filters.period === 'month' && <input type="hidden" name="period" value="month" />}
           <label className="grid gap-1 font-semibold">
             Search quizzes
             <Input name="q" defaultValue={filters.q} maxLength={160} className="min-h-11"
@@ -57,6 +67,10 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
           </label>
           <Button className="min-h-11">Search</Button>
         </form>
+        {showFeatured && (
+          <FeaturedQuizzes filters={filters}
+            quizzes={!featuredResponse?.error && featured.success ? featured.data : null} />
+        )}
         {hasError ? (
           <div role="alert">
             <p>{parsed.success ? 'Could not load quizzes. Please try again.'
