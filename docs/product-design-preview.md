@@ -44,7 +44,7 @@ replaced by product content. The public footer retains the approved policy desti
 ## Component sources and adaptations
 
 - [shadcn/ui](https://github.com/shadcn-ui/ui), MIT: Base Nova Sidebar, Sheet, Tooltip,
-  Separator, and Tabs. Source aliases use existing project utilities and primitives.
+  Separator, Tabs, Dropdown Menu, and Alert Dialog. Source aliases use existing project utilities and primitives.
   Icon placeholders resolve to the existing Lucide family. The drawer breakpoint is 1024px.
   Global keyboard shortcuts and sidebar cookie writes were removed; toggle controls remain
   focusable. Touch-target sizes and mobile navigation labels were adapted.
@@ -56,7 +56,8 @@ replaced by product content. The public footer retains the approved policy desti
   those simulations are not imported. Prototype statuses are explicitly examples.
 - [Aceternity](https://ui.aceternity.com/components/file-upload): free upload interaction and
   footer composition are visual references. No Pro source was copied. Production component
-  integration and its upload-pipeline connection remain a later reviewed slice.
+  integration uses a native file picker and component-local drag/drop handlers on the existing
+  resumable upload pipeline; no motion or dropzone dependency is added.
 - Manrope: SIL Open Font License, distributed with the font package.
 
 The shadcn source license is retained in `docs/licenses/shadcn-ui.txt`. No new tracking service,
@@ -90,10 +91,28 @@ API ownership checks and session-refresh middleware remain in place.
 ## Remaining spec work
 
 - Complete the overview's saved-attempt resume and recent-work summaries.
-- Replace generation/action walls with truthful expandable task rows and contextual menus.
-- Refresh the real upload surface while preserving resumable uploads and source references.
 - Apply NumberFlow to saved quiz points, disclosed streaks, recall counts, and likes.
 - Add owner-scoped, complete-window comparable history and accessible progress charts.
 - Finish focus-mode navigation and the remaining cross-surface styling and acceptance checks.
 
 Issue #45 stays open until these requirements and their acceptance checks are complete.
+
+## Generation tasks and file uploads
+
+Quiz history uses compact rows for the backend's queued, processing, completed, failed, and
+cancelled states. Expandable details expose saved timestamps and request IDs, without fabricated
+substeps, percentages, or estimates. Retry, cancel, and delete use shadcn menus; deletion uses a
+focus-managed Alert Dialog with the safe action focused first. The original request identities,
+recovery thresholds, selected sources, difficulty, and deletion semantics remain unchanged.
+
+The upload surface supports one file at a time through browsing or local drop events. It validates
+file type, nonempty content, and the existing 50 MB limit before submission, displays the chosen
+file with size and removal, and retains it after failure. Retry keeps the original upload ID and
+resumes the existing transfer or skips an already-stored file. Progress percentages come from
+actual transfer callbacks; source processing is indeterminate after transfer completion. Source
+replacement, rename, selection, and slide/page references remain unchanged. Native file input
+resets and focus use its element ref; no document/window interaction handlers are added.
+
+Aceternity's free upload composition and Beautiful UI's compact task/detail presentation are
+visual references. Their demonstration timers, simulated work stages, and additional runtime
+libraries are not copied. The new shadcn primitives retain the existing MIT attribution.
