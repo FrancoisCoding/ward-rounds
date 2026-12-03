@@ -95,6 +95,9 @@ export async function queueActivity(
       }
       return { id: saved.id };
     }
+    if (input.kind === 'scenario') {
+      throw new ActivityError('Patient cases are included in medium and hard quizzes. Generate a quiz instead.', 400);
+    }
     const recent = await connection.query<{ count: number }>(
       `SELECT count(*)::int AS count
       FROM public.study_activities WHERE owner_id=$1

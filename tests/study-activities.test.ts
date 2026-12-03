@@ -540,6 +540,8 @@ test('activity queue scopes sources to their owner and reuses matching request I
       excludeTerms: [],
     };
     const queued = await queueActivity(f.transactional, owner, setId, input);
+    await assert.rejects(queueActivity(f.transactional, owner, setId,
+      { ...input, requestId: randomUUID(), kind: 'scenario' }), /included in medium and hard quizzes/);
     assert.deepEqual(await queueActivity(f.transactional, owner, setId, input), queued);
     await assert.rejects(queueActivity(f.transactional, stranger, setId, input), /not found/);
     await assert.rejects(

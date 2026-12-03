@@ -8,8 +8,8 @@ import { privateMetadata } from '@/app/site-metadata';
 import { ActivityLibrary } from './workspace';
 
 export const metadata = privateMetadata(
-  'Patient scenarios and vocabulary',
-  'Practice linked patient cases and review source-grounded vocabulary.',
+  'Vocabulary and study history',
+  'Build source-grounded vocabulary and revisit earlier patient scenarios.',
 );
 
 /** Open the private study activity library for a selected course. */
@@ -38,7 +38,7 @@ export default async function ActivitiesPage({
         <ActivityProvider>
           <ActivityLibrary
             setId={setId}
-            initialKind={kind === 'vocabulary' ? 'vocabulary' : 'scenario'}
+            initialKind={kind === 'scenario' ? 'scenario' : 'vocabulary'}
           />
         </ActivityProvider>
       </main>

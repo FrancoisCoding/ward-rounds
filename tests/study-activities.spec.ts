@@ -307,11 +307,12 @@ test('the activity library shows generation progress and opens the generated act
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const f = fixture();
   f.detail.study_set_id = set.id;
+  f.detail.kind = 'vocabulary';
   let status = '';
   await page.route('**/api/study-sets/' + set.id + '/activities**', async (route) => {
     if (route.request().method() === 'POST') {
       const input = activityInputSchema.parse(route.request().postDataJSON());
-      expect(input.kind).toBe('scenario');
+      expect(input.kind).toBe('vocabulary');
       status = 'queued';
       return route.fulfill({ status: 202, json: { id: f.id } });
     }
@@ -323,7 +324,11 @@ test('the activity library shows generation progress and opens the generated act
     route.fulfill({ json: f.detail }),
   );
   await page.goto('/study/sets/' + set.id + '/activities');
-  await page.getByRole('button', { name: 'Generate patient scenarios', exact: true }).click();
+  await page.getByRole('button', { name: 'Scenario history', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Generate patient scenarios', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Patient scenario history', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Vocabulary', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate vocabulary', exact: true }).click();
   await expect(page.getByText('Queued for generation', { exact: true })).toBeVisible();
   status = 'completed';
   await page.getByRole('link', { name: 'Open activity', exact: true }).click();

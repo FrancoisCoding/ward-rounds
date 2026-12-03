@@ -53,6 +53,7 @@ const question = z.object({
 const linkedItem = question.omit({ caseStudy: true }).extend({ update: paragraph.nullish() });
 const linkedCase = caseStudy.omit({ id: true, position: true, update: true }).extend({
   items: z.array(linkedItem).min(2).max(3),
+  diagnosisKind: z.enum(['medical_condition', 'nursing_diagnosis']).nullish(),
 });
 const output = z.object({
   title,
@@ -116,7 +117,7 @@ function withGrounding<T, U>(items: T[], verify: (item: T) => U) {
 }
 
 function validateQuiz(raw: z.infer<typeof batchOutput>, model: string,
-  sources: IGenerationSource[]): IGeneratedQuiz {
+  sources: IGenerationSource[], difficulty: TDifficulty): IGeneratedQuiz {
   const byId = new Map(sources.map((source, index) => [source.id, { source, index }]));
   const sourceLocation = (location: z.infer<typeof locator>) => {
     const match = byId.get(location.sourceId);
@@ -196,19 +197,29 @@ function validateQuiz(raw: z.infer<typeof batchOutput>, model: string,
     return { item, sourceIndex: first.index, position: first.section.position, textOffset };
   }
 
-  const standalone = collectVerified(raw.questions, question);
-  const parsedCases = collectVerified(raw.cases, linkedCase);
+  const standalone = collectVerified(raw.questions, question).filter(({ value }) => !value.caseStudy);
+  const parsedCases = difficulty === 'easy' ? [] : collectVerified(raw.cases, linkedCase)
+    .filter(({ value }) => value.items.length === 3 && value.diagnosisKind
+      && !/\b(?:MRN|medical record number)\s*[:#]|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(JSON.stringify(value)));
   const linked = parsedCases.flatMap(({ value, index }) =>
     value.items.map(({ update, ...item }, position) => ({
       ...item, originalPrompt: null, originalOrder: null, caseStudy: {
-        id: `linked-${index + 1}`, position: position + 1, title: value.title,
+        id: `linked-${index + 1}`, position: position + 1, title: 'Fictional patient case',
         assessment: value.assessment, notes: value.notes, update,
       },
     })));
+  const caseKinds = new Map(parsedCases.map(({ value, index }) => [`linked-${index + 1}`, value.diagnosisKind]));
   const candidates = withGrounding([
     ...standalone,
     ...linked.map((value, index) => ({ value, index: raw.questions.length + index })),
   ], ({ value, index }) => validateQuestion(value, index));
+  candidates.forEach(({ item }) => {
+    if (item.caseStudy) {
+      item.skill = ['Prioritize action', 'Identify diagnosis', 'Plan continued care'][item.caseStudy.position - 1];
+      item.caseStudy = { ...item.caseStudy, feedbackVersion: 1,
+        diagnosisKind: caseKinds.get(item.caseStudy.id) ?? undefined };
+    }
+  });
   const invalid = invalidCases(candidates.map(({ item }) => item));
   const verified = candidates.filter(({ item }) => !item.caseStudy || !invalid.has(item.caseStudy.id));
   if (!verified.length) throw new QuizQualityError('No verified questions.');
@@ -278,9 +289,12 @@ const instructions = [
   'one likely condition or nursing diagnosis, two interventions, and two evaluations.',
   'Give each group at least one distractor. For grouped items leave top-level choices and',
   'correctChoices empty. Leave rubric empty for every item. Write concise rationales and tips.',
-  'Write standalone items in questions. If the extract includes a patient scenario or a sequence',
-  'of care, put at least one linked case in cases. Give it one shared title, assessment and nursing',
-  'notes, followed by two or three items in timeline order. Use an update on a later item only',
+  'Write standalone items in questions. For medium and hard, create at least one case when',
+  'the material supports a complete three-stage clinical sequence. Set diagnosisKind to',
+  'medical_condition or nursing_diagnosis. Include exactly three items: priority action,',
+  'diagnosis, then continued care. For easy, return cases: []. Use fictional patient charts;',
+  'do not include identifiers or invent clinical thresholds, doses, or findings. Label invented',
+  'nonclinical background as fictional. Keep diagnoses out of case titles. Use later updates only',
   'for newly revealed chart information. Keep the shared chart free of later findings or answers.',
   'Ground each item individually and count case items toward the total. Use [] for cases only',
   'when the source cannot support linked decisions. Never guess absent clinical facts.',
@@ -321,6 +335,7 @@ interface IGenerationOptions {
   fetcher?: typeof fetch;
   compact?: boolean;
   adaptive?: IAdaptiveQuizContext | null;
+  caseOnly?: boolean;
 }
 
 async function generateQuizBatch(options: IGenerationOptions, target: number, isBatched: boolean,
@@ -340,6 +355,10 @@ async function generateQuizBatch(options: IGenerationOptions, target: number, is
     + JSON.stringify({ focus: adaptive.focus, previousPrompts: adaptive.previousPrompts })
     : '';
   const concise = options.compact ? '\nUse one short evidence quote and a one-sentence rationale.' : '';
+  const caseInstruction = options.caseOnly
+    ? '\nReturn one complete three-stage case and an empty questions array. If unsupported, return cases: [].'
+    : difficulty === 'easy' ? '\nNo multi-stage cases at easy difficulty.'
+      : '\nInclude a complete priority action, diagnosis, continued-care case if all stages have evidence.';
   const allowed = `Difficulty: ${difficulty}. ${reasoning[difficulty]} `
     + `Available formats: ${generatedFormats.join(', ')}.`;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -349,7 +368,7 @@ async function generateQuizBatch(options: IGenerationOptions, target: number, is
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: 'user', parts: [...parts,
-        { text: `${allowed}\n${budget}${focus}${concise}${retryInstructions}` }] }],
+        { text: `${allowed}\n${budget}${focus}${concise}${caseInstruction}${retryInstructions}` }] }],
       generationConfig: {
         responseMimeType: 'application/json',
         responseJsonSchema: providerSchema(),
@@ -389,11 +408,14 @@ async function generateQuizBatch(options: IGenerationOptions, target: number, is
     throw new QuizQualityError('Gemini returned unreadable JSON.');
   }
   if (!parsed.success) throw new QuizQualityError('Gemini returned an invalid quiz structure.');
-  const verified = validateQuiz(parsed.data, model, sources);
+  const verified = validateQuiz(parsed.data, model, sources, difficulty);
   if (!adaptive) return verified;
   const previous = new Set(adaptive.previousPrompts.map(normalized));
+  const excludedCases = new Set(verified.questions.filter(item => item.originalPrompt
+    || previous.has(normalized(item.prompt))).flatMap(item => item.caseStudy?.id ?? []));
   const questions = verified.questions.filter(item => !item.originalPrompt
-    && !previous.has(normalized(item.prompt)));
+    && !previous.has(normalized(item.prompt))
+    && (!item.caseStudy || !excludedCases.has(item.caseStudy.id)));
   if (!questions.length) throw new QuizQualityError('No fresh verified questions.');
   return { ...verified, questions };
 }
@@ -443,14 +465,36 @@ export async function generateQuiz(options: IGenerationOptions): Promise<IGenera
     });
   }
   const completed = drafts.flat();
+  if (options.difficulty !== 'easy' && !completed.some(batch => batch.questions.some(item => item.caseStudy))) {
+    try {
+      const caseBatch = await generateQuizBatch({ ...options, sources: batches[0], compact: true,
+        caseOnly: true }, 3, true);
+      if (caseBatch.questions.some(item => item.caseStudy)) completed.push(caseBatch);
+    } catch (error) {
+      if (!(error instanceof QuizQualityError) && !(error instanceof GeminiRequestError)
+        && !(error instanceof Error && isTemporaryGeminiError(error))) throw error;
+    }
+  }
 
   const questions: IQuizQuestion[] = [];
   const objectives: IGeneratedQuiz['objectives'] = [];
   const knownPrompts = new Map<string, string>();
   const notes = new Set(completed.flatMap(batch => batch.coverageNotes ?? []));
+  const reserveCase = options.difficulty !== 'easy'
+    && completed.some(batch => batch.questions.some(item => item.caseStudy));
   for (const [batchIndex, batch] of completed.entries()) {
     const ids = new Map<string, string>();
-    for (const item of batch.questions) {
+    const processedCases = new Set<string>();
+    for (const first of batch.questions) {
+      if (first.caseStudy && processedCases.has(first.caseStudy.id)) continue;
+      const unit = first.caseStudy
+        ? batch.questions.filter(item => item.caseStudy?.id === first.caseStudy?.id) : [first];
+      if (first.caseStudy) processedCases.add(first.caseStudy.id);
+      if (unit.length > 1 && (unit.some(item => knownPrompts.has(normalized(item.prompt)))
+        || questions.length + unit.length > maximum)) continue;
+      if (!first.caseStudy && reserveCase && !questions.some(item => item.caseStudy)
+        && questions.length >= maximum - 3 && !first.originalPrompt) continue;
+      for (const item of unit) {
       const key = normalized(item.prompt);
       const id = knownPrompts.get(key) ?? `question-${questions.length + 1}`;
       if (!knownPrompts.has(key) && questions.length >= maximum) continue;
@@ -459,6 +503,7 @@ export async function generateQuiz(options: IGenerationOptions): Promise<IGenera
       knownPrompts.set(key, id);
       questions.push({ ...item, id, caseStudy: item.caseStudy
         ? { ...item.caseStudy, id: `case-${batchIndex + 1}-${item.caseStudy.id}` } : undefined });
+      }
     }
     objectives.push(...batch.objectives.map(item => ({
       ...item, questionIds: [...new Set(item.questionIds.flatMap(id => ids.get(id) ?? []))],
@@ -483,7 +528,9 @@ export async function generateQuiz(options: IGenerationOptions): Promise<IGenera
   const included = new Set(published.map(item => item.format));
   if (!included.has('cloze')) notes.add('No dropdown-cloze items could be verified.');
   if (!included.has('bow_tie')) notes.add('No bow-tie items could be verified.');
-  if (!published.some(item => item.caseStudy)) notes.add('No linked case study could be verified.');
+  if (options.difficulty !== 'easy' && !published.some(item => item.caseStudy)) {
+    notes.add('No complete three-stage patient case could be verified from the selected material.');
+  }
   const quizTitle = batches.length === 1 ? completed[0].title
     : sources.length === 1 ? sources[0].title : 'Study set practice quiz';
   return {
