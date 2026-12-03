@@ -1,9 +1,7 @@
 import Link from 'next/link';
-import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardContent } from '@/app/components/ui/card';
 import { discoveryUrl, type TDiscoveryFilters, type TFeaturedQuizzes } from '@/lib/quiz-discovery';
-import { publicQuizUrl } from '@/lib/quiz-publication';
+import { QuizDiscoveryCard } from './quiz-discovery-card';
 
 interface IFeaturedQuizzesProps {
   filters: TDiscoveryFilters;
@@ -47,27 +45,7 @@ export function FeaturedQuizzes({ filters, quizzes }: IFeaturedQuizzesProps) {
         <ol className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {quizzes.map(quiz => (
             <li key={quiz.id} className="min-w-0">
-              <Card className="h-full border-primary/30 bg-ward-mint">
-                <CardContent className="flex h-full flex-col">
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <Badge variant="outline" className="capitalize">{quiz.difficulty}</Badge>
-                    <Badge variant="outline">{quiz.questionCount} questions</Badge>
-                  </div>
-                  <h3 className="mb-2 wrap-anywhere text-xl">
-                    <Link href={publicQuizUrl(quiz.id)} prefetch={false}
-                      className="underline-offset-4 hover:underline">{quiz.title}</Link>
-                  </h3>
-                  <p className="wrap-anywhere text-sm text-ward-muted">By {quiz.displayName}</p>
-                  {quiz.description && <p className="line-clamp-2 wrap-anywhere">{quiz.description}</p>}
-                  <p className="mt-auto text-sm">
-                    <strong>{quiz.players}</strong> {quiz.players === 1 ? 'student' : 'students'}
-                    {' completed · '}<strong>{quiz.likes}</strong> {quiz.likes === 1 ? 'like' : 'likes'}
-                  </p>
-                  <Button asChild variant="outline" className="min-h-11">
-                    <Link href={publicQuizUrl(quiz.id)} prefetch={false}>View featured quiz</Link>
-                  </Button>
-                </CardContent>
-              </Card>
+              <QuizDiscoveryCard quiz={quiz} players={quiz.players} />
             </li>
           ))}
         </ol>

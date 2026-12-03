@@ -15,7 +15,7 @@ test('switches Featured periods and keeps search results focused', async ({ page
       status: { id: 1, privateRevision: 0, displayName: 'Study club' },
       listing: { title, description: 'Review clinical cues.', topic: 'Assessment', tags: [],
         difficulty: 'medium', questionCount: 8, displayName: 'Study club' },
-      weekPlayers, monthPlayers, recentLikes: 1,
+      weekPlayers, monthPlayers, recentLikes: 1, totalLikes: 7,
     } } });
     expect(seeded.ok()).toBe(true);
   }
@@ -25,6 +25,8 @@ test('switches Featured periods and keeps search results focused', async ({ page
     await expect(featured.getByRole('link', { name: 'This Week', exact: true }))
       .toHaveAttribute('aria-current', 'page');
     await expect(featured.getByRole('link', { name: weeklyTitle, exact: true })).toBeVisible();
+    await expect(featured.getByRole('link', { name: weeklyTitle, exact: true })).toContainText('7 likes');
+    await expect(featured.getByRole('link', { name: 'View featured quiz' })).toHaveCount(0);
     await expect(featured.getByRole('link', { name: monthlyTitle, exact: true })).toHaveCount(0);
     await featured.getByRole('link', { name: 'This Month', exact: true }).click();
     await expect(page).toHaveURL(/period=month/);

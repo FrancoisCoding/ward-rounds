@@ -1,14 +1,13 @@
 import Link from 'next/link';
 import { SiteHeader } from '@/app/components/site-header';
-import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { discoveryFiltersSchema, discoveryResultsSchema, discoveryUrl, featuredQuizzesSchema } from '@/lib/quiz-discovery';
-import { publicQuizUrl } from '@/lib/quiz-publication';
 import { createSupabase } from '@/lib/server/supabase';
 import { FeaturedQuizzes } from './featured-quizzes';
+import { QuizDiscoveryCard } from './quiz-discovery-card';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
@@ -91,24 +90,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
             )}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {results.data.items.map(quiz => (
-                <Card key={quiz.id} className="min-w-0">
-                  <CardContent className="flex h-full flex-col">
-                    <div className="mb-3 flex flex-wrap gap-2">
-                      <Badge variant="secondary" className="capitalize">{quiz.difficulty}</Badge>
-                      <Badge variant="outline">{quiz.questionCount} questions</Badge>
-                    </div>
-                    <h2 className="wrap-anywhere text-2xl">
-                      <Link href={publicQuizUrl(quiz.id)} prefetch={false}
-                        className="underline-offset-4 hover:underline">{quiz.title}</Link>
-                    </h2>
-                    <p className="wrap-anywhere text-sm text-ward-muted">By {quiz.displayName}</p>
-                    {quiz.description && <p className="line-clamp-3 wrap-anywhere">{quiz.description}</p>}
-                    {quiz.topic && <p className="wrap-anywhere text-sm">{quiz.topic}</p>}
-                    <Button asChild variant="outline" className="mt-auto min-h-11">
-                      <Link href={publicQuizUrl(quiz.id)} prefetch={false}>View quiz</Link>
-                    </Button>
-                  </CardContent>
-                </Card>
+                <QuizDiscoveryCard key={quiz.id} quiz={quiz} />
               ))}
             </div>
             <nav aria-label="Search result pages" className="mt-6 flex items-center gap-3">

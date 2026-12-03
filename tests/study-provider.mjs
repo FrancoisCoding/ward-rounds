@@ -163,14 +163,16 @@ async function handleRequest(request, response) {
       input.window_days === 30 ? publication.monthPlayers > 0 : publication.weekPlayers > 0)
       .map(([id, publication]) => ({ id, ...publication.listing,
         players: input.window_days === 30 ? publication.monthPlayers : publication.weekPlayers,
-        likes: publication.recentLikes ?? 0,
-      })).sort((left, right) => right.players - left.players || right.likes - left.likes
+        likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0,
+        windowLikes: publication.recentLikes ?? 0,
+      })).sort((left, right) => right.players - left.players || right.windowLikes - left.windowLikes
         || left.id.localeCompare(right.id)).slice(0, 6);
     return send(response, 200, items);
   }
   if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
     const input = JSON.parse(await body(request));
-    const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing }))
+    const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing,
+      likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0 }))
       .filter(quiz => (!input.search_text || quiz.title.toLowerCase()
         .includes(input.search_text.toLowerCase()))
         && (!input.difficulty_filter || quiz.difficulty === input.difficulty_filter)

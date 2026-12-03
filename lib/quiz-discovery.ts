@@ -10,13 +10,17 @@ export const discoveryFiltersSchema = z.object({
 });
 export type TDiscoveryFilters = z.infer<typeof discoveryFiltersSchema>;
 
+export const discoveryQuizSchema = publicQuizSchema.extend({
+  id: z.uuid(), likes: z.number().int().nonnegative(),
+});
+export type TDiscoveryQuiz = z.infer<typeof discoveryQuizSchema>;
 export const discoveryResultsSchema = z.object({
   total: z.number().int().nonnegative(),
-  items: z.array(publicQuizSchema.extend({ id: z.uuid() })).max(12),
+  items: z.array(discoveryQuizSchema).max(12),
 });
 
-export const featuredQuizzesSchema = z.array(publicQuizSchema.extend({
-  id: z.uuid(), players: z.number().int().positive(), likes: z.number().int().nonnegative(),
+export const featuredQuizzesSchema = z.array(discoveryQuizSchema.extend({
+  players: z.number().int().positive(),
 })).max(6);
 export type TFeaturedQuizzes = z.infer<typeof featuredQuizzesSchema>;
 
