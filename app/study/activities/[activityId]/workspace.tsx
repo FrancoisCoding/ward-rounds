@@ -211,6 +211,7 @@ function ActivityControls({
   const moreRequest = useRef(crypto.randomUUID());
   const router = useRouter();
   const change = useMutation({
+    onError: (error) => toast.error(error.message),
     mutationFn: (action: TActivityAction) =>
       send(endpoint, z.object({ saved: z.boolean() }), json('POST', action)),
     onSuccess: (_, action) => {
@@ -221,6 +222,7 @@ function ActivityControls({
     },
   });
   const more = useMutation({
+    onError: (error) => toast.error(error.message),
     mutationFn: () =>
       send(
         '/api/study-sets/' + detail.study_set_id + '/activities',
@@ -237,6 +239,7 @@ function ActivityControls({
     onSuccess: (value) => router.push('/study/activities/' + value.id),
   });
   const exportDeck = useMutation({
+    onError: (error) => toast.error(error.message),
     mutationFn: async () => {
       const response = await fetch(endpoint + '?export=anki', { cache: 'no-store' });
       if (!response.ok) throw new Error('Could not export this deck. Try again.');

@@ -363,6 +363,35 @@ test('all vocabulary prompts are visible and ungraded previews preserve the reve
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
 });
 
+test('closing deck options preserves a continuation retry and reports its failure', async ({ page }) => {
+  await signIn(page);
+  const f = fixture();
+  f.detail.kind = 'vocabulary';
+  const requests: string[] = [];
+  let releaseFailure: () => void = () => {};
+  const failureReady = new Promise<void>(resolve => { releaseFailure = resolve; });
+  await page.route('**/api/study-activities/' + f.id + '**', route =>
+    route.fulfill({ json: f.detail }));
+  await page.route('**/api/study-sets/' + f.setId + '/activities', async route => {
+    const input = activityInputSchema.parse(route.request().postDataJSON());
+    requests.push(input.requestId);
+    if (requests.length === 1) await failureReady;
+    await route.fulfill({ status: 503, json: { error: 'Could not queue more concepts. Retry safely.' } });
+  });
+  await page.goto('/study/activities/' + f.id);
+  await page.getByRole('button', { name: 'Deck options', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate remaining concepts', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Queueing…', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Close deck options' }).click();
+  releaseFailure();
+  await expect(page.getByRole('region', { name: 'Notifications alt+T' }).getByText('Could not queue more concepts. Retry safely.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Flip to reveal answer for Assessment', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Deck options', exact: true }).click();
+  await page.getByRole('button', { name: 'Generate remaining concepts', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toBe(requests[0]);
+});
+
 test('the activity library shows generation progress and opens the generated activity', async ({
   page,
 }) => {
