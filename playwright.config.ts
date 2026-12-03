@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const serverMode = process.env.CI || process.env.WARD_ROUNDS_TEST_PRODUCTION === '1'
+  ? 'start' : 'dev';
+
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
@@ -21,7 +24,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: 'node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3141',
+      command: `node node_modules/next/dist/bin/next ${serverMode} --hostname 127.0.0.1 --port 3141`,
       url: 'http://127.0.0.1:3141',
       env: {
         QUIZ_RUNNER: 'standalone',
