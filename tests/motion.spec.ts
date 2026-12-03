@@ -96,8 +96,8 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
     );
   }, key);
   await page.goto('/sample');
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await page.clock.install({ time: new Date('2033-01-01T12:00:00Z') });
+  await page.clock.pauseAt(new Date('2033-01-01T12:01:00Z'));
   for (const answer of ['Assess breathing', 'New confusion']) {
     if (answer === 'Assess breathing')
       await page.getByRole('radio', { name: /Assess breathing/ }).check();
