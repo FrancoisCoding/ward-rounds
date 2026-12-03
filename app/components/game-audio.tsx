@@ -41,7 +41,6 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaults);
   const [isReady, setReady] = useState(false);
   const [isUnavailable, setUnavailable] = useState(false);
-  const [hasStarted, setStarted] = useState(false);
   const preferencesRef = useRef(defaults);
   const engine = useRef<ReturnType<typeof createGameAudio> | null>(null);
   const activity = useRef({ active: false, ticking: false });
@@ -67,7 +66,6 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
 
   const begin = useCallback(() => {
     hasStartedRef.current = true;
-    setStarted(true);
     if (preferencesRef.current.muted) return;
     try {
       if (!engine.current) engine.current = createGameAudio(() => setUnavailable(true));
@@ -163,11 +161,9 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
             </Button>
           </p>
         ) : (
-          !hasStarted && (
-            <p className="mb-0 text-xs text-muted-foreground">
-              Quiet music and feedback begin when you start or answer. Ticking is optional.
-            </p>
-          )
+          <p className="mb-0 text-xs text-muted-foreground">
+            Quiet music and feedback begin when you start or answer. Ticking is optional.
+          </p>
         )}
       </section>
       {children}

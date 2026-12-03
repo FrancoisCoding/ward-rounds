@@ -356,6 +356,12 @@ test('all vocabulary prompts are visible and ungraded previews preserve the reve
   await page.getByRole('button', { name: 'Return to review' }).click();
   await expect(page.getByRole('button', { name: 'Answer: Gather and interpret findings. Flip back to the prompt.', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toBeVisible();
+  const motion = page.getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('group', { name: 'Motion settings' });
+  await motion.getByText('Motion:', { exact: false }).click();
+  await motion.getByRole('radio', { name: 'Motion off', exact: true }).check();
+  await motion.getByText('Motion:', { exact: false }).click();
+  await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toBeVisible();
   expect(reveals).toBe(1);
   expect(ratings).toBe(0);
   expect(await page.locator('.flashcard-face').evaluate((element) => getComputedStyle(element).animationName)).toBe('none');

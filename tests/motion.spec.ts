@@ -3,10 +3,13 @@ import { expect, test } from '@playwright/test';
 
 const key = 'ward-rounds-motion-v1';
 
-test('motion follows the device, persists explicit choices, and controls loading accents', async ({ page }) => {
+test('motion follows the device, persists explicit choices, and controls loading accents', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const controls = page.getByRole('navigation', { name: 'Main navigation' })
+  const controls = page
+    .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('group', { name: 'Motion settings' });
   await controls.getByText('Motion:', { exact: false }).click();
   await expect(controls.getByRole('radio', { name: 'Reduced motion', exact: true })).toBeChecked();
@@ -15,15 +18,22 @@ test('motion follows the device, persists explicit choices, and controls loading
   await controls.getByText('Motion:', { exact: false }).click();
   await expect(controls.getByRole('radio', { name: 'Full motion', exact: true })).toBeChecked();
   await controls.getByRole('radio', { name: 'Motion off', exact: true }).check();
-  await expect.poll(() => page.evaluate(value => localStorage.getItem(value), key)).toBe('off');
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await expect.poll(() => page.evaluate((value) => localStorage.getItem(value), key)).toBe('off');
   await controls.getByRole('button', { name: 'Use device preference' }).click();
   await expect(controls.getByRole('radio', { name: 'Reduced motion', exact: true })).toBeChecked();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(controls.getByRole('radio', { name: 'Full motion', exact: true })).toBeChecked();
   const quizId = '60000000-0000-4000-8000-000000000001';
   let release: () => void = () => {};
-  const waiting = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/api/quizzes/' + quizId + '/wards', async route => {
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/quizzes/' + quizId + '/wards', async (route) => {
     await waiting;
     await route.fulfill({ status: 503, json: { error: 'Test loading complete.' } });
   });
@@ -31,23 +41,38 @@ test('motion follows the device, persists explicit choices, and controls loading
     await page.goto('/solo?quizId=' + quizId);
     const loading = page.getByRole('status').filter({ hasText: 'Loading your ward' });
     await expect(loading).toBeVisible();
-    await expect.poll(() => loading.evaluate(element => element.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+    await expect
+      .poll(() => loading.evaluate((element) => element.getAnimations({ subtree: true }).length))
+      .toBeGreaterThan(0);
     await controls.getByText('Motion:', { exact: false }).click();
     await controls.getByRole('radio', { name: 'Motion off', exact: true }).check();
-    await expect.poll(() => loading.evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
-    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
-  } finally { release(); }
+    await expect
+      .poll(() => loading.evaluate((element) => element.getAnimations({ subtree: true }).length))
+      .toBe(0);
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
+    ).toEqual([]);
+  } finally {
+    release();
+  }
 });
 
-test('invalid or restricted device storage never prevents motion controls or study navigation', async ({ page }) => {
-  await page.addInitScript(value => {
+test('invalid or restricted device storage never prevents motion controls or study navigation', async ({
+  page,
+}) => {
+  await page.addInitScript((value) => {
     localStorage.setItem(value, 'invalid-mode');
-    Storage.prototype.setItem = () => { throw new Error('Device storage unavailable'); };
-    Storage.prototype.removeItem = () => { throw new Error('Device storage unavailable'); };
+    Storage.prototype.setItem = () => {
+      throw new Error('Device storage unavailable');
+    };
+    Storage.prototype.removeItem = () => {
+      throw new Error('Device storage unavailable');
+    };
   }, key);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const controls = page.getByRole('navigation', { name: 'Main navigation' })
+  const controls = page
+    .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('group', { name: 'Motion settings' });
   await controls.getByText('Motion:', { exact: false }).click();
   await expect(controls.getByRole('radio', { name: 'Reduced motion' })).toBeChecked();
@@ -60,19 +85,27 @@ test('invalid or restricted device storage never prevents motion controls or stu
   await expect(game.getByRole('radio', { name: 'Motion off' })).toBeChecked();
 });
 
-test('quiz effects acknowledge saved results, preserve case secrecy, and leave explanations usable when off', async ({ page }, testInfo) => {
-  await page.addInitScript(value => {
+test('quiz effects acknowledge saved results, preserve case secrecy, and leave explanations usable when off', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript((value) => {
     localStorage.setItem(value, 'full');
-    localStorage.setItem('ward-rounds-audio-v1', JSON.stringify({ muted: true, ticking: false, volume: 25 }));
+    localStorage.setItem(
+      'ward-rounds-audio-v1',
+      JSON.stringify({ muted: true, ticking: false, volume: 25 }),
+    );
   }, key);
   await page.goto('/sample');
   await page.clock.install();
   await page.clock.pauseAt(new Date());
   for (const answer of ['Assess breathing', 'New confusion']) {
-    if (answer === 'Assess breathing') await page.getByRole('radio', { name: /Assess breathing/ }).check();
+    if (answer === 'Assess breathing')
+      await page.getByRole('radio', { name: /Assess breathing/ }).check();
     else {
       await page.getByRole('checkbox', { name: 'New confusion', exact: true }).check();
-      await page.getByRole('checkbox', { name: 'Sudden difficulty breathing', exact: true }).check();
+      await page
+        .getByRole('checkbox', { name: 'Sudden difficulty breathing', exact: true })
+        .check();
     }
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Saved answer progress' })).toBeVisible();
@@ -85,12 +118,18 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
     await expect(page.getByText('+100 points ↑', { exact: true })).toHaveCount(0);
     if (answer === 'New confusion') {
       await expect(page.getByText('2 correct answers in a row', { exact: true })).toBeVisible();
-      await page.screenshot({ path: 'test-results/medical-feedback-' + testInfo.project.name + '.png', fullPage: true });
+      await page.screenshot({
+        path: 'test-results/medical-feedback-' + testInfo.project.name + '.png',
+        fullPage: true,
+      });
     }
     await page.getByRole('button', { name: 'Next question', exact: true }).click();
   }
   await page.clock.resume();
-  for (const [blank, value] of [[1, 'Oxygen saturation'], [2, 'Baseline findings']] as const) {
+  for (const [blank, value] of [
+    [1, 'Oxygen saturation'],
+    [2, 'Baseline findings'],
+  ] as const) {
     await page.getByRole('combobox', { name: 'Blank ' + blank, exact: true }).click();
     await page.getByRole('option', { name: value, exact: true }).click();
   }
@@ -104,7 +143,12 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   await game.getByText('Motion:', { exact: false }).click();
   await page.getByRole('button', { name: 'Continue case' }).click();
   await page.getByRole('radio', { name: 'Ineffective breathing pattern' }).check();
-  for (const name of ['Stay with the patient', 'Escalate the change promptly', 'Breathing effort', 'Oxygen saturation trend']) {
+  for (const name of [
+    'Stay with the patient',
+    'Escalate the change promptly',
+    'Breathing effort',
+    'Oxygen saturation trend',
+  ]) {
     await page.getByRole('checkbox', { name, exact: true }).check();
   }
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
@@ -115,9 +159,15 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   await expect(page.getByRole('heading', { name: 'Case review', exact: true })).toBeVisible();
   await expect(page.getByText('5 correct answers in a row', { exact: true })).toBeVisible();
   const review = page.getByRole('region', { name: 'Case review', exact: true });
-  expect(await review.evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
-  await expect(review.getByRole('button', { name: 'Replay explanation', exact: true })).toHaveCount(3);
-  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
+  expect(await review.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(
+    0,
+  );
+  await expect(review.getByRole('button', { name: 'Replay explanation', exact: true })).toHaveCount(
+    3,
+  );
+  expect(
+    (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
+  ).toEqual([]);
   await page.getByRole('button', { name: 'See results', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
 });

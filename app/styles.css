@@ -378,8 +378,9 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
   .overview { flex-direction: column; align-items: flex-start; }
 }
 
-[data-motion='off'] *, [data-motion='off'] *::before, [data-motion='off'] *::after,
-[data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after {
+body:has(> [data-motion='off']) *, body:has(> [data-motion='off']) *::before,
+body:has(> [data-motion='off']) *::after, body:has(> [data-motion='reduced']) *,
+body:has(> [data-motion='reduced']) *::before, body:has(> [data-motion='reduced']) *::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;

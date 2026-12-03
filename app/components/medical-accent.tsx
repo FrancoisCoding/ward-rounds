@@ -28,22 +28,47 @@ export function MedicalAccent({ kind = 'site', isEnabled = true }: IMedicalAccen
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={surface} aria-hidden="true" data-accent={kind}
+    <div
+      ref={surface}
+      aria-hidden="true"
+      data-accent={kind}
       data-playing={canPlay}
-      onAnimationEnd={event => {
+      onAnimationEnd={(event) => {
         if (event.animationName === 'medical-trace') setPlayed(true);
       }}
-      className="medical-accent pointer-events-none relative isolate h-12 w-full overflow-hidden text-primary">
+      className="medical-accent pointer-events-none relative isolate h-12 w-full overflow-hidden text-primary"
+    >
       <svg viewBox="0 0 360 48" fill="none" className="h-full w-full" focusable="false">
-        <path d="M8 26H112L126 21L139 31L152 8L166 41L180 18L193 26H352"
-          stroke="currentColor" strokeWidth="2" strokeLinecap="round" pathLength="1"
-          className="medical-trace" />
-        {kind === 'complete' && <circle cx="180" cy="24" r="19" stroke="currentColor"
-          strokeWidth="1.5" className="medical-spark" />}
-        {(kind === 'reward' || kind === 'complete') && [40, 85, 275, 320].map((x, index) => (
-          <circle key={x} cx={x} cy={index % 2 ? 12 : 36} r="3" fill="currentColor"
-            className="medical-spark" style={{ animationDelay: index * 50 + 'ms' }} />
-        ))}
+        <path
+          d="M8 26H112L126 21L139 31L152 8L166 41L180 18L193 26H352"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          pathLength="1"
+          className="medical-trace"
+        />
+        {kind === 'complete' && (
+          <circle
+            cx="180"
+            cy="24"
+            r="19"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            className="medical-spark"
+          />
+        )}
+        {(kind === 'reward' || kind === 'complete') &&
+          [40, 85, 275, 320].map((x, index) => (
+            <circle
+              key={x}
+              cx={x}
+              cy={index % 2 ? 12 : 36}
+              r="3"
+              fill="currentColor"
+              className="medical-spark"
+              style={{ animationDelay: index * 50 + 'ms' }}
+            />
+          ))}
       </svg>
     </div>
   );
