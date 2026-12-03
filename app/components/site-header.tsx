@@ -2,6 +2,8 @@ import { Activity, BookOpen, Gamepad2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "./ui/button";
 
+import { MotionControls } from './motion-controls';
+
 export function SiteHeader({ current }: { current?: "study" | "sample" | "discover" }) {
   return (
     <header className="site-header">
@@ -51,6 +53,7 @@ export function SiteHeader({ current }: { current?: "study" | "sample" | "discov
               Sample ward
             </Link>
           </Button>
+          <MotionControls />
         </nav>
       </div>
     </header>

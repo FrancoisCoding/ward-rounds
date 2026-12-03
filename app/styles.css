@@ -377,3 +377,14 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
   .hero { grid-template-columns: 1fr; }
   .overview { flex-direction: column; align-items: flex-start; }
 }
+
+[data-motion='off'] *, [data-motion='off'] *::before, [data-motion='off'] *::after,
+[data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+[data-motion='full'] .ward-heartbeat {
+  animation: ward-heartbeat 1.45s ease-in-out infinite;
+}
+[data-motion='full'] .flashcard-face { animation: flashcard-reveal 220ms ease-out; }
