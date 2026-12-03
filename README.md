@@ -81,6 +81,22 @@ quizzes retain standalone items. Unsupported cases produce a source-coverage war
 fabricated stages. Legacy linked quizzes keep their saved feedback behavior. Partial credit contributes to
 accuracy, and fully correct timed answers can earn speed points. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
+## Motion and quiz feedback
+
+Use **Motion** in navigation or gameplay to choose **Full**, **Reduced**, or **Off**. The initial
+mode follows your device preference; an explicit choice is remembered on this device. **Use
+device preference** restores automatic selection. Audio mute, volume, and ticking remain separate.
+
+Full motion includes bounded medical traces, saved-result celebrations, point accents, and
+completion treatments. Reduced and Off keep all questions, explanations, and controls available.
+Questions remain immediately answerable; decoration never delays the server timer or progression.
+Patient-case rewards and streak changes appear only after the complete case is submitted.
+
+Feedback connects authored patient context, the saved decision and partial-credit breakdown,
+and the source-backed rationale. **Replay explanation** repeats visual emphasis without changing
+scores, timers, audio, or highlight drafts. Personal improvement is shown only when an earlier
+matching scoring revision and timing mode is available. See [medical motion](docs/medical-motion.md).
+
 ## Review and plan your study
 
 Use **Rename** in Study materials to change a source title and keep its existing citations.
