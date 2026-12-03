@@ -139,6 +139,11 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   await expect(page.getByRole('region', { name: 'Connect the clinical reasoning' })).toHaveCount(0);
   const game = page.getByRole('region', { name: 'Game audio' });
   await game.getByText('Motion:', { exact: false }).click();
+  const panelBounds = await game.getByRole('dialog', { name: 'Motion intensity' }).boundingBox();
+  expect(panelBounds?.x).toBeGreaterThanOrEqual(0);
+  expect((panelBounds?.x ?? 0) + (panelBounds?.width ?? 0)).toBeLessThanOrEqual(
+    page.viewportSize()?.width ?? 0,
+  );
   await game.getByRole('radio', { name: 'Motion off', exact: true }).check();
   await game.getByText('Motion:', { exact: false }).click();
   await page.getByRole('button', { name: 'Continue case' }).click();
