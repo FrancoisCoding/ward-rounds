@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
+import { SiteFooter } from './components/site-footer';
 import { siteUrl } from './site-metadata';
 import './styles.css';
 
@@ -16,6 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
         {children}
+        <SiteFooter />
         <Toaster className="ward-toaster" position="bottom-right" richColors />
       </body>
     </html>
