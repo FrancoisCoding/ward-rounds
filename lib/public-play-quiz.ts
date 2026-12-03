@@ -26,6 +26,8 @@ export function publicPlayQuiz(quiz: IGeneratedQuiz): IGeneratedQuiz {
         id: `case-${quiz.questions.findIndex(question =>
           question.caseStudy?.id === original.caseStudy?.id)}`,
         position: original.caseStudy.position, ...item.caseChart,
+        feedbackVersion: original.caseStudy.feedbackVersion,
+        diagnosisKind: original.caseStudy.diagnosisKind,
       } : undefined,
     };
     if (original.format === 'cloze') return { ...details, format: 'cloze', blanks: groups };

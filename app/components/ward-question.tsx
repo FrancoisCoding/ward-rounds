@@ -12,6 +12,7 @@ import { Progress } from './ui/progress';
 import { RationaleHighlights } from './rationale-highlights';
 import QuizCitations from './quiz-citations';
 import { useGameAudio } from './game-audio';
+import { QuizCaseReview } from './quiz-case-review';
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
@@ -53,32 +54,39 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
   const [response, setResponse] = useState('');
   const promptRef = useRef<HTMLHeadingElement>(null);
   const feedbackRef = useRef<HTMLHeadingElement>(null);
+  const submittedRef = useRef<HTMLHeadingElement>(null);
   const audio = useGameAudio();
   const audioActivity = audio?.activity;
   const audioCue = audio?.cue;
   const { question, feedback } = attempt;
   const playedFeedback = useRef<string | null>(null);
   const hasFeedback = Boolean(feedback);
+  const isSubmitted = Boolean(attempt.submittedAnswer);
+  const isLocked = hasFeedback || isSubmitted;
   const isShort = question.format === 'short_response';
   const allowsMultiple = question.format === 'select_all';
   const groups = isGroupedQuestion(question) ? responseGroups(question) : null;
   const canSubmit = isShort ? Boolean(response.trim()) : canSubmitChoices(question, choices);
-  const selected = feedback?.choiceIds ?? choices;
+  const selected = feedback?.choiceIds ?? attempt.submittedAnswer?.choiceIds ?? choices;
   useEffect(() => {
     if (hasFeedback) feedbackRef.current?.focus();
+    else if (isSubmitted) submittedRef.current?.focus();
     else if (focusPrompt) promptRef.current?.focus();
-  }, [hasFeedback, focusPrompt]);
+  }, [hasFeedback, isSubmitted, focusPrompt]);
   useEffect(() => {
     audioActivity?.(!attempt.isPaused && !isSaving,
-      !hasFeedback && attempt.usesSpeedPoints && !isShort);
+      !isLocked && attempt.usesSpeedPoints && !isShort);
     return () => audioActivity?.(false, false);
-  }, [audioActivity, attempt.isPaused, isSaving, hasFeedback, attempt.usesSpeedPoints, isShort]);
+  }, [audioActivity, attempt.isPaused, isSaving, isLocked, attempt.usesSpeedPoints, isShort]);
   useEffect(() => {
     if (feedback && !isShort && !isSaving && playedFeedback.current !== feedback.questionId) {
       playedFeedback.current = feedback.questionId;
-      audioCue?.(feedback.score === 100 ? 'correct' : feedback.score > 0 ? 'partial' : 'incorrect');
+      const score = attempt.caseReview
+        ? attempt.caseReview.reduce((sum, item) => sum + item.feedback.score, 0) / attempt.caseReview.length
+        : feedback.score;
+      audioCue?.(score === 100 ? 'correct' : score > 0 ? 'partial' : 'incorrect');
     }
-  }, [audioCue, feedback, isShort, isSaving]);
+  }, [audioCue, feedback, isShort, isSaving, attempt.caseReview]);
 
   function handleSelection() {
     audio?.begin();
@@ -92,11 +100,12 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
           <span>Question {attempt.cursor + 1} of {attempt.questionCount}</span>
           {attempt.questionElapsedMs !== null && (!isShort || !attempt.usesSpeedPoints) && (
             <ElapsedTimer elapsedAtRead={attempt.questionElapsedMs}
-              elapsedMs={feedback?.elapsedMs ?? (attempt.isPaused ? attempt.questionElapsedMs : null)}
-              paused={isSaving || Boolean(attempt.isPaused)} />
+              elapsedMs={feedback?.elapsedMs ?? attempt.submittedAnswer?.elapsedMs
+                ?? (attempt.isPaused ? attempt.questionElapsedMs : null)}
+              paused={isSaving || isLocked || Boolean(attempt.isPaused)} />
           )}
         </div>
-        {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !hasFeedback && onTogglePause && (
+        {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !isLocked && onTogglePause && (
           <Button variant="ghost" type="button" className="min-h-11"
             onClick={onTogglePause} disabled={isSaving}>
             {attempt.isPaused ? 'Resume timer' : 'Pause timer'}
@@ -124,13 +133,21 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         <h2 ref={promptRef} id="ward-question" tabIndex={-1}>
           {question.format === 'cloze' ? 'Complete the sentence' : question.prompt}
         </h2>
+        {question.caseStudy?.feedbackVersion === 1 && (
+          <p className="text-sm font-semibold text-primary">
+            Patient case · Stage {question.caseStudy.position} of 3 ·{' '}
+            {question.caseStudy.position === 1 ? 'Priority action' : question.caseStudy.position === 2
+              ? question.caseStudy.diagnosisKind === 'nursing_diagnosis' ? 'Nursing diagnosis' : 'Medical condition'
+              : 'Continued care'}. Results unlock after all three stages.
+          </p>
+        )}
         {allowsMultiple && <p>Select all that apply.</p>}
         {isShort && !feedback?.previousGrade && (
           <p className="text-ward-muted">Unscored self-review</p>
         )}
         <form onSubmit={event => {
           event.preventDefault();
-          if (!isSaving && !attempt.isPaused && canSubmit && !feedback) {
+          if (!isSaving && !attempt.isPaused && canSubmit && !isLocked) {
             onAnswer(choices, response.trim());
           }
         }}>
@@ -142,12 +159,12 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                   if (!response) handleSelection();
                   setResponse(event.target.value);
                 }}
-                readOnly={hasFeedback || isSaving} maxLength={600} rows={4}
+                readOnly={isLocked || isSaving} maxLength={600} rows={4}
                 className="w-full rounded-md border border-[#74887f] px-3 py-2 font-normal" />
             </label>
           ) : question.format === 'cloze' ? (
-            <WardCloze question={question} selected={selected} hasFeedback={hasFeedback}
-              isDisabled={hasFeedback || isSaving || Boolean(attempt.isPaused)}
+            <WardCloze question={question} selected={selected} hasFeedback={isLocked}
+              isDisabled={isLocked || isSaving || Boolean(attempt.isPaused)}
               onSelect={(blank, value) => {
                 handleSelection();
                 const ids = new Set(blank.choices.map(choice => choice.id));
@@ -160,7 +177,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                 const chosen = selected.filter(id => groupIds.includes(id));
                 return (
                   <fieldset key={group.id} className="min-w-0 rounded-lg border border-border p-3"
-                    disabled={hasFeedback || isSaving || attempt.isPaused}>
+                    disabled={isLocked || isSaving || attempt.isPaused}>
                     <legend className="px-1 font-bold">{group.label}</legend>
                     <p className="text-sm text-ward-muted">Choose {group.selectionCount}.</p>
                     {group.choices.map(choice => (
@@ -185,12 +202,12 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
               })}
             </div>
           ) : (
-            <fieldset aria-labelledby="ward-question" disabled={hasFeedback || attempt.isPaused}>
+            <fieldset aria-labelledby="ward-question" disabled={isLocked || attempt.isPaused}>
               {question.choices.map(choice => (
                 <label key={choice.id} className="choice">
                   <input type={allowsMultiple ? 'checkbox' : 'radio'} name="ward-choice"
                     aria-disabled={isSaving || undefined}
-                    checked={(feedback?.choiceIds ?? choices).includes(choice.id)}
+                    checked={selected.includes(choice.id)}
                     onChange={event => {
                       if (isSaving) return;
                       handleSelection();
@@ -215,13 +232,23 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
               ))}
             </fieldset>
           )}
-          {!feedback && (
+          {!isLocked && (
             <Button className="min-h-11" disabled={!canSubmit || attempt.isPaused} aria-disabled={isSaving}>
               {isSaving ? 'Saving answer…' : isShort ? 'Review response' : 'Check answer'}
             </Button>
           )}
         </form>
-        {feedback && (
+        {isSubmitted && (
+          <section className="mt-4 rounded-lg bg-muted p-4" aria-labelledby="case-saved">
+            <h3 ref={submittedRef} id="case-saved" tabIndex={-1}>Response saved</h3>
+            <p>Your answer is locked. Explanations and points unlock after the complete case.</p>
+            <Button className="min-h-11" onClick={onNext} disabled={isSaving}>Continue case</Button>
+          </section>
+        )}
+        {attempt.caseReview ? (
+          <QuizCaseReview items={attempt.caseReview} headingRef={feedbackRef} onNext={onNext}
+            isSaving={isSaving} isLast={attempt.cursor + 1 === attempt.questionCount} />
+        ) : feedback && (
           <section className="feedback" aria-labelledby="ward-feedback"
             data-result={isShort || feedback.score === 100 ? 'correct' : 'incorrect'}>
             <h3 id="ward-feedback" ref={feedbackRef} tabIndex={-1}>

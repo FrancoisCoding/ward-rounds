@@ -4,6 +4,7 @@ import { generatedQuizSchema, type IGeneratedQuiz } from '../quiz-contract';
 import { orderQuizChoices } from './quiz-choice-order';
 import { publicPlayQuiz } from '../public-play-quiz';
 import { gradeWardAnswer } from '../solo-scoring';
+import { completedCaseReview, disclosedAnswers } from '../quiz-case-feedback';
 import { explainWardAnswer, partialCreditForWard, presentWardQuestion, savedAnswerSchema,
   type IAttemptView, type ISavedAnswer, type TAttemptAction } from '../ward-contract';
 import type { ITransactionalDatabase } from './database-query';
@@ -22,8 +23,10 @@ function presentRun(run: IRun): IAttemptView {
   const answers = z.array(savedAnswerSchema).parse(run.answers);
   const question = quiz.questions[run.cursor];
   const answer = answers[run.cursor];
-  const accuracyPoints = answers.reduce((total, item) => total + item.score, 0);
-  const speedPoints = answers.reduce((total, item) => total + (item.speedPoints ?? 0), 0);
+  const visible = disclosedAnswers(quiz.questions, answers);
+  const accuracyPoints = visible.reduce((total, item) => total + item.score, 0);
+  const speedPoints = visible.reduce((total, item) => total + (item.speedPoints ?? 0), 0);
+  const isDisclosed = visible.some((item) => item.questionId === question.id);
   const scoredCount = quiz.questions.filter(item => item.format !== 'short_response').length;
   return {
     id: run.id, quizId: run.quiz_id, wardIndex: 0, isPreviousLayout: false, title: quiz.title,
@@ -35,6 +38,10 @@ function presentRun(run: IRun): IAttemptView {
     score: run.completed_at && scoredCount ? Math.round(accuracyPoints / scoredCount) : null,
     accuracyPoints, speedPoints, totalPoints: accuracyPoints + speedPoints,
     usesSpeedPoints: run.timed,
+    submittedAnswer: answer && !isDisclosed ? {
+      choiceIds: answer.choiceIds, response: answer.response, elapsedMs: answer.elapsedMs ?? null,
+    } : undefined,
+    caseReview: completedCaseReview(quiz.questions, answers, question, quiz.formatVersion),
     question: presentWardQuestion(question, question.caseStudy ? quiz.questions
       .slice(0, run.cursor + 1).flatMap(item =>
         item.caseStudy?.id === question.caseStudy?.id && item.caseStudy?.update
@@ -42,7 +49,7 @@ function presentRun(run: IRun): IAttemptView {
         orderQuizChoices(run.id, question, choices)),
     partialCredit: run.completed_at ? partialCreditForWard(quiz.questions, answers, quiz.formatVersion)
       : undefined,
-    feedback: answer ? {
+    feedback: answer && isDisclosed ? {
       ...answer, correctChoiceIds: question.correctChoiceIds, rationale: question.rationale,
       tip: question.tip, citations: [], rubric: question.rubric,
       breakdown: explainWardAnswer(question, answer, quiz.formatVersion),

@@ -175,6 +175,14 @@ export function partialCreditForWard(questions: IQuizQuestion[],
   });
 }
 
+export const answerFeedbackSchema = savedAnswerSchema.extend({
+  ...quizQuestionDetailsSchema.pick({
+    correctChoiceIds: true, rationale: true, tip: true, citations: true, rubric: true,
+  }).shape,
+  previousGrade: gradedRubricSchema.optional(),
+  breakdown: answerBreakdownSchema.optional(),
+});
+
 export const attemptViewSchema = z.object({
   id: z.string(),
   quizId: z.string(),
@@ -195,13 +203,13 @@ export const attemptViewSchema = z.object({
   usesSpeedPoints: z.boolean(),
   partialCredit: partialCreditSchema.optional(),
   question: attemptQuestionSchema,
-  feedback: savedAnswerSchema.extend({
-    ...quizQuestionDetailsSchema.pick({
-      correctChoiceIds: true, rationale: true, tip: true, citations: true, rubric: true,
-    }).shape,
-    previousGrade: gradedRubricSchema.optional(),
-    breakdown: answerBreakdownSchema.optional(),
-  }).nullable(),
+  submittedAnswer: z.object({
+    choiceIds: z.array(z.string()), response: z.string(), elapsedMs: z.number().nullable(),
+  }).optional(),
+  caseReview: z.array(z.object({
+    question: attemptQuestionSchema, feedback: answerFeedbackSchema,
+  })).optional(),
+  feedback: answerFeedbackSchema.nullable(),
 });
 
 export type IAttemptView = z.infer<typeof attemptViewSchema>;
