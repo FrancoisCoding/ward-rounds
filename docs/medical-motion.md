@@ -10,7 +10,8 @@ without waiting for an animation.
 Navigation and gameplay expose Full, Reduced, and Off. Initial rendering is motion-free until
 the validated preference is ready. Without an explicit choice, Reduced follows the device's
 reduced-motion preference and Full applies otherwise. A saved explicit choice overrides that
-default. Storage failure keeps the current choice in memory. Returning to the device default
+default. Storage failure keeps the current choice in memory; unrelated cross-tab storage
+changes do not replace it. Returning to the device default
 resumes automatic changes. These settings do not affect audio mute, volume, or ticking.
 
 Reduced removes travel, rotation, particles, and decorative transitions. Off also removes

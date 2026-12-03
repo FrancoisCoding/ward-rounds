@@ -83,6 +83,17 @@ test('invalid or restricted device storage never prevents motion controls or stu
   const game = page.getByRole('region', { name: 'Game audio' });
   await game.getByText('Motion:', { exact: false }).click();
   await expect(game.getByRole('radio', { name: 'Motion off' })).toBeChecked();
+  const otherTab = await page.context().newPage();
+  await otherTab.goto('/');
+  await page.bringToFront();
+  await otherTab.evaluate(() =>
+    localStorage.setItem(
+      'ward-rounds-audio-v1',
+      JSON.stringify({ muted: true, ticking: false, volume: 25 }),
+    ),
+  );
+  await expect(game.getByRole('radio', { name: 'Motion off' })).toBeChecked();
+  await otherTab.close();
 });
 
 test('quiz effects acknowledge saved results, preserve case secrecy, and leave explanations usable when off', async ({
