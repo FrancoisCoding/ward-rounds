@@ -12,6 +12,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { SiteHeader } from './components/site-header';
+import { MedicalAccent } from './components/medical-accent';
 import { Button } from './components/ui/button';
 import { Card, CardContent } from './components/ui/card';
 import wardArtwork from '../public/sample-ward.webp';
@@ -77,7 +78,10 @@ export default function HomePage() {
               Discover community quizzes <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
           </div>
-          <Image className="ward-art" src={wardArtwork} alt="" preload unoptimized />
+          <div>
+            <Image className="ward-art" src={wardArtwork} alt="" preload unoptimized />
+            <MedicalAccent />
+          </div>
         </section>
         <section
           className="mt-5 grid items-stretch gap-3 md:grid-cols-3"

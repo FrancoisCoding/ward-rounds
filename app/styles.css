@@ -388,3 +388,27 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
   animation: ward-heartbeat 1.45s ease-in-out infinite;
 }
 [data-motion='full'] .flashcard-face { animation: flashcard-reveal 220ms ease-out; }
+
+@keyframes medical-trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes medical-spark {
+  0% { transform: scale(.4); }
+  55% { transform: scale(1.4); }
+  100% { transform: scale(1); }
+}
+@keyframes medical-surface {
+  0% { box-shadow: 0 0 0 2px var(--color-primary); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.medical-trace { stroke-dasharray: 1; }
+.medical-spark { transform-box: fill-box; transform-origin: center; }
+[data-playing='true'] .medical-trace { animation: medical-trace 850ms ease-out both; }
+[data-playing='true'] .medical-spark { animation: medical-spark 650ms ease-out both; }
+[data-playing='false'] .medical-trace, [data-playing='false'] .medical-spark {
+  animation-play-state: paused;
+}
+[data-motion='full'] [data-slot='card'] { animation: medical-surface 450ms ease-out; }
+[data-motion='full'] .choice:has(input:checked) { animation: medical-surface 180ms ease-out; }
+[data-motion='full'] .site-brand-icon svg { animation: ward-heartbeat 900ms ease-out 2; }
