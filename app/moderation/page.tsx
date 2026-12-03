@@ -5,6 +5,8 @@ import { privateMetadata } from '@/app/site-metadata';
 import { createSupabase } from '@/lib/server/supabase';
 import { ModerationQueue } from './queue';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = privateMetadata('Moderation', 'Review private content reports and moderation actions.');
 
 export default async function ModerationPage() {
