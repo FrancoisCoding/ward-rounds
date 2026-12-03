@@ -90,6 +90,7 @@ test('integrated cases withhold private and public marks until all stages are sa
     if (position < 2) {
       assert.equal(view.feedback, null);
       assert.equal(view.accuracyPoints, 0);
+      assert.equal(view.correctStreak, 0);
       assert.equal(view.caseReview, undefined);
       assert.ok(view.submittedAnswer);
       assert.doesNotMatch(JSON.stringify(view), /correctChoiceIds|rationale|"score":100|Update 3/);
@@ -126,6 +127,7 @@ test('integrated cases withhold private and public marks until all stages are sa
     assert.ok(view);
     if (position < 2) {
       assert.equal(view.totalPoints, 0);
+      assert.equal(view.correctStreak, 0);
       assert.equal(view.feedback, null);
       assert.doesNotMatch(JSON.stringify(view), /correctChoiceIds|rationale|sourceId|Lecture notes/);
       await publicQuizPlay(transactional, identity, { type: 'change', input: {
@@ -137,6 +139,84 @@ test('integrated cases withhold private and public marks until all stages are sa
       assert.doesNotMatch(JSON.stringify(view), /sourceId|Lecture notes/);
     }
   }
+});
+
+test('correct streaks resume from disclosed marks and stay unchanged during a pending case', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  quiz.formatVersion = 2;
+  quiz.questions = [base, { ...base, id: 'standalone-2' }, ...[1, 2, 3].map(position => ({
+    ...base, id: 'stage-' + position,
+    format: position === 3 ? 'select_all' as const : 'multiple_choice' as const,
+    correctChoiceIds: position === 3 ? ['choice-1', 'choice-3'] : ['choice-1'],
+    caseStudy: { id: 'patient', position, feedbackVersion: 1 as const,
+      diagnosisKind: 'medical_condition' as const, title: 'Patient', assessment: 'A changed cue.',
+      notes: 'Source-backed context.' },
+  }))];
+  await database.query('UPDATE quiz_generation_jobs SET quiz=$2 WHERE id=$1',
+    [quizId, JSON.stringify(quiz)]);
+  const id = await startWard(server, owner, quizId, 0, false);
+  for (const [index, question] of quiz.questions.entries()) {
+    const view = await changeAttempt(server, owner, id, { action: 'answer', questionId: question.id,
+      choiceIds: [index === 2 ? 'choice-2' : 'choice-1'], response: '' });
+    assert.equal(view.correctStreak, index === 4 ? 0 : Math.min(index + 1, 2));
+    assert.equal((await getAttempt(server, owner, id)).correctStreak, view.correctStreak);
+    await changeAttempt(server, owner, id, { action: 'advance', questionId: question.id });
+  }
+  assert.equal((await getAttempt(server, owner, id)).score, 70);
+});
+
+test('personal comparisons exclude other timing modes, actors, and quiz revisions', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  async function finish(timed: boolean, correct: boolean) {
+    const id = await startWard(server, owner, quizId, 0, timed);
+    for (const question of quiz.questions.slice(0, 5)) {
+      await getAttempt(server, owner, id);
+      await changeAttempt(server, owner, id, { action: 'answer', questionId: question.id,
+        choiceIds: correct ? question.correctChoiceIds : ['choice-2'], response: '' });
+      await changeAttempt(server, owner, id, { action: 'advance', questionId: question.id });
+    }
+    return id;
+  }
+  await finish(false, false);
+  await finish(true, true);
+  const improved = await finish(false, true);
+  assert.deepEqual((await getWardScoreboard(server, owner, quizId, 0, 0, improved)).comparison,
+    { accuracy: 0, points: null });
+  await saveQuizQuestion(server, { owner, setId: studySet, quizId, questionId: base.id, revision: 0 },
+    { ...questionEditFields(base), correctChoiceIds: ['choice-2'] });
+  quiz.questions[0] = { ...base, correctChoiceIds: ['choice-2'] };
+  const revised = await finish(false, true);
+  assert.deepEqual((await getWardScoreboard(server, owner, quizId, 0, 0, revised)).comparison,
+    { accuracy: null, points: null });
+  quiz.questions = quiz.questions.slice(0, 2);
+  await database.query('UPDATE quiz_generation_jobs SET quiz=$2 WHERE id=$1',
+    [quizId, JSON.stringify(quiz)]);
+  const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+  await changeQuizPublication(transactional, { owner, setId: studySet, quizId }, {
+    action: 'publish', publicationId: null, revision: 1, displayName: 'Club',
+    hasSharingPermission: true, hasRemovedIdentifiers: true,
+  });
+  const keys = publicPlayQuiz(quiz).questions;
+  async function finishPublic(timed: boolean, correct: boolean, actorHash = 'comparison-player') {
+    const identity = { quizId, actorHash, owner: null };
+    await publicQuizPlay(transactional, identity, { type: 'start', timed });
+    let result;
+    for (const question of keys) {
+      const wrong = question.choices.find(choice => !question.correctChoiceIds.includes(choice.id));
+      assert.ok(wrong);
+      await publicQuizPlay(transactional, identity, { type: 'change', input: { action: 'answer',
+        questionId: question.id, choiceIds: correct ? question.correctChoiceIds : [wrong.id], response: '' } });
+      result = await publicQuizPlay(transactional, identity, { type: 'change', input: {
+        action: 'advance', questionId: question.id } });
+    }
+    return result;
+  }
+  await finishPublic(false, false);
+  await finishPublic(true, true);
+  await finishPublic(false, true, 'other-player');
+  assert.deepEqual((await finishPublic(false, true))?.comparison, { accuracy: 0, points: 0 });
 });
 
 test('saves private quiz metadata as immutable revisions and pins attempts', async context => {

@@ -31,7 +31,9 @@ export function MotionProvider({ children }: { children: ReactNode }) {
       try {
         const result = motionModeSchema.safeParse(localStorage.getItem(motionStorageKey));
         setChoice(result.success ? result.data : null);
-      } catch { setChoice(null); }
+      } catch {
+        setChoice(null);
+      }
     };
     handleMedia();
     handleStorage();
@@ -48,11 +50,15 @@ export function MotionProvider({ children }: { children: ReactNode }) {
     try {
       if (next) localStorage.setItem(motionStorageKey, next);
       else localStorage.removeItem(motionStorageKey);
-    } catch { /* Keep the explicit preference in memory on restricted devices. */ }
+    } catch {
+      /* Keep the explicit preference in memory on restricted devices. */
+    }
   }
-  const mode = isReady ? choice ?? (isReduced ? 'reduced' : 'full') : 'off';
+  const mode = isReady ? (choice ?? (isReduced ? 'reduced' : 'full')) : 'off';
   return (
-    <MotionContext.Provider value={{ mode, isReady, isAutomatic: choice === null, onChange: handleChange }}>
+    <MotionContext.Provider
+      value={{ mode, isReady, isAutomatic: choice === null, onChange: handleChange }}
+    >
       <div data-motion={mode}>{children}</div>
     </MotionContext.Provider>
   );

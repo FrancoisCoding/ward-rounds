@@ -1,6 +1,7 @@
 'use client';
 
 import { Trophy } from 'lucide-react';
+import { QuizCompletion } from '@/app/components/quiz-completion';
 import { useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
 import { GameAudioProvider } from '@/app/components/game-audio';
@@ -14,7 +15,7 @@ import {
   presentWardQuestion,
   type IAttemptView,
 } from '@/lib/ward-contract';
-import { completedCaseReview, disclosedAnswers } from '@/lib/quiz-case-feedback';
+import { completedCaseReview, disclosedAnswers, disclosedCorrectStreak } from '@/lib/quiz-case-feedback';
 import { sampleQuestions } from './questions';
 
 type TFeedback = NonNullable<IAttemptView['feedback']>;
@@ -38,6 +39,7 @@ function SampleRound() {
     return (
       <Card className="mt-5 border-primary/25 bg-ward-mint">
         <CardContent>
+          <QuizCompletion isFresh />
           <Trophy aria-hidden="true" className="mb-3 size-8 text-primary" />
           <h2 ref={results} tabIndex={-1}>
             Ward results
@@ -89,6 +91,7 @@ function SampleRound() {
     speedPoints: 0,
     totalPoints: null,
     usesSpeedPoints: false,
+    correctStreak: disclosedCorrectStreak(sampleQuestions, savedAnswers),
     feedback,
     caseReview,
     submittedAnswer:

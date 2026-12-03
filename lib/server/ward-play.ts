@@ -10,7 +10,7 @@ import {
 import { readStudyEvidence } from './study-evidence';
 import { orderQuizChoices } from './quiz-choice-order';
 import { gradeWardAnswer } from '../solo-scoring';
-import { completedCaseReview, disclosedAnswers } from '../quiz-case-feedback';
+import { completedCaseReview, disclosedAnswers, disclosedCorrectStreak } from '../quiz-case-feedback';
 
 type TDatabase = IDatabaseQuery;
 
@@ -165,9 +165,10 @@ export async function getWardScoreboard(database: TDatabase, owner: string, quiz
   wardIndex: number, page = 0, attemptId?: string): Promise<IWardScoreboard> {
   const { quiz } = await loadQuiz(database, owner, quizId);
   const attempt = attemptId ? (await database.query<{
-    question_start: number; question_count: number;
+    question_start: number; question_count: number; quiz_revision: number;
+    timed: boolean; scoring_version: number; completed_at: Date | null;
   }>(`
-    SELECT question_start, question_count FROM public.quiz_attempts
+    SELECT question_start, question_count, quiz_revision, timed, scoring_version, completed_at FROM public.quiz_attempts
     WHERE id = $1 AND owner_id = $2 AND quiz_id = $3
   `, [attemptId, owner, quizId])).rows[0] : null;
   const ward = attempt
@@ -185,7 +186,18 @@ export async function getWardScoreboard(database: TDatabase, owner: string, quiz
     order by completed_at desc, id
     limit 6 offset $5
   `, [owner, quizId, ward.start, ward.count, page * 5]);
+  const comparison = attempt?.completed_at && attemptId ? (await database.query<{
+    accuracy: number | null; points: number | null;
+  }>(`
+    SELECT max(score)::float AS accuracy, max(points_total)::float AS points
+    FROM public.quiz_attempts
+    WHERE owner_id=$1 AND quiz_id=$2 AND question_start=$3 AND question_count=$4
+      AND quiz_revision=$5 AND timed=$6 AND scoring_version=$7
+      AND id<>$8 AND completed_at<$9
+  `, [owner, quizId, ward.start, ward.count, attempt.quiz_revision, attempt.timed,
+    attempt.scoring_version, attemptId, attempt.completed_at])).rows[0] : undefined;
   return {
+    comparison,
     bestPoints: rows[0]?.best_points ?? null,
     hasOlderAttempts: rows.length > 5,
     recentAttempts: rows.slice(0, 5).map(row => ({
@@ -298,6 +310,7 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     ...totals,
     accuracyPoints: Math.round(totals.accuracyPoints * 100) / 100,
     usesSpeedPoints,
+    correctStreak: disclosedCorrectStreak(quiz.questions, attempt.answers),
     totalPoints: usesSpeedPoints && totals.scoredQuestionCount > 0
       ? (attempt.points_total ?? Math.round(totals.accuracyPoints + totals.speedPoints)) : null,
     question: displayQuestion,

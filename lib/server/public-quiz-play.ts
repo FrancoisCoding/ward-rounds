@@ -4,7 +4,7 @@ import { generatedQuizSchema, type IGeneratedQuiz } from '../quiz-contract';
 import { orderQuizChoices } from './quiz-choice-order';
 import { publicPlayQuiz } from '../public-play-quiz';
 import { gradeWardAnswer } from '../solo-scoring';
-import { completedCaseReview, disclosedAnswers } from '../quiz-case-feedback';
+import { completedCaseReview, disclosedAnswers, disclosedCorrectStreak } from '../quiz-case-feedback';
 import { explainWardAnswer, partialCreditForWard, presentWardQuestion, savedAnswerSchema,
   type IAttemptView, type ISavedAnswer, type TAttemptAction } from '../ward-contract';
 import type { ITransactionalDatabase } from './database-query';
@@ -38,6 +38,7 @@ function presentRun(run: IRun): IAttemptView {
     score: run.completed_at && scoredCount ? Math.round(accuracyPoints / scoredCount) : null,
     accuracyPoints, speedPoints, totalPoints: accuracyPoints + speedPoints,
     usesSpeedPoints: run.timed,
+    correctStreak: disclosedCorrectStreak(quiz.questions, answers),
     submittedAnswer: answer && !isDisclosed ? {
       choiceIds: answer.choiceIds, response: answer.response, elapsedMs: answer.elapsedMs ?? null,
     } : undefined,
@@ -152,6 +153,25 @@ export async function publicQuizPlay(database: ITransactionalDatabase, identity:
       }
     }
     const result = run ? presentRun(run) : null;
+    if (run?.completed_at && result) {
+      result.comparison = (await transaction.query<{
+        accuracy: number | null; points: number | null;
+      }>(`
+        SELECT max(marks.accuracy)::float AS accuracy, max(marks.points)::float AS points
+        FROM public.public_quiz_runs AS prior
+        CROSS JOIN LATERAL (
+          SELECT avg((answer->>'score')::numeric)
+              FILTER (WHERE NOT coalesce((answer->>'isReview')::boolean,false)) AS accuracy,
+            sum((answer->>'score')::numeric + coalesce((answer->>'speedPoints')::numeric,0)) AS points
+          FROM jsonb_array_elements(prior.answers) AS answer
+        ) AS marks
+        WHERE prior.quiz_id=$1 AND prior.actor_hash=$2 AND prior.timed=$3
+          AND prior.completed_at<$4 AND prior.id<>$5 AND prior.revoked_at IS NULL
+          AND prior.expires_at>now()
+          AND public.quiz_ranking_key(prior.quiz)=public.quiz_ranking_key($6::jsonb)
+      `, [identity.quizId, identity.actorHash, run.timed, run.completed_at, run.id,
+        JSON.stringify(run.quiz)])).rows[0];
+    }
     await transaction.query('COMMIT');
     return result;
   } catch (error) {

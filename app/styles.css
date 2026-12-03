@@ -378,8 +378,9 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
   .overview { flex-direction: column; align-items: flex-start; }
 }
 
-[data-motion='off'] *, [data-motion='off'] *::before, [data-motion='off'] *::after,
-[data-motion='reduced'] *, [data-motion='reduced'] *::before, [data-motion='reduced'] *::after {
+body:has(> [data-motion='off']) *, body:has(> [data-motion='off']) *::before,
+body:has(> [data-motion='off']) *::after, body:has(> [data-motion='reduced']) *,
+body:has(> [data-motion='reduced']) *::before, body:has(> [data-motion='reduced']) *::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
@@ -411,4 +412,23 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
 }
 [data-motion='full'] [data-slot='card'] { animation: medical-surface 450ms ease-out; }
 [data-motion='full'] .choice:has(input:checked) { animation: medical-surface 180ms ease-out; }
-[data-motion='full'] .site-brand-icon svg { animation: ward-heartbeat 900ms ease-out 2; }
+[data-motion='full'] .site-brand-icon svg { animation: ward-heartbeat 900ms ease-out 1; }
+
+@keyframes reward-flight {
+  from { transform: translateY(10px); opacity: 1; }
+  to { transform: translateY(-12px); opacity: 0; }
+}
+[data-motion='full'] .reward-points { animation: reward-flight 900ms ease-out both; }
+[data-motion='reduced'] .reward-points, [data-motion='off'] .reward-points { display: none; }
+[data-motion='full'] .clinical-step { animation: medical-surface 350ms ease-out; }
+[data-motion='full'] .clinical-step:nth-child(2) { animation-delay: 300ms; }
+[data-motion='full'] .clinical-step:nth-child(3) { animation-delay: 600ms; }
+
+@keyframes medical-surface-replay {
+  0% { box-shadow: 0 0 0 2px var(--color-primary); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+[data-motion='full'] .clinical-replay .clinical-step { animation-name: medical-surface-replay; }
+
+[data-accent='complete'] { height: 6rem; }
+[data-motion='full'] .ward-unlocked { animation: medical-surface 650ms ease-out; }

@@ -178,6 +178,11 @@ test('keyboard play moves focus to feedback and the next question', async ({ pag
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Replay explanation' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Question 1 of 5')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Next question' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: /Which changes/ })).toBeFocused();
   expect(await page.evaluate(() =>

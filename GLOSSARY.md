@@ -48,3 +48,12 @@ note. Each card has its own review schedule.
 **Review event** is one saved self-rating and its versioned scheduling outcome for a card.
 
 **Due card** is a vocabulary card whose saved next-review timestamp has arrived.
+
+**Motion mode** is the device-local Full, Reduced, or Off presentation preference. It is independent
+of quiz difficulty, timing mode, and game audio.
+
+**Correct-answer streak** is the consecutive fully correct scored answers in the current run,
+derived only from disclosed saved outcomes. It grants no additional points.
+
+**Explanation sequence** emphasizes authored context, a saved decision, and its source-backed
+rationale. Replaying the sequence changes presentation without creating another answer or reward.
