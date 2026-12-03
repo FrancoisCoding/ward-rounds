@@ -8,21 +8,16 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
+import { getAccountInitials, type IAccountSession } from "@/lib/account-profile";
 
-// needs to actually pull from google
-const user = {
-  email: "johndoe22190@gmail.com",
-  img: "https://github.com/shadcn.png"
-};
-
-function PfpDropdown(){
+function PfpDropdown({ account }: { account: IAccountSession }){
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full">
                     <Avatar>
-                        <AvatarImage src={user.img} alt={user.email?.charAt(0)}    referrerPolicy="no-referrer" />
-                        <AvatarFallback>{user.email?.charAt(0)}</AvatarFallback>
+                        <AvatarImage src={account.avatarUrl ?? undefined} alt={account.displayName ?? "Account Avatar"} referrerPolicy="no-referrer" />
+                        <AvatarFallback>{getAccountInitials(account.displayName, account.email)}</AvatarFallback>
                     </Avatar>
                 </Button>
             </DropdownMenuTrigger>

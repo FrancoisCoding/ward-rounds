@@ -2,9 +2,15 @@ import { Activity, BookOpen, Gamepad2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "./ui/button";
 import { PfpDropdown } from "./pfp";
+import { accountSession } from "@/lib/server/account-session";
+import { createSupabase } from "@/lib/server/supabase";
 
-
-export function SiteHeader({ current }: { current?: "study" | "sample" }) {
+export async function SiteHeader({ current }: { current?: "study" | "sample" }) {
+  const supabase = await createSupabase();
+  const { data } = supabase
+    ? await supabase.auth.getUser()
+    : { data: { user: null } };
+  const account = accountSession(data.user, Boolean(supabase));
   return (
     <header className="site-header">
       <div className="site-header-inner">
@@ -47,7 +53,7 @@ export function SiteHeader({ current }: { current?: "study" | "sample" }) {
               Sample ward
             </Link>
           </Button>
-          <PfpDropdown />
+          {data.user ? <PfpDropdown account={account} /> : null}
         </nav>
       </div>
     </header>
