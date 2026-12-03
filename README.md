@@ -151,6 +151,15 @@ Releasing a hold allows its creator to publish again; it does not restore public
 Apply the database migrations before deploying. Assign moderator membership only through the
 private `quiz_moderators` database table after verifying the account's identity.
 
+## Trust Center
+
+The shared footer links to `/trust` and the Privacy Policy, Terms and Conditions, Cookies and
+Device Storage, Contact Us, Acceptable Use, and Inclusion and Accessibility pages. The public
+sitemap includes these resources. Copyright uses the current year and FrancoisCoding.
+Support and private reporting contact: `francoiscoding@yahoo.com`.
+The [policy review document](docs/trust-center-policy-draft.md) contains the proposed copy;
+owner approval is required before publishing it to production.
+
 ## Verify
 
 ```bash

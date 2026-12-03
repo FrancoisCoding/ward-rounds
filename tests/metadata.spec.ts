@@ -50,5 +50,8 @@ test('public pages have canonical URLs and private pages have generic metadata',
   const sitemap = await page.request.get('/sitemap.xml');
   expect(sitemap.ok()).toBe(true);
   expect([...((await sitemap.text()).matchAll(/<loc>(.*?)<\/loc>/g))]
-    .map(match => new URL(match[1]).pathname)).toEqual(['/', '/sample', '/discover']);
+    .map(match => new URL(match[1]).pathname)).toEqual([
+      '/', '/sample', '/discover', '/trust', '/trust/privacy', '/trust/terms',
+      '/trust/cookies', '/trust/contact', '/trust/acceptable-use', '/trust/accessibility',
+    ]);
 });
