@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { LoaderCircle } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
+import { ActionDialog } from '@/app/components/ui/dialog';
 import { Skeleton } from '@/app/components/ui/skeleton';
 import { Input } from '@/app/components/ui/input';
 import { Textarea } from '@/app/components/ui/textarea';
@@ -23,11 +24,23 @@ import { ScenarioPractice } from './scenario';
 export function ActivityWorkspace({ id }: { id: string }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [isOptionsOpen, setOptionsOpen] = useState(false);
+  const [isManagingNotes, setManagingNotes] = useState(false);
+  const lastDetail = useRef<TActivityDetail | null>(null);
   const endpoint = '/api/study-activities/' + id;
   const query = useQuery({
-    queryKey: ['study-activity', id, page, search],
+    queryKey: ['study-activity', id, page, search, isManagingNotes],
+    placeholderData: (previous) => previous,
     queryFn: () =>
-      send(endpoint + '?page=' + page + '&q=' + encodeURIComponent(search), activityDetailSchema),
+      send(
+        endpoint +
+          '?page=' +
+          page +
+          '&q=' +
+          encodeURIComponent(search) +
+          (isManagingNotes ? '&manage=notes' : ''),
+        activityDetailSchema,
+      ),
     refetchInterval: (state) =>
       ['queued', 'processing'].includes(state.state.data?.status ?? '')
         ? 2000
@@ -35,7 +48,8 @@ export function ActivityWorkspace({ id }: { id: string }) {
           ? 60000
           : false,
   });
-  const detail = query.data;
+  if (query.data) lastDetail.current = query.data;
+  const detail = query.data ?? (lastDetail.current?.id === id ? lastDetail.current : null);
   if (!detail)
     return query.error ? (
       <div role="alert">
@@ -51,9 +65,9 @@ export function ActivityWorkspace({ id }: { id: string }) {
     <div className="grid gap-5">
       <Link
         href={'/study/sets/' + detail.study_set_id + '/activities?kind=' + detail.kind}
-        className="toplink"
+        className="toplink inline-flex min-h-11 items-center text-sm"
       >
-        Back to activities
+        {detail.kind === 'vocabulary' ? 'Back to vocabulary decks' : 'Back to scenario history'}
       </Link>
       <header>
         <p className="mb-1 text-sm font-semibold text-primary">
@@ -76,50 +90,103 @@ export function ActivityWorkspace({ id }: { id: string }) {
         </p>
       )}
       {detail.error_message && <p role="alert">{detail.error_message}</p>}
-      {!!detail.coverage.length && (
-        <details className="rounded-lg border border-border p-3">
-          <summary className="min-h-11 cursor-pointer font-semibold">
-            Source coverage and gaps
-          </summary>
-          <ul className="pl-5">
-            {detail.coverage.map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
-        </details>
+      {query.error && (
+        <div role="alert">
+          <p>{query.error.message}</p>
+          <Button variant="outline" onClick={() => query.refetch()}>
+            Reload deck
+          </Button>
+        </div>
       )}
-      <ActivityControls
-        key={detail.id + ':' + detail.revision}
-        detail={detail}
-        endpoint={endpoint}
-        onSaved={() => query.refetch()}
-      />
-      {detail.status === 'completed' && detail.kind === 'vocabulary' && (
-        <>
+      <div className="flex justify-end">
+        <ActionDialog
+          trigger={detail.kind === 'vocabulary' ? 'Deck options' : 'Activity options'}
+          title={
+            isManagingNotes
+              ? 'Manage cards'
+              : detail.kind === 'vocabulary'
+                ? 'Deck options'
+                : 'Activity options'
+          }
+          description="Manage content, sources, export, and study preferences."
+          isOpen={isOptionsOpen}
+          onOpenChange={(isOpen) => {
+            setOptionsOpen(isOpen);
+            if (!isOpen) setManagingNotes(false);
+          }}
+        >
+          <div className="grid gap-5">
+            {isManagingNotes ? (
+              <>
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => setManagingNotes(false)}
+                >
+                  Back to deck options
+                </Button>
+                {query.isPlaceholderData ? (
+                  <p role="status">Loading editable notes…</p>
+                ) : (
+                  <VocabularyNotes
+                    detail={detail}
+                    endpoint={endpoint}
+                    search={search}
+                    onSearch={(value) => {
+                      setSearch(value);
+                      setPage(1);
+                    }}
+                    onPage={setPage}
+                    onSaved={() => query.refetch()}
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <ActivityControls
+                  key={detail.id + ':' + detail.revision}
+                  detail={detail}
+                  endpoint={endpoint}
+                  onSaved={() => query.refetch()}
+                />
+                {!!detail.coverage.length && (
+                  <details className="rounded-lg border border-border p-3">
+                    <summary className="min-h-11 cursor-pointer font-semibold">
+                      Source coverage and gaps
+                    </summary>
+                    <ul className="pl-5">
+                      {detail.coverage.map((message, index) => (
+                        <li key={index}>{message}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {detail.status === 'completed' && detail.kind === 'vocabulary' && (
+                  <>
+                    <VocabularyPreferences
+                      detail={detail}
+                      endpoint={endpoint}
+                      onSaved={() => query.refetch()}
+                    />
+                    <Button variant="outline" onClick={() => setManagingNotes(true)}>
+                      Manage cards
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </ActionDialog>
+      </div>
+      {detail.kind === 'vocabulary' &&
+        (detail.status === 'completed' || detail.cards.length > 0) && (
           <VocabularyReview
             key={detail.queue?.card?.id + ':' + detail.queue?.card?.revision}
             detail={detail}
             endpoint={endpoint}
             onSaved={() => query.refetch()}
           />
-          <VocabularyPreferences
-            detail={detail}
-            endpoint={endpoint}
-            onSaved={() => query.refetch()}
-          />
-          <VocabularyNotes
-            detail={detail}
-            endpoint={endpoint}
-            search={search}
-            onSearch={(value) => {
-              setSearch(value);
-              setPage(1);
-            }}
-            onPage={setPage}
-            onSaved={() => query.refetch()}
-          />
-        </>
-      )}
+        )}
       {detail.status === 'completed' && detail.kind === 'scenario' && (
         <ScenarioPractice detail={detail} endpoint={endpoint} onSaved={() => query.refetch()} />
       )}

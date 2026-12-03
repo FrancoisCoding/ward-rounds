@@ -253,18 +253,14 @@ test('vocabulary review retries the same rating, edits notes, and downloads an A
     return route.fulfill({ json: { saved: true } });
   });
   await page.goto('/study/activities/' + f.id);
-  await expect(
-    page.getByRole('heading', { name: 'Assessment', level: 2, exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Reveal answer' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Flip to reveal answer for Assessment', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Answer', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Show prompt for Assessment', exact: true })).toBeFocused();
   await page.screenshot({
     path: 'test-results/vocabulary-' + testInfo.project.name + '.png',
     fullPage: true,
   });
-  for (let step = 0; step < 4; step++) await page.keyboard.press('Tab');
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Tab');
   await expect(
     page.getByRole('button', { name: 'Good Recalled normally', exact: true }),
   ).toBeFocused();
@@ -274,6 +270,8 @@ test('vocabulary review retries the same rating, edits notes, and downloads an A
   ).toContainText('Retry this saved rating.');
   await page.getByRole('button', { name: 'Retry saving rating' }).click();
   await expect(page.getByRole('heading', { name: "You're caught up for now" })).toBeVisible();
+  await page.getByRole('button', { name: 'Deck options', exact: true }).click();
+  await page.getByRole('button', { name: 'Manage cards', exact: true }).click();
   await page.getByText('Edit note and cards', { exact: true }).click();
   const editor = page.getByRole('form', { name: 'Edit Assessment' });
   await editor
@@ -284,12 +282,69 @@ test('vocabulary review retries the same rating, edits notes, and downloads an A
     page.getByText('Check the current patient findings.', { exact: true }),
   ).toBeVisible();
   const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Back to deck options', exact: true }).click();
   await page.getByRole('button', { name: 'Export for Anki' }).click();
   expect((await download).suggestedFilename()).toBe('vocabulary-anki.zip');
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
   ).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('all vocabulary prompts are visible and ungraded previews preserve the revealed review', async ({ page }) => {
+  await signIn(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const f = fixture();
+  f.detail.kind = 'vocabulary';
+  f.detail.cards.push(...Array.from({ length: 23 }, (_, index) => ({
+    id: randomUUID(), note_id: randomUUID(), kind: index % 2 ? 'reverse' : 'cloze',
+    front: 'Card prompt ' + (index + 2), is_suspended: index === 22,
+  })));
+  let reveals = 0;
+  let ratings = 0;
+  await page.route('**/api/study-activities/' + f.id + '**', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('preview')) {
+      const card = f.detail.cards.find((item) => item.id === params.get('preview'));
+      return route.fulfill({ json: { front: card?.front, back: 'An ungraded preview answer.',
+        context: 'This future or suspended card can be browsed.', references: [] } });
+    }
+    if (route.request().method() === 'POST') {
+      const action = activityActionSchema.parse(route.request().postDataJSON());
+      if (action.action === 'reveal') {
+        reveals++;
+        return route.fulfill({ json: { token: randomUUID(), back: f.note.definition,
+          context: f.note.context, references: [] } });
+      }
+      if (action.action === 'rate') ratings++;
+    }
+    return route.fulfill({ json: { ...f.detail, notes: { ...f.detail.notes, items: [] } } });
+  });
+  await page.goto('/study/activities/' + f.id);
+  await expect(page.getByRole('button', { name: /^Preview (basic|reverse|cloze):/ })).toHaveCount(24);
+  await expect(page.getByRole('button', { name: 'Export for Anki' })).toHaveCount(0);
+  const last = page.getByRole('button', { name: 'Preview cloze: Card prompt 24', exact: true });
+  await last.click();
+  const previewFlip = page.getByRole('button', { name: 'Flip to reveal answer for Card prompt 24', exact: true });
+  await expect(previewFlip).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('An ungraded preview answer.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Return to review' }).click();
+  const reviewFlip = page.getByRole('button', { name: 'Flip to reveal answer for Assessment', exact: true });
+  await expect(reviewFlip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toBeVisible();
+  await last.click();
+  await page.getByRole('button', { name: 'Return to review' }).click();
+  await expect(page.getByRole('button', { name: 'Show prompt for Assessment', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toBeVisible();
+  expect(reveals).toBe(1);
+  expect(ratings).toBe(0);
+  expect(await page.locator('.flashcard-face').evaluate((element) => getComputedStyle(element).animationName)).toBe('none');
+  await page.getByRole('searchbox', { name: 'Search card prompts' }).fill('Card prompt 24');
+  await expect(page.getByRole('button', { name: /^Preview (basic|reverse|cloze):/ })).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
 });
 
 test('the activity library shows generation progress and opens the generated activity', async ({

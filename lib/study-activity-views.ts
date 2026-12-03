@@ -65,6 +65,7 @@ export const revealSchema = z.object({
   context: z.string(),
   references: z.array(referenceSchema),
 });
+export const vocabularyPreviewSchema = revealSchema.omit({ token: true }).extend({ front: z.string() });
 export const activityDetailSchema = activityRowSchema.extend({
   coverage: z.array(z.string()),
   variants: z.array(z.enum(cardKinds)),

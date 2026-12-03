@@ -5,7 +5,7 @@ import { activityDetail } from '@/lib/server/activity-detail';
 import { withActivityAccount, dispatchActivity } from '@/lib/server/activity-http';
 import { changeScenario } from '@/lib/server/scenario-play';
 import { changeVocabularyReview } from '@/lib/server/vocabulary-review';
-import { editVocabulary, exportVocabulary } from '@/lib/server/vocabulary-content';
+import { editVocabulary, exportVocabulary, previewVocabulary } from '@/lib/server/vocabulary-content';
 import { isSameOrigin, readJson, fail, reply } from '@/lib/server/http';
 
 export const maxDuration = 300;
@@ -18,6 +18,9 @@ export async function GET(request: Request, context: IContext) {
   const { activityId } = await context.params;
   if (!z.uuid().safeParse(activityId).success) return fail('Activity not found.', 404);
   const params = new URL(request.url).searchParams;
+  if (params.has('preview') && !z.uuid().safeParse(params.get('preview')).success) {
+    return fail('Card not found.', 404);
+  }
   const page = z.coerce
     .number()
     .int()
@@ -28,6 +31,9 @@ export async function GET(request: Request, context: IContext) {
   return withActivityAccount(async (database, owner) =>
     activityTransaction(database, owner, async (connection) => {
       const activity = await readActivity(connection, owner, activityId);
+      if (params.has('preview')) {
+        return reply(await previewVocabulary(connection, owner, activity, params.get('preview') ?? ''));
+      }
       if (params.get('export') === 'anki') {
         const archive = exportVocabulary(activity);
         return new Response(new Uint8Array(archive), {
@@ -43,7 +49,8 @@ export async function GET(request: Request, context: IContext) {
         dispatchActivity(database, owner, activityId);
       }
       return reply(
-        await activityDetail(connection, owner, activityId, page.data, params.get('q') ?? ''),
+        await activityDetail(connection, owner, activityId, page.data, params.get('q') ?? '',
+          params.get('manage') === 'notes'),
       );
     }),
   );

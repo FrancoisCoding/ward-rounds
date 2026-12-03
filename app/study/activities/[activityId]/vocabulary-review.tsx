@@ -5,12 +5,17 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
+import { Card, CardContent } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import QuizCitations from '@/app/components/quiz-citations';
 import { json, send } from '@/app/study/requests';
-import { revealSchema, type TActivityDetail } from '@/lib/study-activity-views';
+import {
+  revealSchema,
+  vocabularyPreviewSchema,
+  type TActivityDetail,
+} from '@/lib/study-activity-views';
 import type { TActivityAction } from '@/lib/study-activities';
+import { VocabularyCard, VocabularyCardList } from './vocabulary-card';
 
 const saved = z.object({ saved: z.boolean() });
 const ratings = [
@@ -83,7 +88,7 @@ export function VocabularyPreferences({
   );
 }
 
-/** Present one active-recall card and save an idempotent self-rating before advancing. */
+/** Review a scheduled card or browse an ungraded preview without replacing review state. */
 export function VocabularyReview({
   detail,
   endpoint,
@@ -93,11 +98,17 @@ export function VocabularyReview({
   endpoint: string;
   onSaved: () => void;
 }) {
-  const card = detail.queue?.card;
+  const card = detail.status === 'completed' ? detail.queue?.card : null;
   const [answer, setAnswer] = useState<z.infer<typeof revealSchema> | null>(null);
+  const [isFlipped, setFlipped] = useState(false);
+  const [preview, setPreview] = useState<TActivityDetail['cards'][number] | null>(null);
+  const [previewAnswer, setPreviewAnswer] = useState<z.infer<
+    typeof vocabularyPreviewSchema
+  > | null>(null);
+  const [isPreviewFlipped, setPreviewFlipped] = useState(false);
   const pending = useRef<Extract<TActivityAction, { action: 'rate' }> | null>(null);
-  const frontHeading = useRef<HTMLHeadingElement>(null);
-  const backHeading = useRef<HTMLHeadingElement>(null);
+  const cardButton = useRef<HTMLButtonElement>(null);
+  const emptyHeading = useRef<HTMLHeadingElement>(null);
   const reveal = useMutation({
     mutationFn: async () => {
       if (!card) throw new Error('No card is due.');
@@ -118,7 +129,20 @@ export function VocabularyReview({
         json('POST', { action: 'reveal', cardId: card.id, revision: card.revision }),
       );
     },
-    onSuccess: (result) => setAnswer(result),
+    onSuccess: (result) => {
+      setAnswer(result);
+      setFlipped(true);
+    },
+  });
+  const previewRequest = useMutation({
+    mutationFn: () => {
+      if (!preview) throw new Error('Select a card to preview.');
+      return send(endpoint + '?preview=' + preview.id, vocabularyPreviewSchema);
+    },
+    onSuccess: (result) => {
+      setPreviewAnswer(result);
+      setPreviewFlipped(true);
+    },
   });
   const rate = useMutation({
     mutationFn: (rating: (typeof ratings)[number]['value']) => {
@@ -138,142 +162,154 @@ export function VocabularyReview({
       onSaved();
     },
   });
+  const isRatingLocked = rate.isPending || rate.isSuccess || Boolean(rate.error);
+  const isLoading = preview ? previewRequest.isPending : reveal.isPending;
   useEffect(() => {
-    frontHeading.current?.focus();
-  }, [card?.id, card?.revision]);
-  useEffect(() => {
-    if (answer) backHeading.current?.focus();
-  }, [answer]);
+    if (!isLoading) {
+      if (card || preview) cardButton.current?.focus();
+      else emptyHeading.current?.focus();
+    }
+  }, [card?.id, card?.revision, preview?.id, isLoading]);
+
+  function handleFlip() {
+    if (preview) {
+      if (previewAnswer) setPreviewFlipped((current) => !current);
+      else previewRequest.mutate();
+    } else if (answer) setFlipped((current) => !current);
+    else reveal.mutate();
+  }
+  function handlePreview(selected: TActivityDetail['cards'][number]) {
+    if (isRatingLocked || isLoading) return;
+    setPreview(selected);
+    setPreviewAnswer(null);
+    setPreviewFlipped(false);
+    previewRequest.reset();
+  }
   if (!detail.queue) return null;
+  const shown = preview ?? card;
+  const shownAnswer = preview ? previewAnswer : answer;
+  const isShowingAnswer = preview ? isPreviewFlipped : isFlipped;
+  const error = rate.error ?? (preview ? previewRequest.error : reveal.error);
   return (
     <section className="grid gap-4" aria-label="Vocabulary review">
-      <div className="grid grid-cols-3 gap-2 text-center">
-        {[
-          { label: 'Due', count: detail.queue.due },
-          { label: 'New available', count: Math.min(detail.queue.new, detail.queue.remaining) },
-          { label: 'Cards reviewed today', count: detail.queue.cards },
-        ].map((item) => (
-          <div key={item.label} className="rounded-lg border border-border bg-card p-3">
-            <strong className="block text-2xl tabular-nums">{item.count}</strong>
-            <span className="text-xs text-muted-foreground">{item.label}</span>
-          </div>
-        ))}
+      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span className="font-semibold text-primary">
+          {preview ? 'Preview only · No schedule changes' : 'Scheduled review'}
+        </span>
+        {preview && (
+          <Button variant="outline" disabled={isLoading} onClick={() => setPreview(null)}>
+            Return to review
+          </Button>
+        )}
       </div>
-      <p className="m-0 text-sm text-muted-foreground">
-        Ratings reflect your own recall, not a quiz grade. {detail.queue.events} review events
-        today; repeat reviews count once per card in the total above. {detail.queue.upcoming}{' '}
-        reviews scheduled for later.
-      </p>
-      {card ? (
-        <Card>
-          <CardHeader className="gap-2">
-            <p className="m-0 text-xs font-semibold uppercase tracking-wide text-primary">
-              {card.kind === 'reverse'
-                ? 'Recall the term'
-                : card.kind === 'cloze'
-                  ? 'Complete the blank'
-                  : 'Recall the definition'}
-            </p>
-            <h2 ref={frontHeading} tabIndex={-1} className="m-0 wrap-anywhere text-2xl sm:text-3xl">
-              {card.front}
-            </h2>
-            <p className="m-0 text-sm text-muted-foreground">
-              Try to recall the answer before revealing it.
-            </p>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {!answer ? (
-              <Button
-                className="min-h-12 justify-self-start"
-                disabled={reveal.isPending}
-                onClick={() => reveal.mutate()}
-              >
-                {reveal.isPending ? 'Revealing…' : 'Reveal answer'}
-              </Button>
-            ) : (
-              <>
-                <div className="rounded-lg bg-muted p-4">
-                  <h3 ref={backHeading} tabIndex={-1} className="mt-0 text-lg">
-                    Answer
-                  </h3>
-                  <p className="whitespace-pre-wrap wrap-anywhere">{answer.back}</p>
-                  {answer.context && (
-                    <p className="text-sm whitespace-pre-wrap">{answer.context}</p>
-                  )}
-                  <details>
-                    <summary className="min-h-11 cursor-pointer text-sm font-semibold">
-                      Source references
-                    </summary>
-                    <QuizCitations citations={answer.references} />
-                  </details>
-                </div>
-                <fieldset
-                  disabled={rate.isPending || rate.isSuccess || Boolean(rate.error)}
-                  className="grid gap-2"
-                >
-                  <legend className="mb-2 font-semibold">How well did you recall it?</legend>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {ratings.map((item) => (
-                      <Button
-                        key={item.value}
-                        type="button"
-                        variant={item.value === 'good' ? 'default' : 'outline'}
-                        className="h-auto min-h-16 flex-col gap-1 whitespace-normal px-2 py-3"
-                        onClick={() => rate.mutate(item.value)}
-                      >
-                        <strong>{item.title}</strong>
-                        <span className="text-xs font-normal">{item.hint}</span>
-                      </Button>
-                    ))}
-                  </div>
-                </fieldset>
-                {rate.isPending && <p role="status">Saving review…</p>}
-                {rate.isSuccess && <p role="status">Review saved. Loading your next card…</p>}
-              </>
-            )}
-            {(reveal.error || rate.error) && (
-              <div role="alert">
-                <p>{(reveal.error ?? rate.error)?.message}</p>
-                {rate.error && pending.current && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      onClick={() => {
-                        if (pending.current) rate.mutate(pending.current.rating);
-                      }}
-                    >
-                      Retry saving rating
-                    </Button>
-                    <Button variant="outline" onClick={onSaved}>
-                      Reload current review
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      {shown ? (
+        <VocabularyCard
+          front={preview ? (previewAnswer?.front ?? shown.front) : shown.front}
+          back={shownAnswer?.back}
+          context={shownAnswer?.context}
+          kind={shown.kind}
+          isFlipped={isShowingAnswer}
+          isLoading={isLoading}
+          isDisabled={isRatingLocked}
+          onFlip={handleFlip}
+          buttonRef={cardButton}
+        />
       ) : (
         <Card>
-          <CardContent className="pt-4">
-            <h2 ref={frontHeading} tabIndex={-1} className="text-xl">
-              You're caught up for now
+          <CardContent className="grid min-h-64 place-content-center text-center">
+            <h2 ref={emptyHeading} tabIndex={-1} className="text-2xl">
+              {detail.status === 'completed'
+                ? "You're caught up for now"
+                : 'Your deck is taking shape'}
             </h2>
             <p>
-              No cards are currently available. Related cards stay spaced apart until the next study
-              day.
+              {detail.status === 'completed'
+                ? 'Browse your cards below, or return when the next review is due.'
+                : 'You can preview available cards while generation continues.'}
             </p>
             {detail.queue.nextDue && (
-              <p>Next scheduled review: {new Date(detail.queue.nextDue).toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">
+                Next review: {new Date(detail.queue.nextDue).toLocaleString()}
+              </p>
             )}
-            <p className="text-sm text-muted-foreground">
-              You can still browse and edit your notes below.
-            </p>
-            <Button variant="outline" onClick={onSaved}>
+            <Button variant="outline" className="justify-self-center" onClick={onSaved}>
               Check due cards
             </Button>
           </CardContent>
         </Card>
       )}
+      {!preview && answer && isFlipped && (
+        <fieldset disabled={isRatingLocked} className="grid gap-2">
+          <legend className="mb-3 w-full text-center text-sm font-semibold">
+            How well did you recall it?
+          </legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {ratings.map((item) => (
+              <Button
+                key={item.value}
+                type="button"
+                variant={item.value === 'good' ? 'default' : 'outline'}
+                className="h-auto min-h-16 flex-col gap-1 whitespace-normal px-2 py-3"
+                onClick={() => rate.mutate(item.value)}
+              >
+                <strong>{item.title}</strong>
+                <span className="text-xs font-normal">{item.hint}</span>
+              </Button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {rate.isPending && <p role="status">Saving review…</p>}
+      {rate.isSuccess && <p role="status">Review saved. Loading your next card…</p>}
+      {error && (
+        <div role="alert">
+          <p>{error.message}</p>
+          {rate.error && pending.current ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={() => {
+                  if (pending.current) rate.mutate(pending.current.rating);
+                }}
+              >
+                Retry saving rating
+              </Button>
+              <Button variant="outline" onClick={onSaved}>
+                Reload current review
+              </Button>
+            </div>
+          ) : (
+            <Button onClick={handleFlip}>Retry reveal</Button>
+          )}
+        </div>
+      )}
+      <dl className="m-0 flex flex-wrap justify-center gap-x-8 gap-y-3 py-2 text-center">
+        {[
+          { label: 'Due', count: detail.queue.due },
+          { label: 'New available', count: Math.min(detail.queue.new, detail.queue.remaining) },
+          { label: 'Cards reviewed today', count: detail.queue.cards },
+        ].map((item) => (
+          <div key={item.label}>
+            <dt className="text-xs text-muted-foreground">{item.label}</dt>
+            <dd className="m-0 text-xl font-semibold tabular-nums">{item.count}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="m-0 text-center text-xs text-muted-foreground">
+        Self-rated recall, not a quiz grade. {detail.queue.upcoming} reviews scheduled for later.
+      </p>
+      {shownAnswer && isShowingAnswer && (
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer font-semibold">Source references</summary>
+          <QuizCitations citations={shownAnswer.references} />
+        </details>
+      )}
+      <VocabularyCardList
+        cards={detail.cards}
+        selectedId={preview?.id}
+        reviewId={card?.id}
+        isDisabled={isRatingLocked || isLoading}
+        onPreview={handlePreview}
+      />
     </section>
   );
 }

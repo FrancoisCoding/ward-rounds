@@ -2,6 +2,15 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+@keyframes flashcard-reveal {
+  from { transform: perspective(900px) rotateY(-75deg); }
+  to { transform: perspective(900px) rotateY(0); }
+}
+.flashcard-face { animation: flashcard-reveal 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .flashcard-face { animation: none; }
+}
+
 @theme inline {
   --color-background: var(--canvas);
   --color-foreground: var(--ink);
