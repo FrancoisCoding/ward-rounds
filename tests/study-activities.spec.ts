@@ -291,7 +291,7 @@ test('vocabulary review retries the same rating, edits notes, and downloads an A
   expect(pageErrors).toEqual([]);
 });
 
-test('all vocabulary prompts are visible and ungraded previews preserve the revealed review', async ({ page }) => {
+test('all vocabulary prompts are visible and ungraded previews preserve the revealed review', async ({ page }, testInfo) => {
   await signIn(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const f = fixture();
@@ -300,11 +300,16 @@ test('all vocabulary prompts are visible and ungraded previews preserve the reve
     id: randomUUID(), note_id: randomUUID(), kind: index % 2 ? 'reverse' : 'cloze',
     front: 'Card prompt ' + (index + 2), is_suspended: index === 22,
   })));
+  let hasFailedPreview = false;
   let reveals = 0;
   let ratings = 0;
   await page.route('**/api/study-activities/' + f.id + '**', async (route) => {
     const params = new URL(route.request().url()).searchParams;
     if (params.has('preview')) {
+      if (!hasFailedPreview) {
+        hasFailedPreview = true;
+        return route.fulfill({ status: 503, json: { error: 'Please retry revealing this card.' } });
+      }
       const card = f.detail.cards.find((item) => item.id === params.get('preview'));
       return route.fulfill({ json: { front: card?.front, back: 'An ungraded preview answer.',
         context: 'This future or suspended card can be browsed.', references: [] } });
@@ -328,8 +333,19 @@ test('all vocabulary prompts are visible and ungraded previews preserve the reve
   const previewFlip = page.getByRole('button', { name: 'Flip to reveal answer for Card prompt 24', exact: true });
   await expect(previewFlip).toBeFocused();
   await page.keyboard.press('Space');
+  await expect(page.getByRole('alert').filter({ hasText: 'Please retry revealing this card.' })).toBeVisible();
+  await expect(previewFlip).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry reveal' }).click();
   await expect(page.getByText('An ungraded preview answer.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Return to review' }).click();
+  await page.getByRole('button', { name: 'Preview reverse: Card prompt 3', exact: true }).click();
+  await expect(page.getByText('Recall the term', { exact: true })).toBeVisible();
+  const reverseFlip = page.getByRole('button', { name: 'Flip to reveal answer for Card prompt 3', exact: true });
+  if (testInfo.project.use.hasTouch) await reverseFlip.tap();
+  else await reverseFlip.click();
+  await expect(page.getByText('An ungraded preview answer.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Return to review' }).click();
   const reviewFlip = page.getByRole('button', { name: 'Flip to reveal answer for Assessment', exact: true });
   await expect(reviewFlip).toBeFocused();
