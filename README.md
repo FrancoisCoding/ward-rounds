@@ -218,3 +218,11 @@ uses qualifying completions and same-window likes; displayed totals do not chang
 The additive `202612030001_discovery_like_totals.sql` migration updates public listing functions
 without exposing liker identities. Its rollback restores prior functions and must accompany an
 application rollback because the current listing contract requires totals.
+
+## Product design review
+
+The isolated [product design preview](docs/product-design-preview.md) is available at
+`/design-preview`, with the proposed dashboard at `/design-preview?screen=workspace`.
+Its study sets, tasks, and history are explicitly example data. It does not replace the current
+homepage or change saved study records. The owner reviews this slice before the complete
+[redesign in spec #45](https://github.com/FrancoisCoding/ward-rounds/issues/45).

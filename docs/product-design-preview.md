@@ -1,0 +1,71 @@
+# Product design preview
+
+This is the review slice for [spec #45](https://github.com/FrancoisCoding/ward-rounds/issues/45).
+It does not replace the live homepage, private library, authentication, or quiz routes.
+
+## Review surfaces
+
+- Homepage: `/design-preview`
+- Dashboard: `/design-preview?screen=workspace`
+- Materials: `/design-preview?screen=workspace&section=materials`
+- Empty workspace: `/design-preview?screen=workspace&set=empty`
+
+All history, study sets, jobs, and recommendations are explicitly illustrative. No account data
+is read and no file, generation, rating, or scoring request is sent by preview interactions.
+Selecting a file only displays its name locally. Links to the existing sample, library,
+Discovery, and policies open their real product destinations.
+
+The layout preview includes sidebar/drawer behavior, navigation and study-set context, task
+expansion, number changes, separate score units, an accessible history table, vocabulary reveal,
+and an empty state. The charts use labeled example values, not a production insights endpoint.
+Real history contracts, completed component integration, and migration of existing surfaces
+come after the owner reviews this preview, as agreed in the interview.
+
+## Design contract
+
+Warm clinical editorial: a compact product-led homepage and a useful study workspace.
+Retain the heartbeat identity and forest/ivory family. Use Manrope throughout the preview,
+flat surfaces, a 4px spacing base, 6px control radii, 12px substantial card radii, and few shadows.
+Marketing has more compositional variation; questions and study controls remain calm.
+The primary action is opening the study library; sample play is a subordinate path.
+
+Core colors are primary #215941, forest #103B31, canvas #F4F6F0, paper #FFFEFA,
+text #182C28, muted #51645B, and border #DCE4D8. Mint is supporting color, not a new brand palette.
+Typography uses 16px body, 14px dense content, 12px metadata, and responsive headings.
+Manrope is self-hosted by the installed font package; no browser font-service request is needed.
+
+The actual product preview uses the existing authored sample question and its rationale.
+No invented testimonials, customer counts, claims of clinical outcomes, or student avatars are used.
+The Ward Rounds heartbeat and wordmark remain the identity; the large generic illustration is
+replaced by product content. The public footer retains the approved policy destinations.
+
+## Component sources and adaptations
+
+- [shadcn/ui](https://github.com/shadcn-ui/ui), MIT: Base Nova Sidebar, Sheet, Tooltip,
+  Separator, and Tabs. Source aliases use existing project utilities and primitives.
+  Icon placeholders resolve to the existing Lucide family. The drawer breakpoint is 1024px.
+  Global keyboard shortcuts and sidebar cookie writes were removed; toggle controls remain
+  focusable. Touch-target sizes and mobile navigation labels were adapted.
+- [NumberFlow](https://number-flow.barvian.me/), MIT: actual numeric transitions in the example
+  insight card. Explicit application motion mode drives its animation prop, including immediate
+  cancellation; a static restored value is not an earned score event.
+- [Beautiful UI](https://www.beautifului.dev/), MIT source repository: task/insight density and
+  expandable detail patterns are design references. Demo scripts simulate progress on timers;
+  those simulations are not imported. Prototype statuses are explicitly examples.
+- [Aceternity](https://ui.aceternity.com/components/file-upload): free upload interaction and
+  footer composition are visual references. No Pro source was copied. Production component
+  integration and its upload-pipeline connection remain a later reviewed slice.
+- Manrope: SIL Open Font License, distributed with the font package.
+
+The shadcn source license is retained in `docs/licenses/shadcn-ui.txt`. No new tracking service,
+AI call, or runtime asset-generation integration is used.
+
+## Review and rollout
+
+Owner review of the concrete homepage and dashboard comes before the full redesign.
+The preview is unlinked from public navigation and excluded from indexing. Do not merge the
+preview as a completed production redesign. Later work must preserve the existing auth refresh,
+file limits/resumability, grading, case secrecy, audio/motion independence, and review schedules.
+
+Rollback removes the isolated preview and unused primitives/dependencies without touching
+student records. No database migration is included in this slice.
