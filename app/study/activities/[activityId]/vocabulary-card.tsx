@@ -28,14 +28,17 @@ export function VocabularyCard({
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const hint = useId();
+  const contextId = useId();
   return (
     <button
       ref={buttonRef}
       type="button"
       aria-pressed={isFlipped}
       disabled={isDisabled || isLoading}
-      aria-label={(isFlipped ? 'Show prompt for ' : 'Flip to reveal answer for ') + front}
-      aria-describedby={hint}
+      aria-label={isFlipped
+        ? 'Answer: ' + back + ' Flip back to the prompt.'
+        : 'Flip to reveal answer for ' + front}
+      aria-describedby={isFlipped && context ? hint + ' ' + contextId : hint}
       onClick={onFlip}
       className="group relative flex min-h-80 w-full cursor-pointer flex-col items-center justify-center
         gap-6 rounded-xl border-2 border-primary/25 bg-card px-5 py-8 text-center shadow-sm
@@ -60,7 +63,7 @@ export function VocabularyCard({
         {isFlipped ? back : front}
       </span>
       {isFlipped && context && (
-        <span className="max-w-xl whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+        <span id={contextId} className="max-w-xl whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-muted-foreground">
           {context}
         </span>
       )}

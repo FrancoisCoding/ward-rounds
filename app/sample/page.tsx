@@ -22,6 +22,11 @@ export default function SampleWardPage() {
           </div>
           <Image className="ward-art" src={wardArtwork} alt="" unoptimized />
         </div>
+        <p className="text-muted-foreground">
+          Try two standalone questions, then a complete three-stage patient case. Case explanations
+          appear after your final decision. This fictional sample is practice, not clinical
+          guidance.
+        </p>
         <SampleQuiz />
       </main>
     </>

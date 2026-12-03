@@ -28,7 +28,7 @@ export function ActionDialog({
       <DialogPrimitive.Trigger render={<Button variant="outline" className="min-h-11" />}>
         {trigger}
       </DialogPrimitive.Trigger>
-      <DialogPrimitive.Portal>
+      <DialogPrimitive.Portal keepMounted>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-foreground/40" />
         <DialogPrimitive.Popup
           className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)]

@@ -32,6 +32,7 @@ test('switches Featured periods and keeps search results focused', async ({ page
     await expect(page).toHaveURL(/period=month/);
     await expect(featured.getByRole('link', { name: monthlyTitle, exact: true })).toBeVisible();
     await expect(featured.getByText('Popular with students over the last 30 days.')).toBeVisible();
+    await expect(page).toHaveTitle('Discover practice quizzes | Ward Rounds');
     const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(accessibility.violations).toEqual([]);
     expect(await page.evaluate(() =>

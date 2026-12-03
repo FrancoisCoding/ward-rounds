@@ -92,6 +92,21 @@ test('plays decoded music and distinct feedback cues, then unloads audio on navi
     await page.getByRole('option', { name: answer, exact: true }).click();
   }
   await page.getByRole('button', { name: 'Check answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Response saved' })).toBeFocused();
+  expect(await page.evaluate(() => window.wardAudioProbe.started.some(
+    event => Math.abs(event.duration - 2.2) < 0.01 && Math.abs(event.offset - 0.3) < 0.01,
+  ))).toBe(false);
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: 'Ineffective breathing pattern' }).check();
+  for (const name of ['Stay with the patient', 'Escalate the change promptly',
+    'Breathing effort', 'Oxygen saturation trend']) {
+    await page.getByRole('checkbox', { name, exact: true }).check();
+  }
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: /Reassess breathing/ }).check();
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Case review' })).toBeFocused();
   await expectCue(page, 0.3);
   const stopped = await page.evaluate(() => window.wardAudioProbe.stopped.length);
   await page.getByRole('link', { name: 'Ward Rounds', exact: true }).click();
@@ -99,6 +114,27 @@ test('plays decoded music and distinct feedback cues, then unloads audio on navi
   await expect
     .poll(() => page.evaluate(() => window.wardAudioProbe.stopped.length))
     .toBeGreaterThan(stopped);
+});
+
+test('waits for interactive play before accepting the first answer', async ({ page }) => {
+  await observePlayback(page);
+  let releaseScripts: () => void = () => {};
+  const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => {
+    await scriptsReady;
+    await route.continue();
+  });
+  try {
+    await page.goto('/sample', { waitUntil: 'commit' });
+    await expect(page.getByRole('status').filter({ hasText: 'Loading your ward' })).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+  } finally {
+    releaseScripts();
+  }
+  await page.getByRole('radio', { name: /Assess breathing/ }).check();
+  await expect.poll(() => page.evaluate(() => window.wardAudioProbe.started.some(
+    event => event.duration === 8 && event.looping && event.state === 'running',
+  ))).toBe(true);
 });
 
 test('remembers mute, volume and ticking without loading audio in muted play', async ({ page }) => {

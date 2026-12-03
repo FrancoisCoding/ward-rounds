@@ -872,7 +872,7 @@ test('revises every format while preserving grouping, IDs, and evidence', async 
       revision + 1);
   }
   const { rows } = await database.query('select revision from quiz_revisions order by revision');
-  assert.deepEqual(rows, [0, 1, 2, 3, 4, 5].map(revision => ({ revision })));
+  assert.deepEqual(rows, Array.from({ length: questions.length + 1 }, (_, revision) => ({ revision })));
 });
 
 test('keeps the original key for an open attempt when a new answer key is saved', async context => {
@@ -911,7 +911,14 @@ test('keeps the original key for an open attempt when a new answer key is saved'
 test('plays a saved linked case in order and saves one partial grade per item', async context => {
   const { server, database, quiz } = await fixture();
   context.after(() => database.close());
-  const questions = sampleQuestions.slice(2);
+  const questions = sampleQuestions.slice(2, 4).map(question => ({
+    ...question,
+    caseStudy: question.caseStudy && {
+      id: question.caseStudy.id, title: question.caseStudy.title,
+      assessment: question.caseStudy.assessment, notes: question.caseStudy.notes,
+      position: question.caseStudy.position, update: question.caseStudy.update,
+    },
+  }));
   await database.query('update quiz_generation_jobs set quiz = $2 where id = $1',
     [quizId, JSON.stringify({ ...quiz, formatVersion: 2, questions })]);
 

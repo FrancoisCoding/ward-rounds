@@ -1,7 +1,8 @@
 # Ward Rounds
 
-Ward Rounds is a nursing exam practice game set in a fictional hospital. Play the sample ward
-or sign in to the private pilot to organize exam materials in your study library.
+Ward Rounds turns nursing and medical course material into replayable quizzes and vocabulary
+flashcards. Play the sample ward or sign in to organize exam materials, track progress, and
+plan your study. Explore shared quizzes in Discovery.
 
 ## Run locally
 
@@ -73,7 +74,11 @@ earn up to 100 speed points in addition to 100 accuracy points. Review the score
 to compare total points with past attempts. Short responses use an unscored rubric review.
 Saved play uses a server-side database connection and scores answers locally. Gemini generates
 quizzes. New quizzes mix multiple choice, select-all, dropdown cloze, and bow tie at every
-reasoning level. Linked items reveal patient chart updates in order. Partial credit contributes to
+reasoning level. New medium and hard quizzes include complete three-stage patient cases when
+sources support them: priority action, diagnosis, and continued care. Chart updates appear in
+order; case marks, explanations, and result sounds wait until all three responses are saved. Easy
+quizzes retain standalone items. Unsupported cases produce a source-coverage warning rather than
+fabricated stages. Legacy linked quizzes keep their saved feedback behavior. Partial credit contributes to
 accuracy, and fully correct timed answers can earn speed points. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
 ## Review and plan your study
@@ -95,25 +100,29 @@ exam date to schedule review tasks. The plan updates as you complete more wards.
 
 ## Patient scenarios and vocabulary
 
-Open **Patient scenarios** or **Vocabulary** from a study set. Both activities use the selected
-materials, start private, and support the existing background worker or web-dispatched worker.
+Open **Vocabulary** from a study set to generate a private deck from the selected materials.
 Apply the database migrations before deploying. Generation saves each verified source batch;
 interrupted work can resume, and failed batches are disclosed in **Source coverage and gaps**.
 The default Gemini alias retries with the lightweight fallback model when necessary.
 
-Patient scenarios use a fixed fictional patient timeline: priority action, diagnosis, and
-continued care. Medical conditions and nursing diagnoses have separate labels. **Exam mode**
-locks each submitted response and withholds scores, answer keys, and explanations until all
-three stages are complete. Resume unfinished cases or replay a new attempt. Count-up timing
-is optional; existing scoring rules apply. Completed results feed the private study plan.
+Patient cases now generate inside medium and hard quizzes. Existing standalone scenario
+collections remain available under **Study history → Earlier patient scenarios**, including
+resume, replay, and recovery of existing queued work. New standalone scenario generation is
+retired; no saved collections or attempts are converted or deleted.
 
-Vocabulary supports term-to-definition, reverse recall, and fill-in-the-blank cards. Reveal an
-answer, then rate it **Again**, **Hard**, **Good**, or **Easy**. The pinned FSRS scheduler runs on
+Vocabulary supports term-to-definition, reverse recall, and fill-in-the-blank cards. Click, tap,
+or use Enter/Space on the large card to reveal its answer, then rate it **Again**, **Hard**, **Good**, or **Easy**. The pinned FSRS scheduler runs on
 the server; Gemini is not used for review or grading. Daily preferences default to 20 new cards
 across decks, with due reviews still available. Related card variants are spaced until the next
 study day. The saved timezone defines daily boundaries, and progress is shared across devices.
 
-Browse, search, edit, suspend, or delete vocabulary content. Correcting tested content resets
+The entire prompt list is visible beneath the review card. Select a prompt for an ungraded
+preview, then return to the preserved scheduled review. Previewing does not change due dates,
+reveal tokens, daily allowances, sibling spacing, or review events. Answers load only on reveal.
+Compact counts beneath the card retain due, new-available, and reviewed-today meanings.
+
+Use **Deck options** for export, continuation generation, coverage, preferences, metadata, and
+**Manage cards** to edit, suspend, or delete vocabulary content. Correcting tested content resets
 its cards to new while preserving versioned review events. Tags and deck metadata retain
 schedules. **Generate remaining concepts** starts another deck from the original materials
 without replacing existing edits. Self-ratings remain separate from objective quiz accuracy.
@@ -122,7 +131,9 @@ without replacing existing edits. Self-ratings remain separate from objective qu
 Reverse cards use independent Basic prompts. Anki schedules and Ward Rounds schedules do not
 synchronize. Identical reimports can update notes; changing a prompt may create another note.
 The export was verified with Anki 26.9.5's import engine, including Unicode and cloze handling.
-See the [activity specification](docs/patient-scenarios-and-vocabulary-spec.md) for the contract.
+See the [activity specification](docs/patient-scenarios-and-vocabulary-spec.md) for historical
+contracts and [issue #35](https://github.com/FrancoisCoding/ward-rounds/issues/35) for the current
+integrated-case and flashcard experience.
 
 The activity tables deny direct anonymous and authenticated database access. Server operations
 scope every request to the authenticated owner. A schema rollback is provided separately in
@@ -177,3 +188,12 @@ migration in isolated PostgreSQL and verifies owner access. See [the pilot speci
 for the full scope and build order.
 
 [ca]: https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
+
+## Discovery cards and like totals
+
+Search results and Featured cards are single links to quiz details and show total active likes,
+including zero. Like and unlike controls stay on details. Weekly/monthly Featured ranking still
+uses qualifying completions and same-window likes; displayed totals do not change ranking.
+The additive `202612030001_discovery_like_totals.sql` migration updates public listing functions
+without exposing liker identities. Its rollback restores prior functions and must accompany an
+application rollback because the current listing contract requires totals.
