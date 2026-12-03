@@ -14,7 +14,8 @@ import QuizCitations from './quiz-citations';
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
-function ElapsedTimer({ elapsedAtRead, elapsedMs, paused }: {
+/** Display a count-up clock using the saved server elapsed time. */
+export function ElapsedTimer({ elapsedAtRead, elapsedMs, paused }: {
   elapsedAtRead: number;
   elapsedMs?: number | null;
   paused: boolean;
