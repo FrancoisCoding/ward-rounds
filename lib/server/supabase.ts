@@ -16,8 +16,12 @@ export async function createSupabase() {
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (entries) => {
-        for (const { name, value, options } of entries) {
-          cookieStore.set(name, value, options);
+        try {
+          for (const { name, value, options } of entries) {
+            cookieStore.set(name, value, options);
+          }
+        } catch {
+          /* Server Components are read-only; proxy persists refreshed session cookies. */
         }
       },
     },
