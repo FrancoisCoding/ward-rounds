@@ -28,7 +28,8 @@ test('likes a public quiz once per account and restores its state', async ({ pag
     await like.click();
     const liked = page.getByRole('button', { name: 'Liked', exact: true });
     await expect(liked).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: /^1 like$/ })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Quiz likes' }))
+      .toMatchAriaSnapshot('- status "Quiz likes": 1 like');
     const repeated = await page.request.post(endpoint, { data: { shouldLike: true } });
     expect((await repeated.json()).count).toBe(1);
     await page.goto('/discover?q=Likeable');
@@ -46,7 +47,8 @@ test('likes a public quiz once per account and restores its state', async ({ pag
     await page.unroute('**' + endpoint);
     await liked.click();
     await expect(like).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('status').filter({ hasText: /^0 likes$/ })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Quiz likes' }))
+      .toMatchAriaSnapshot('- status "Quiz likes": 0 likes');
     const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(accessibility.violations).toEqual([]);
     await page.goto('/discover?q=Likeable');

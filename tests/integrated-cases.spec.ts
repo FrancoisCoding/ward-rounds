@@ -72,8 +72,8 @@ test('a quiz case saves each response without revealing marks until its final st
       score: null,
       accuracyPoints: visible.reduce((sum, item) => sum + item.score, 0),
       speedPoints: 0,
-      totalPoints: 0,
-      usesSpeedPoints: false,
+      totalPoints: visible.reduce((sum, item) => sum + item.score, 0),
+      usesSpeedPoints: true,
       question: presentWardQuestion(
         current,
         questions.slice(0, cursor + 1).flatMap((item) => item.caseStudy?.update ?? []),
@@ -99,6 +99,8 @@ test('a quiz case saves each response without revealing marks until its final st
       .check();
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     if (position < 2) {
+      await expect(page.getByRole('region', { name: 'Current score' }).locator('dd .sr-only'))
+        .toHaveText(['0', '0', '0']);
       await expect(
         page.getByRole('heading', { name: 'Response saved', exact: true }),
       ).toBeFocused();
@@ -113,6 +115,8 @@ test('a quiz case saves each response without revealing marks until its final st
     }
   }
   await expect(page.getByRole('heading', { name: 'Case review', exact: true })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Current score' }).locator('dd .sr-only'))
+    .toHaveText(['200', '0', '200']);
   await expect(page.getByRole('heading', { name: 'Priority action', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Diagnosis', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Continued care', exact: true })).toBeVisible();

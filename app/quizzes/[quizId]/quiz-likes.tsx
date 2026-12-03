@@ -3,6 +3,7 @@
 import { Heart } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { json, send } from '@/app/study/requests';
 import { quizLikesSchema, type TQuizLikes } from '@/lib/quiz-likes';
@@ -65,8 +66,8 @@ export function QuizLikes({ quizId }: { quizId: string }) {
               <Link href="/study">Sign in to like</Link>
             </Button>
           )}
-          <span role="status" className="text-sm text-ward-muted">
-            {likes.count} {likes.count === 1 ? 'like' : 'likes'}
+          <span role="status" aria-label="Quiz likes" className="text-sm text-ward-muted">
+            <StudyNumber value={likes.count} /> {likes.count === 1 ? 'like' : 'likes'}
           </span>
         </div>
       ) : !error && <p role="status" className="m-0 text-sm text-ward-muted">Loading likes…</p>}

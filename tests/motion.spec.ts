@@ -142,7 +142,8 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
     await page.getByRole('button', { name: 'Replay explanation', exact: true }).click();
     await expect(page.getByText('+100 points ↑', { exact: true })).toHaveCount(0);
     if (answer === 'New confusion') {
-      await expect(page.getByText('2 correct answers in a row', { exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Saved answer progress' }))
+        .toMatchAriaSnapshot('- region "Saved answer progress":\n  - paragraph: 2 correct answers in a row');
       await page.screenshot({
         path: 'test-results/medical-feedback-' + testInfo.project.name + '.png',
         fullPage: true,
@@ -187,7 +188,8 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   await page.getByRole('radio', { name: /Reassess breathing/ }).check();
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Case review', exact: true })).toBeVisible();
-  await expect(page.getByText('5 correct answers in a row', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Saved answer progress' }))
+        .toMatchAriaSnapshot('- region "Saved answer progress":\n  - paragraph: 5 correct answers in a row');
   const review = page.getByRole('region', { name: 'Case review', exact: true });
   expect(await review.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(
     0,

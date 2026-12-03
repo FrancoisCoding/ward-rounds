@@ -7,6 +7,8 @@ const attemptId = '20000000-0000-4000-8000-000000000002';
 
 test('counts up, resumes the score after reload, and shows recent attempts',
   async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => localStorage.setItem('ward-rounds-motion-v1', 'full'));
     let hasStarted = false;
     const attempt: IAttemptView = {
       id: attemptId, quizId, wardIndex: 0, isPreviousLayout: false,
@@ -110,8 +112,39 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
     await expect(timer).toHaveText('0:12');
     await expect(page.getByText('+100 accuracy points · +60 speed points')).toBeVisible();
+    const totals = page.getByRole('region', { name: 'Current score', exact: true });
+    await expect(totals.locator('dd .sr-only')).toHaveText(['100', '60', '160']);
+    await expect(timer.locator('number-flow-react')).toHaveCount(0);
+    await expect.poll(() => totals.evaluate(element =>
+      Array.from(element.querySelectorAll('number-flow-react')).flatMap(number =>
+        Array.from(number.shadowRoot?.querySelectorAll('*') ?? []).flatMap(part => part.getAnimations())
+          .filter(animation => animation.playState === 'running')).length)).toBeGreaterThan(0);
+    await totals.evaluate(element => {
+      for (const number of element.querySelectorAll('number-flow-react')) {
+        for (const part of number.shadowRoot?.querySelectorAll('*') ?? []) {
+          for (const animation of part.getAnimations()) {
+            if (animation.playState === 'running') animation.updatePlaybackRate(.01);
+          }
+        }
+      }
+    });
+    const motion = page.getByRole('banner').getByRole('group', { name: 'Motion settings' });
+    await motion.getByRole('button', { name: 'Motion: full', exact: true }).click();
+    await motion.getByRole('radio', { name: 'Motion off', exact: true }).check();
+    await motion.getByRole('button', { name: 'Motion: off', exact: true }).click();
+    await expect.poll(() => totals.evaluate(element =>
+      Array.from(element.querySelectorAll('number-flow-react')).flatMap(number =>
+        Array.from(number.shadowRoot?.querySelectorAll('*') ?? []).flatMap(part => part.getAnimations())
+          .filter(animation => animation.playState === 'running')).length)).toBe(0);
+    await expect(timer).toHaveText('0:12');
     await page.reload();
     await expect(page.getByText('Lecture notes · Notes')).toBeVisible();
+    await expect(totals.locator('dd .sr-only')).toHaveText(['100', '60', '160']);
+    await expect(totals.locator('number-flow-react')).toHaveCount(3);
+    expect(await totals.evaluate(element => Array.from(element.querySelectorAll('number-flow-react'))
+      .flatMap(number => Array.from(number.shadowRoot?.querySelectorAll('*') ?? [])
+        .flatMap(part => part.getAnimations()).filter(animation => animation.playState === 'running')).length))
+      .toBe(0);
     await page.getByRole('button', { name: 'Highlights', exact: true }).click();
     await page.getByLabel('Rationale excerpt').fill('change from baseline');
     await page.getByRole('button', { name: 'Replay explanation', exact: true }).click();
@@ -126,6 +159,27 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await expect(page.getByRole('heading', { name: 'What changed?' })).toBeFocused();
     await page.getByRole('radio', { name: 'A new symptom' }).check();
     await page.getByRole('button', { name: 'Check answer' }).click();
+    await expect(totals.locator('dd .sr-only')).toHaveText(['200', '120', '320']);
+    await expect.poll(() => totals.evaluate(element =>
+      Array.from(element.querySelectorAll('number-flow-react')).flatMap(number =>
+        Array.from(number.shadowRoot?.querySelectorAll('*') ?? []).flatMap(part => part.getAnimations())
+          .filter(animation => animation.playState === 'running')).length)).toBeGreaterThan(0);
+    await totals.evaluate(element => {
+      for (const number of element.querySelectorAll('number-flow-react')) {
+        for (const part of number.shadowRoot?.querySelectorAll('*') ?? []) {
+          for (const animation of part.getAnimations()) {
+            if (animation.playState === 'running') animation.updatePlaybackRate(.01);
+          }
+        }
+      }
+    });
+    await motion.getByRole('button', { name: 'Motion: full', exact: true }).click();
+    await motion.getByRole('radio', { name: 'Reduced motion', exact: true }).check();
+    await motion.getByRole('button', { name: 'Motion: reduced', exact: true }).click();
+    await expect.poll(() => totals.evaluate(element =>
+      Array.from(element.querySelectorAll('number-flow-react')).flatMap(number =>
+        Array.from(number.shadowRoot?.querySelectorAll('*') ?? []).flatMap(part => part.getAnimations())
+          .filter(animation => animation.playState === 'running')).length)).toBe(0);
     await page.getByRole('button', { name: 'See results' }).click();
     await expect(page.getByRole('heading', { name: 'Ward cleared' })).toBeFocused();
     await expect(page.getByText('Personal best · 320 points')).toBeVisible();
