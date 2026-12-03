@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { WardQuestion } from '@/app/components/ward-question';
+import { GameAudioProvider, useGameAudio } from '@/app/components/game-audio';
 import { PartialCredit } from '@/app/components/partial-credit';
 import { Button } from '@/app/components/ui/button';
 import { json, send } from '@/app/study/requests';
@@ -12,7 +13,8 @@ import { attemptViewSchema, type IAttemptView, type TAttemptAction } from '@/lib
 const result = z.object({ attempt: attemptViewSchema.nullable() });
 
 /** Resume the player's published quiz or start a new run with server-graded answers. */
-export function PublicPlay({ quizId }: { quizId: string }) {
+function PublicRound({ quizId }: { quizId: string }) {
+  const audio = useGameAudio();
   const [attempt, setAttempt] = useState<IAttemptView | null>(null);
   const [isLoading, setLoading] = useState(true);
   const [isSaving, setSaving] = useState(false);
@@ -37,6 +39,7 @@ export function PublicPlay({ quizId }: { quizId: string }) {
 
   async function mutate(action?: TAttemptAction) {
     if (isSaving) return;
+    if (!action) audio?.begin();
     setSaving(true);
     setError('');
     try {
@@ -94,4 +97,9 @@ export function PublicPlay({ quizId }: { quizId: string }) {
         ? { id: attempt.id, timed: attempt.usesSpeedPoints } : undefined} />
     </>
   );
+}
+
+/** Isolate public gameplay audio from private study and other quiz pages. */
+export function PublicPlay({ quizId }: { quizId: string }) {
+  return <GameAudioProvider key={quizId}><PublicRound quizId={quizId} /></GameAudioProvider>;
 }

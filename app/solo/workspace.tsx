@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
+import { GameAudioProvider, useGameAudio } from '@/app/components/game-audio';
 import { PartialCredit } from '@/app/components/partial-credit';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
 import { idResponse, json, send } from '@/app/study/requests';
@@ -71,6 +72,7 @@ function ReplayActions({ quizId }: { quizId: string }) {
 }
 
 function WardMap({ quizId }: { quizId: string }) {
+  const audio = useGameAudio();
   const heading = useRef<HTMLHeadingElement>(null);
   const [timed, setTimed] = useState(true);
   const pendingStart = useRef<{ wardIndex: number; requestId: string; timed: boolean } | null>(null);
@@ -105,6 +107,7 @@ function WardMap({ quizId }: { quizId: string }) {
   }), { questions: 0, available: 0, weighted: 0 });
 
   function handleStart(wardIndex: number) {
+    audio?.begin();
     if (pendingStart.current?.wardIndex !== wardIndex || pendingStart.current.timed !== timed) {
       pendingStart.current = { wardIndex, requestId: crypto.randomUUID(), timed };
     }
@@ -167,7 +170,7 @@ function WardMap({ quizId }: { quizId: string }) {
             </div>
             {ward.activeAttemptId ? (
               <Button asChild className="min-h-11">
-                <Link href={soloUrl(quizId, ward.activeAttemptId)}>Resume ward</Link>
+                <Link href={soloUrl(quizId, ward.activeAttemptId)} onClick={() => audio?.begin()}>Resume ward</Link>
               </Button>
             ) : ward.isUnlocked ? (
               <Button className="min-h-11" onClick={() => handleStart(ward.index)}
@@ -368,8 +371,10 @@ export default function WardWorkspace({ quizId, attemptId }: {
   }));
   return (
     <QueryClientProvider client={client}>
+      <GameAudioProvider key={quizId}>
       {attemptId ? <ActiveWard quizId={quizId} attemptId={attemptId} />
         : <WardMap quizId={quizId} />}
+      </GameAudioProvider>
     </QueryClientProvider>
   );
 }

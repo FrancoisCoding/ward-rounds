@@ -3,6 +3,7 @@
 import { Trophy } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
+import { GameAudioProvider } from '@/app/components/game-audio';
 import { PartialCredit } from '@/app/components/partial-credit';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
@@ -12,7 +13,7 @@ import { sampleQuestions } from './questions';
 
 type TFeedback = NonNullable<IAttemptView['feedback']>;
 
-export default function SampleQuiz() {
+function SampleRound() {
   const [cursor, setCursor] = useState(0);
   const [answers, setAnswers] = useState<TFeedback[]>([]);
   const [replay, setReplay] = useState(0);
@@ -72,4 +73,9 @@ export default function SampleQuiz() {
         if (cursor + 1 === count) requestAnimationFrame(() => results.current?.focus());
       }} />
   );
+}
+
+/** Keep sample playback and its audio scoped to this page. */
+export default function SampleQuiz() {
+  return <GameAudioProvider><SampleRound /></GameAudioProvider>;
 }

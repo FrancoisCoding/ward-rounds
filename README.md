@@ -129,6 +129,14 @@ scope every request to the authenticated owner. A schema rollback is provided se
 `supabase/rollbacks`; it removes activity data and must only be used with a compatible application
 rollback and a database backup. It does not remove ordinary quizzes or their history.
 
+## Game audio
+
+Saved wards, public quizzes, and the sample include quiet original music and answer feedback
+sounds. Use the labeled mute button, volume slider, and optional **Timer ticking** control to
+adjust playback. Preferences stay on the current device. Audio starts after a play gesture,
+stops when you leave, and never blocks answering when playback is unavailable.
+See [game audio](docs/game-audio.md) for asset provenance and verification limits.
+
 ## Report and moderate public content
 
 Use **Report quiz** or **Report comment** to send a private report. Choose a reason and describe
