@@ -10,7 +10,8 @@ without waiting for an animation.
 Navigation and gameplay expose Full, Reduced, and Off. Initial rendering is motion-free until
 the validated preference is ready. Without an explicit choice, Reduced follows the device's
 reduced-motion preference and Full applies otherwise. A saved explicit choice overrides that
-default. Storage failure keeps the current choice in memory. Returning to the device default
+default. Storage failure keeps the current choice in memory; unrelated cross-tab storage
+changes do not replace it. Returning to the device default
 resumes automatic changes. These settings do not affect audio mute, volume, or ticking.
 
 Reduced removes travel, rotation, particles, and decorative transitions. Off also removes
@@ -49,7 +50,9 @@ excluded from assistive technology; the authoritative result remains accessible 
 
 Medical traces are bounded CSS/SVG effects. Intersection observers gate visible playback and
 disconnect on unmount. Finished or interrupted effects do not restart as a fresh reward after a
-mode change. Bursts and point accents end within 1,200 ms, and components clear their timers.
+mode change. Effects skipped in Reduced or Off remain skipped if Full is enabled later.
+Point flights finish once and cannot restart through a preference toggle. Bursts and point
+accents end within 1,200 ms, and components clear their timers.
 There are no per-frame React updates, document-level interaction listeners, new animation
 libraries, third-party trackers, animation downloads, or runtime asset-generation calls.
 

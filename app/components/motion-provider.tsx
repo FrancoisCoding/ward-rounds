@@ -27,12 +27,14 @@ export function MotionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const handleMedia = () => setReduced(media.matches);
-    const handleStorage = () => {
+    const handleStorage = (event?: StorageEvent) => {
+      if (event && event.key !== motionStorageKey && event.key !== null) return;
       try {
-        const result = motionModeSchema.safeParse(localStorage.getItem(motionStorageKey));
+        const value = event ? event.newValue : localStorage.getItem(motionStorageKey);
+        const result = motionModeSchema.safeParse(value);
         setChoice(result.success ? result.data : null);
       } catch {
-        setChoice(null);
+        /* Preserve the in-memory choice when device storage cannot be read. */
       }
     };
     handleMedia();

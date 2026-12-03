@@ -280,7 +280,7 @@ test('vocabulary review retries the same rating, edits notes, and downloads an A
     .fill('Check the current patient findings.');
   await editor.getByRole('button', { name: 'Save note' }).click();
   await expect(
-    page.getByText('Check the current patient findings.', { exact: true }),
+    page.getByRole('paragraph').filter({ hasText: /^Check the current patient findings\.$/ }),
   ).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Back to deck options', exact: true }).click();
