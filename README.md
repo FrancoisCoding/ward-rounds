@@ -41,6 +41,16 @@ chunks. The browser shows upload progress before processing the original file. E
 keeps slide or page references. For scans, photos, and handwritten material, paste a transcript
 as notes to include that content in a quiz. The database password is for administrative access.
 
+## Upload material and manage generation
+
+Choose or drop one study file at a time, up to 50 MB. The selected file stays available after an
+error; **Retry upload** reuses the same request and resumes the transfer or processes the stored
+file. Upload percentages reflect actual transfer progress. Source processing remains indeterminate.
+
+Quiz history shows saved generation states and expandable request details. Use each row's action
+menu to retry, cancel, or delete a quiz. Deletion requires confirmation. Retry retains the original
+sources and difficulty, and generation status recovers after reloading or returning later.
+
 ## Generate quizzes
 
 Set `GEMINI_API_KEY` on the web server. The app dispatches queued work after responding, so

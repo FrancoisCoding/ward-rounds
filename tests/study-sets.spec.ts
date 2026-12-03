@@ -72,19 +72,21 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
     && request.postDataJSON().action === 'resume');
   await generate.click();
   await recovery;
-  await page.getByRole('button', { name: 'Cancel generation', exact: true }).click();
+  const actions = page.getByRole('button', { name: 'Quiz actions for easy quiz' });
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Cancel generation', exact: true }).click();
   await expect(page.getByText('Easy · Cancelled')).toBeVisible();
   const notifications = page.getByRole('region', { name: /Notifications/ });
   await expect(notifications.getByText('Quiz generation cancelled.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Build a practice quiz' })).toBeFocused();
-  const deleteQuiz = page.getByRole('list', { name: 'Quiz history' })
-    .getByRole('button', { name: 'Delete quiz', exact: true });
-  const confirmDelete = page.getByRole('dialog', { name: 'Delete quiz?' });
+  const deleteQuiz = page.getByRole('menuitem', { name: 'Delete quiz', exact: true });
+  const confirmDelete = page.getByRole('alertdialog', { name: 'Delete quiz?' });
+  await actions.click();
   await deleteQuiz.click();
   await expect(confirmDelete.getByRole('button', { name: 'Keep quiz' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(confirmDelete).toBeHidden();
-  await expect(deleteQuiz).toBeVisible();
+  await expect(actions).toBeFocused();
   const endpoint = `**/api/study-sets/${id}/quizzes`;
   await page.route(endpoint, async route => {
     if (route.request().method() === 'PATCH' && route.request().postDataJSON().action === 'delete') {
@@ -93,15 +95,17 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
       await route.continue();
     }
   });
+  await actions.click();
   await deleteQuiz.click();
   await confirmDelete.getByRole('button', { name: 'Delete quiz' }).click();
   await expect(notifications.getByText('Could not update this quiz.')).toBeVisible();
-  await expect(deleteQuiz).toBeEnabled();
+  await expect(actions).toBeEnabled();
   await page.unroute(endpoint);
+  await actions.click();
   await deleteQuiz.click();
   await confirmDelete.getByRole('button', { name: 'Delete quiz' }).click();
   await expect(notifications.getByText('Quiz deleted.')).toBeVisible();
-  await expect(deleteQuiz).toHaveCount(0);
+  await expect(actions).toHaveCount(0);
   await page.reload();
   await expect(generate).toBeEnabled();
   await expect(page.getByRole('list', { name: 'Quiz history' })).toHaveCount(0);
@@ -138,7 +142,8 @@ test('retries a failed quiz from history using the same job', async ({ page }) =
   await expect(page.getByText('Medium · Generation failed')).toBeVisible();
   const response = page.waitForResponse(result => result.url().endsWith(endpoint)
     && result.request().method() === 'PATCH');
-  await page.getByRole('button', { name: 'Retry generation', exact: true }).click();
+  await page.getByRole('button', { name: 'Quiz actions for medium quiz' }).click();
+  await page.getByRole('menuitem', { name: 'Retry generation', exact: true }).click();
   const retried = await response;
   expect(retried.status()).toBe(202);
   expect(await retried.json()).toEqual(quiz);
