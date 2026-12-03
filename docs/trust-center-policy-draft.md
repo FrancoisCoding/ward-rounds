@@ -1,6 +1,6 @@
-# Trust Center policy draft
+# Trust Center policy review
 
-Status: Ready for owner review; do not merge or publish this wording until approved.
+Status: Approved by the owner on December 2, 2026. Publish after implementation checks pass.
 
 Owner: FrancoisCoding
 
@@ -13,7 +13,7 @@ without assuming a paid service configuration.
 
 The implementation adds a responsive shared footer, a Trust Center hub, six policy/support
 pages, unique metadata, public sitemap entries, and a current-year copyright notice.
-The policy branch remains separate from production until the wording is approved.
+The owner approved this wording after reviewing the complete proposed policy document.
 
 ## Privacy Policy
 

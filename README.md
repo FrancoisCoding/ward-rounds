@@ -157,8 +157,8 @@ The shared footer links to `/trust` and the Privacy Policy, Terms and Conditions
 Device Storage, Contact Us, Acceptable Use, and Inclusion and Accessibility pages. The public
 sitemap includes these resources. Copyright uses the current year and FrancoisCoding.
 Support and private reporting contact: `francoiscoding@yahoo.com`.
-The [policy review document](docs/trust-center-policy-draft.md) contains the proposed copy;
-owner approval is required before publishing it to production.
+The [policy review document](docs/trust-center-policy-draft.md) records the approved copy.
+Changes to policy wording require owner approval before publication.
 
 ## Verify
 

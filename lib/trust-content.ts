@@ -8,7 +8,7 @@ export interface ITrustPage {
 export const supportEmail = 'francoiscoding@yahoo.com';
 export const copyrightOwner = 'FrancoisCoding';
 
-/** Product facts and proposed policy wording for owner review before production launch. */
+/** Product facts and policy wording approved by the owner before production launch. */
 export const trustPages: ITrustPage[] = [
   {
     slug: 'privacy',
