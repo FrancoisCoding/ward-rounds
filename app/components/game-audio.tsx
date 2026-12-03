@@ -18,6 +18,7 @@ import {
   type TAudioPreferences,
 } from '@/lib/game-audio';
 import { Button } from './ui/button';
+import HeartbeatLoading from './heartbeat-loading';
 
 interface IGameAudioContext {
   begin: () => void;
@@ -37,6 +38,7 @@ export function useGameAudio() {
 /** Scope sound, device preferences, and accessible controls to a gameplay surface. */
 export function GameAudioProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaults);
+  const [isReady, setReady] = useState(false);
   const [isUnavailable, setUnavailable] = useState(false);
   const [hasStarted, setStarted] = useState(false);
   const preferencesRef = useRef(defaults);
@@ -55,6 +57,7 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
     } catch {
       /* Restricted device storage keeps the in-memory preferences. */
     }
+    setReady(true);
     return () => {
       engine.current?.dispose();
       engine.current = null;
@@ -100,6 +103,8 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
     setUnavailable(false);
     begin();
   }
+
+  if (!isReady) return <HeartbeatLoading />;
 
   return (
     <AudioContext.Provider value={context}>

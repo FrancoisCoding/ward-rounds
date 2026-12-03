@@ -67,6 +67,78 @@ async function fixture() {
   return { database, quiz, server: testDatabase(database) };
 }
 
+test('integrated cases withhold private and public marks until all stages are saved', async context => {
+  const { database, quiz, server } = await fixture();
+  context.after(() => database.close());
+  quiz.formatVersion = 2;
+  quiz.questions = [1, 2, 3].map((position) => ({
+    ...base, id: 'stage-' + position,
+    format: position === 3 ? 'select_all' : 'multiple_choice',
+    correctChoiceIds: position === 3 ? ['choice-1', 'choice-3'] : ['choice-1'],
+    caseStudy: { id: 'patient', position, feedbackVersion: 1, diagnosisKind: 'medical_condition',
+      title: 'Fictional patient', assessment: 'A new finding.', notes: 'Source-supported chart.',
+      ...(position > 1 ? { update: 'Update ' + position } : {}) },
+  }));
+  await database.query('UPDATE quiz_generation_jobs SET quiz=$2 WHERE id=$1',
+    [quizId, JSON.stringify(quiz)]);
+  const id = await startWard(server, owner, quizId, 0, false);
+  assert.equal((await getWardMap(server, owner, quizId)).wards[0].questionCount, 3);
+  for (let position = 0; position < 3; position++) {
+    const view = await changeAttempt(server, owner, id, { action: 'answer',
+      questionId: quiz.questions[position].id,
+      choiceIds: [position === 0 ? 'choice-2' : 'choice-1'], response: '' });
+    if (position < 2) {
+      assert.equal(view.feedback, null);
+      assert.equal(view.accuracyPoints, 0);
+      assert.equal(view.caseReview, undefined);
+      assert.ok(view.submittedAnswer);
+      assert.doesNotMatch(JSON.stringify(view), /correctChoiceIds|rationale|"score":100|Update 3/);
+      assert.equal((await getAttempt(server, owner, id)).feedback, null);
+      await changeAttempt(server, owner, id, { action: 'advance', questionId: quiz.questions[position].id });
+    } else {
+      assert.equal(view.accuracyPoints, 150);
+      assert.deepEqual(view.caseReview?.map((item) => item.feedback.score), [0, 100, 50]);
+      const duplicate = await changeAttempt(server, owner, id, { action: 'answer',
+        questionId: quiz.questions[position].id, choiceIds: ['choice-1'], response: '' });
+      assert.equal(duplicate.accuracyPoints, 150);
+    }
+  }
+  const completed = await changeAttempt(server, owner, id,
+    { action: 'advance', questionId: quiz.questions[2].id });
+  assert.equal(completed.score, 50);
+  await assert.rejects(getAttempt(server, stranger, id), { status: 404 });
+
+  const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+  await changeQuizPublication(transactional, { owner, setId: studySet, quizId }, {
+    action: 'publish', publicationId: null, revision: 0, displayName: 'Nursing club',
+    hasSharingPermission: true, hasRemovedIdentifiers: true,
+  });
+  const identity = { quizId, actorHash: 'case-player', owner: null };
+  const open = await publicQuizPlay(transactional, identity, { type: 'start', timed: false });
+  assert.ok(open);
+  for (let position = 0; position < 3; position++) {
+    const before = await publicQuizPlay(transactional, identity, { type: 'read' });
+    assert.ok(before);
+    const view = await publicQuizPlay(transactional, identity, { type: 'change', input: {
+      action: 'answer', questionId: before.question.id,
+      choiceIds: [position === 0 ? 'g1-c2' : 'g1-c1'], response: '',
+    } });
+    assert.ok(view);
+    if (position < 2) {
+      assert.equal(view.totalPoints, 0);
+      assert.equal(view.feedback, null);
+      assert.doesNotMatch(JSON.stringify(view), /correctChoiceIds|rationale|sourceId|Lecture notes/);
+      await publicQuizPlay(transactional, identity, { type: 'change', input: {
+        action: 'advance', questionId: before.question.id,
+      } });
+    } else {
+      assert.equal(view.totalPoints, 150);
+      assert.equal(view.caseReview?.length, 3);
+      assert.doesNotMatch(JSON.stringify(view), /sourceId|Lecture notes/);
+    }
+  }
+});
+
 test('saves private quiz metadata as immutable revisions and pins attempts', async context => {
   const { database, server } = await fixture();
   context.after(() => database.close());

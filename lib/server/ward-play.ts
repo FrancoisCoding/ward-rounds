@@ -10,6 +10,7 @@ import {
 import { readStudyEvidence } from './study-evidence';
 import { orderQuizChoices } from './quiz-choice-order';
 import { gradeWardAnswer } from '../solo-scoring';
+import { completedCaseReview, disclosedAnswers } from '../quiz-case-feedback';
 
 type TDatabase = IDatabaseQuery;
 
@@ -236,11 +237,12 @@ function currentQuestion(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
   return question;
 }
 
-function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
+function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz, onlyDisclosed = false) {
   const totals = { scoredQuestionCount: 0, accuracyPoints: 0, speedPoints: 0 };
+  const visible = onlyDisclosed ? disclosedAnswers(quiz.questions, attempt.answers) : attempt.answers;
   for (let index = 0; index < attempt.question_count; index += 1) {
     const question = quiz.questions[attempt.question_start + index];
-    const answer = attempt.answers[index];
+    const answer = visible.find((item) => item.questionId === question?.id);
     const previouslyGraded = attempt.scoring_version === 0 && answer?.rubric?.length;
     if (!question || (question.format === 'short_response' && !previouslyGraded)) continue;
     totals.scoredQuestionCount += 1;
@@ -259,7 +261,9 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
   const question = currentQuestion(attempt, quiz);
   const { topic, format, correctChoiceIds, rationale, tip, citations, rubric } = question;
   const answer = attempt.answers[attempt.cursor];
-  const totals = wardTotals(attempt, quiz);
+  const totals = wardTotals(attempt, quiz, true);
+  const isDisclosed = disclosedAnswers(quiz.questions, attempt.answers)
+    .some((item) => item.questionId === question.id);
   const wards = groupWards(quiz.questions);
   const wardIndex = wards.findIndex(ward =>
     ward.start === attempt.question_start && ward.count === attempt.question_count,
@@ -297,11 +301,15 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     totalPoints: usesSpeedPoints && totals.scoredQuestionCount > 0
       ? (attempt.points_total ?? Math.round(totals.accuracyPoints + totals.speedPoints)) : null,
     question: displayQuestion,
+    submittedAnswer: answer && !isDisclosed ? {
+      choiceIds: answer.choiceIds, response: answer.response, elapsedMs: answer.elapsedMs ?? null,
+    } : undefined,
+    caseReview: completedCaseReview(quiz.questions, attempt.answers, question, quiz.formatVersion),
     partialCredit: attempt.completed_at ? partialCreditForWard(
       quiz.questions.slice(attempt.question_start, attempt.question_start + attempt.question_count),
       attempt.answers, quiz.formatVersion,
     ) : undefined,
-    feedback: answer ? {
+    feedback: answer && isDisclosed ? {
       questionId: answer.questionId, choiceIds: answer.choiceIds, response: answer.response,
       score: answer.score,
       speedPoints: answer.speedPoints, elapsedMs: answer.elapsedMs,
@@ -324,9 +332,9 @@ async function presentAttempt(database: TDatabase, owner: string, attempt: IAtte
     attempt = rows[0] ?? await readAttempt(database, owner, attempt.id);
   }
   const view = projectAttempt(attempt, quiz);
-  if (!view.feedback?.citations.length) return view;
-
-  const sourceIds = [...new Set(view.feedback.citations.map(citation => citation.sourceId))]
+  const references = [...(view.feedback?.citations ?? []),
+    ...(view.caseReview?.flatMap((item) => item.feedback.citations) ?? [])];
+  const sourceIds = [...new Set(references.map(citation => citation.sourceId))]
     .filter(id => citationSourceId.safeParse(id).success);
   if (!sourceIds.length) return view;
   const { rows } = await database.query<{ id: string; title: string }>(
@@ -336,13 +344,18 @@ async function presentAttempt(database: TDatabase, owner: string, attempt: IAtte
   const titles = new Map(rows.map(source => [source.id, source.title]));
   return {
     ...view,
-    feedback: {
+    feedback: view.feedback ? {
       ...view.feedback,
       citations: view.feedback.citations.map(citation => ({
         ...citation,
         sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
       })),
-    },
+    } : null,
+    caseReview: view.caseReview?.map((item) => ({ ...item, feedback: {
+      ...item.feedback, citations: item.feedback.citations.map((citation) => ({
+        ...citation, sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
+      })),
+    } })),
   };
 }
 

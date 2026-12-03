@@ -37,6 +37,8 @@ const caseStudySchema = z.object({
   assessment: z.string(),
   notes: z.string(),
   update: z.string().optional(),
+  feedbackVersion: z.literal(1).optional(),
+  diagnosisKind: z.enum(['medical_condition', 'nursing_diagnosis']).optional(),
 });
 
 export const quizQuestionDetailsSchema = z.object({
@@ -104,10 +106,13 @@ export function invalidCases(questions: IQuizQuestion[]) {
   });
   return new Set([...cases].filter(([, items]) => {
     const first = items[0];
-    return items.length < 2 || items.length > 3 || items.some(({ chart, index }, offset) =>
+    return items.length < 2 || items.length > 3
+      || (first.chart.feedbackVersion === 1 && (items.length !== 3 || !first.chart.diagnosisKind))
+      || items.some(({ chart, index }, offset) =>
       index !== first.index + offset || chart.position !== offset + 1
       || chart.title !== first.chart.title || chart.assessment !== first.chart.assessment
-      || chart.notes !== first.chart.notes);
+      || chart.notes !== first.chart.notes || chart.feedbackVersion !== first.chart.feedbackVersion
+      || chart.diagnosisKind !== first.chart.diagnosisKind);
   }).map(([id]) => id));
 }
 

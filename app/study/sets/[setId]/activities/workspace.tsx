@@ -9,7 +9,6 @@ import { toast } from 'sonner';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { Badge } from '@/app/components/ui/badge';
-import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
 import { json, send } from '@/app/study/requests';
 import { activityListSchema } from '@/lib/study-activity-views';
 import { cardKinds, type TActivityAction } from '@/lib/study-activities';
@@ -25,7 +24,7 @@ export function ActivityLibrary({
 }) {
   const [kind, setKind] = useState(initialKind);
   const [page, setPage] = useState(1);
-  const [difficulty, setDifficulty] = useState('easy');
+  const difficulty = 'easy';
   const [variants, setVariants] = useState<(typeof cardKinds)[number][]>(['basic']);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -58,7 +57,7 @@ export function ActivityLibrary({
           requestId: request.current.id,
           kind,
           difficulty,
-          variants: kind === 'scenario' ? ['basic'] : variants,
+          variants,
           excludeTerms: [],
         }),
       );
@@ -82,9 +81,12 @@ export function ActivityLibrary({
   return (
     <div className="grid gap-5">
       <header>
-        <h1 className="mb-2 text-3xl">Practice your way</h1>
+        <h1 className="mb-2 text-3xl">
+          {kind === 'scenario' ? 'Patient scenario history' : 'Vocabulary decks'}
+        </h1>
         <p className="m-0 text-muted-foreground">
-          Apply your notes to a patient case, or build lasting recall.
+          Patient cases are now included in medium and hard quizzes. Build vocabulary here or
+          revisit earlier scenarios.
         </p>
       </header>
       <nav aria-label="Study activities" className="flex flex-wrap gap-2">
@@ -102,87 +104,63 @@ export function ActivityLibrary({
               setPage(1);
             }}
           >
-            {value === 'scenario' ? 'Patient scenarios' : 'Vocabulary'}
+            {value === 'scenario' ? 'Scenario history' : 'Vocabulary'}
           </Button>
         ))}
       </nav>
-      <Card>
-        <CardHeader>
-          <h2 className="m-0 text-xl">
-            {kind === 'scenario' ? 'Build patient scenarios' : 'Build vocabulary cards'}
-          </h2>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <p className="m-0 text-sm text-muted-foreground">
-            {selected} selected materials. Change your selection in the study library.
-          </p>
-          {kind === 'scenario' ? (
-            <>
-              <p className="m-0 text-sm">
-                Patient chart → priority action → diagnosis → continued care. Explanations appear
-                after each complete case. Branching comes later.
-              </p>
-              <label className="grid max-w-xs gap-1 text-sm font-semibold">
-                Reasoning difficulty
-                <NativeSelect
-                  value={difficulty}
-                  onChange={(event) => setDifficulty(event.target.value)}
-                >
-                  {['easy', 'medium', 'hard'].map((value) => (
-                    <NativeSelectOption key={value} value={value}>
-                      {value[0].toUpperCase() + value.slice(1)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </label>
-            </>
-          ) : (
-            <fieldset className="flex flex-wrap gap-4">
-              <legend className="mb-2 text-sm font-semibold">Card types</legend>
-              {cardKinds.map((value) => (
-                <label key={value} className="flex min-h-11 items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={variants.includes(value)}
-                    onChange={(event) =>
-                      setVariants((current) =>
-                        event.target.checked
-                          ? [...current, value]
-                          : current.filter((item) => item !== value),
-                      )
-                    }
-                  />
-                  {value === 'basic'
-                    ? 'Term → definition'
-                    : value === 'reverse'
-                      ? 'Definition → term'
-                      : 'Fill in the blank'}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <Button
-            className="min-h-11 justify-self-start"
-            disabled={
-              generate.isPending || !selected || (kind === 'vocabulary' && !variants.length)
+      {kind === 'vocabulary' && (
+        <Card>
+          <CardHeader>
+            <h2 className="m-0 text-xl">Build vocabulary cards</h2>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <p className="m-0 text-sm text-muted-foreground">
+              {selected} selected materials. Change your selection in the study library.
+            </p>
+            {
+              <fieldset className="flex flex-wrap gap-4">
+                <legend className="mb-2 text-sm font-semibold">Card types</legend>
+                {cardKinds.map((value) => (
+                  <label key={value} className="flex min-h-11 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={variants.includes(value)}
+                      onChange={(event) =>
+                        setVariants((current) =>
+                          event.target.checked
+                            ? [...current, value]
+                            : current.filter((item) => item !== value),
+                        )
+                      }
+                    />
+                    {value === 'basic'
+                      ? 'Term → definition'
+                      : value === 'reverse'
+                        ? 'Definition → term'
+                        : 'Fill in the blank'}
+                  </label>
+                ))}
+              </fieldset>
             }
-            onClick={() => generate.mutate()}
-          >
-            {generate.isPending && (
-              <LoaderCircle
-                aria-hidden="true"
-                className="animate-spin motion-reduce:animate-none"
-              />
-            )}
-            {generate.isPending
-              ? 'Queueing…'
-              : kind === 'scenario'
-                ? 'Generate patient scenarios'
-                : 'Generate vocabulary'}
-          </Button>
-          {generate.isPending && <p role="status">Preparing generation…</p>}
-        </CardContent>
-      </Card>
+            <Button
+              className="min-h-11 justify-self-start"
+              disabled={
+                generate.isPending || !selected || (kind === 'vocabulary' && !variants.length)
+              }
+              onClick={() => generate.mutate()}
+            >
+              {generate.isPending && (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              )}
+              {generate.isPending ? 'Queueing…' : 'Generate vocabulary'}
+            </Button>
+            {generate.isPending && <p role="status">Preparing generation…</p>}
+          </CardContent>
+        </Card>
+      )}
       {error && (
         <div role="alert">
           <p>{error.message}</p>
@@ -282,8 +260,9 @@ export function ActivityLibrary({
       </ul>
       {list.data && !list.data.items.length && (
         <p>
-          No {kind === 'scenario' ? 'patient scenarios' : 'vocabulary decks'} yet. Select materials
-          and generate your first activity.
+          {kind === 'scenario'
+            ? 'No earlier patient scenarios. Generate a medium or hard quiz for new cases.'
+            : 'No vocabulary decks yet. Select materials and generate your first deck.'}
         </p>
       )}
       <nav aria-label="Activity pages" className="flex gap-2">

@@ -257,7 +257,7 @@ test('recovers from provider errors and keeps verified questions alongside disca
   assert.match(rows[0].quiz.coverageNotes?.[0] ?? '', /could not be verified/);
 });
 
-test('all difficulties accept linked structured items and exclude malformed drafts', async () => {
+test('easy keeps standalone items while medium and hard generate complete clinical cases', async () => {
   const raw = rawQuiz();
   const common = { ...raw.questions[0], originalPrompt: null, originalOrder: null,
     choices: [], correctChoices: [] };
@@ -281,13 +281,17 @@ test('all difficulties accept linked structured items and exclude malformed draf
     ],
     caseStudy: { ...sharedChart, position: 2, update: 'The baseline becomes available.' },
   };
-  const payload = { ...raw, questions: [
+  const payload = { ...raw, questions: [...raw.questions.map(item => ({
+    ...item, originalPrompt: null, originalOrder: null,
+  })),
     { ...cloze, prompt: 'Invalid answer', caseStudy: null,
       groups: [{ ...cloze.groups[0], correctChoices: [9] }, cloze.groups[1]] },
     { ...bowTie, prompt: 'Incomplete case', caseStudy: { ...sharedChart, id: 'unlinked' } },
-  ], cases: [{ ...sharedChart, items: [
+  ], cases: [{ ...sharedChart, diagnosisKind: 'medical_condition', items: [
     cloze,
     { ...bowTie, update: 'The baseline becomes available.' },
+    { ...raw.questions[0], originalPrompt: null, originalOrder: null,
+      prompt: 'Which continued care should the nurse plan?' },
   ] }] };
   for (const difficulty of ['easy', 'medium', 'hard'] as const) {
     const quiz = await generateQuiz({
@@ -299,8 +303,13 @@ test('all difficulties accept linked structured items and exclude malformed draf
     });
     assert.equal(generatedQuizSchema.safeParse(quiz).success, true);
     assert.equal(quiz.formatVersion, 2);
-    assert.deepEqual(quiz.questions.map(item => item.format), ['cloze', 'bow_tie']);
-    assert.deepEqual(quiz.questions.map(item => item.caseStudy?.position), [1, 2]);
+    const cases = quiz.questions.filter(item => item.caseStudy);
+    assert.equal(cases.length, difficulty === 'easy' ? 0 : 3);
+    if (difficulty !== 'easy') {
+      assert.deepEqual(cases.map(item => item.format), ['cloze', 'bow_tie', 'multiple_choice']);
+      assert.deepEqual(cases.map(item => item.caseStudy?.position), [1, 2, 3]);
+      assert.ok(cases.every(item => item.caseStudy?.feedbackVersion === 1));
+    }
     assert.match(quiz.coverageNotes?.join(' ') ?? '', /could not be verified/);
   }
 });
@@ -355,7 +364,35 @@ test('targets 76 verified questions from 152 slides and fills short batches', as
   assert.ok(quiz.questions.some(item => item.citations[0].position === 152));
   assert.equal(new Set(quiz.questions.map(item => item.id)).size, 76);
   assert.deepEqual(quiz.coverageNotes, ['No dropdown-cloze items could be verified.',
-    'No bow-tie items could be verified.', 'No linked case study could be verified.']);
+    'No bow-tie items could be verified.']);
+});
+
+test('a bounded follow-up fills a supported case and unsupported material keeps useful questions', async () => {
+  const raw = rawQuiz();
+  const standalone = raw.questions.map(item => ({ ...item, originalPrompt: null, originalOrder: null }));
+  const options = { difficulty: 'medium' as const, apiKey: 'test', model: 'gemini-flash-latest',
+    sources: [{ id: source, title: 'Course notes', sections: [
+      { position: 1, label: 'Notes', body: evidence, status: 'ready' },
+    ] }] };
+  let calls = 0;
+  const quiz = await generateQuiz({ ...options, fetcher: async (_url, init) => {
+    calls++;
+    if (calls === 1) return stub({ ...raw, questions: standalone });
+    assert.match(String(init?.body), /Return one complete three-stage case/);
+    return stub({ ...raw, questions: [], cases: [{
+      title: 'Assessment case', assessment: 'Fictional patient reports a change.', notes: 'Compare cues.',
+      diagnosisKind: 'nursing_diagnosis', items: ['Action', 'Diagnosis', 'Continued care'].map(prompt => ({
+        ...standalone[0], prompt,
+      })),
+    }] });
+  } });
+  assert.equal(calls, 2);
+  assert.equal(quiz.questions.length, 5);
+  assert.equal(quiz.questions.filter(item => item.caseStudy?.feedbackVersion === 1).length, 3);
+  const unsupported = await generateQuiz({ ...options,
+    fetcher: async () => stub({ ...raw, questions: standalone }) });
+  assert.equal(unsupported.questions.length, 2);
+  assert.match(unsupported.coverageNotes?.join(' ') ?? '', /No complete three-stage patient case/);
 });
 
 test('requeues a failed quiz by ID using its original sources and difficulty', async context => {

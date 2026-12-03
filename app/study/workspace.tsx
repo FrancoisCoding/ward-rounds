@@ -44,11 +44,17 @@ function StudySetOverview({ detail }: { detail: ISetDetails }) {
     <div className="mb-4">
       <nav aria-label="More study activities" className="mb-3 flex flex-wrap gap-2">
         <Button asChild variant="outline" className="min-h-11">
-          <Link href={'/study/sets/' + detail.id + '/activities?kind=scenario'}>Patient scenarios</Link>
-        </Button>
-        <Button asChild variant="outline" className="min-h-11">
           <Link href={'/study/sets/' + detail.id + '/activities?kind=vocabulary'}>Vocabulary</Link>
         </Button>
+        <details className="text-sm">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center text-muted-foreground">
+            Study history
+          </summary>
+          <Link className="toplink inline-flex min-h-11 items-center"
+            href={'/study/sets/' + detail.id + '/activities?kind=scenario'}>
+            Earlier patient scenarios
+          </Link>
+        </details>
       </nav>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-2xl break-words sm:text-3xl">{detail.title}</h2>
