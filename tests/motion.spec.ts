@@ -59,3 +59,65 @@ test('invalid or restricted device storage never prevents motion controls or stu
   await game.getByText('Motion:', { exact: false }).click();
   await expect(game.getByRole('radio', { name: 'Motion off' })).toBeChecked();
 });
+
+test('quiz effects acknowledge saved results, preserve case secrecy, and leave explanations usable when off', async ({ page }, testInfo) => {
+  await page.addInitScript(value => {
+    localStorage.setItem(value, 'full');
+    localStorage.setItem('ward-rounds-audio-v1', JSON.stringify({ muted: true, ticking: false, volume: 25 }));
+  }, key);
+  await page.goto('/sample');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date());
+  for (const answer of ['Assess breathing', 'New confusion']) {
+    if (answer === 'Assess breathing') await page.getByRole('radio', { name: /Assess breathing/ }).check();
+    else {
+      await page.getByRole('checkbox', { name: 'New confusion', exact: true }).check();
+      await page.getByRole('checkbox', { name: 'Sudden difficulty breathing', exact: true }).check();
+    }
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Saved answer progress' })).toBeVisible();
+    await expect(page.getByText('+100 points ↑', { exact: true })).toBeVisible();
+    const context = page.getByRole('region', { name: 'Connect the clinical reasoning' });
+    await expect(context.getByText('3 · Rationale', { exact: true })).toBeVisible();
+    await page.clock.fastForward(1300);
+    await expect(page.getByText('+100 points ↑', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Replay explanation', exact: true }).click();
+    await expect(page.getByText('+100 points ↑', { exact: true })).toHaveCount(0);
+    if (answer === 'New confusion') {
+      await expect(page.getByText('2 correct answers in a row', { exact: true })).toBeVisible();
+      await page.screenshot({ path: 'test-results/medical-feedback-' + testInfo.project.name + '.png', fullPage: true });
+    }
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
+  }
+  await page.clock.resume();
+  for (const [blank, value] of [[1, 'Oxygen saturation'], [2, 'Baseline findings']] as const) {
+    await page.getByRole('combobox', { name: 'Blank ' + blank, exact: true }).click();
+    await page.getByRole('option', { name: value, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Response saved', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Saved answer progress' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Connect the clinical reasoning' })).toHaveCount(0);
+  const game = page.getByRole('region', { name: 'Game audio' });
+  await game.getByText('Motion:', { exact: false }).click();
+  await game.getByRole('radio', { name: 'Motion off', exact: true }).check();
+  await game.getByText('Motion:', { exact: false }).click();
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: 'Ineffective breathing pattern' }).check();
+  for (const name of ['Stay with the patient', 'Escalate the change promptly', 'Breathing effort', 'Oxygen saturation trend']) {
+    await page.getByRole('checkbox', { name, exact: true }).check();
+  }
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Saved answer progress' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: /Reassess breathing/ }).check();
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Case review', exact: true })).toBeVisible();
+  await expect(page.getByText('5 correct answers in a row', { exact: true })).toBeVisible();
+  const review = page.getByRole('region', { name: 'Case review', exact: true });
+  expect(await review.evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(review.getByRole('button', { name: 'Replay explanation', exact: true })).toHaveCount(3);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'See results', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
+});

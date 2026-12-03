@@ -45,3 +45,12 @@ export function completedCaseReview(
     ];
   });
 }
+
+/** Count consecutive fully correct scored answers from disclosed outcomes only. */
+export function disclosedCorrectStreak(questions: IQuizQuestion[], answers: ISavedAnswer[]) {
+  return disclosedAnswers(questions, answers).reduce((streak, answer) => {
+    const question = questions.find(item => item.id === answer.questionId);
+    if (!question || question.format === 'short_response' || answer.isReview) return streak;
+    return answer.score === 100 ? streak + 1 : 0;
+  }, 0);
+}

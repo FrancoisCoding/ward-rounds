@@ -6,13 +6,15 @@ import { isGroupedQuestion, responseGroups } from '@/lib/quiz-contract';
 import { canSubmitChoices } from '@/lib/solo-scoring';
 import type { IAttemptView } from '@/lib/ward-contract';
 import { Button } from './ui/button';
-import { AnswerBreakdown } from './answer-breakdown';
 import { WardCloze } from './ward-cloze';
 import { Progress } from './ui/progress';
 import { RationaleHighlights } from './rationale-highlights';
 import QuizCitations from './quiz-citations';
 import { useGameAudio } from './game-audio';
 import { QuizCaseReview } from './quiz-case-review';
+import { ExplanationSequence } from './explanation-sequence';
+import { MedicalAccent } from './medical-accent';
+import { QuizReward } from './quiz-reward';
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
@@ -59,7 +61,9 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
   const audioActivity = audio?.activity;
   const audioCue = audio?.cue;
   const { question, feedback } = attempt;
-  const playedFeedback = useRef<string | null>(null);
+  const playedFeedback = useRef<string | null>(feedback?.questionId ?? null);
+  const hasSubmitted = useRef(false);
+  const [isFresh, setFresh] = useState(false);
   const hasFeedback = Boolean(feedback);
   const isSubmitted = Boolean(attempt.submittedAnswer);
   const isLocked = hasFeedback || isSubmitted;
@@ -88,6 +92,17 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
     }
   }, [audioCue, feedback, isShort, isSaving, attempt.caseReview]);
 
+  useEffect(() => {
+    if (!hasSubmitted.current || isSaving || (!hasFeedback && !isSubmitted)) return;
+    hasSubmitted.current = false;
+    setFresh(true);
+  }, [hasFeedback, isSubmitted, isSaving]);
+  useEffect(() => {
+    if (!isFresh) return;
+    const timeout = setTimeout(() => setFresh(false), 1200);
+    return () => clearTimeout(timeout);
+  }, [isFresh]);
+
   function handleSelection() {
     audio?.begin();
     audioCue?.('selection');
@@ -114,6 +129,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         {attempt.isPaused && <p role="status">Timer paused. Resume to answer.</p>}
         <Progress className="mb-4" aria-label="Ward progress" max={attempt.questionCount}
           value={attempt.cursor + Number(hasFeedback)} />
+        {attempt.cursor === 0 && <MedicalAccent kind="entrance" isEnabled={!isLocked} />}
         {question.caseStudy && (
           <aside aria-label="Patient chart" className="mb-4 rounded-lg bg-ward-mint p-3">
             <h3>{question.caseStudy.title}</h3>
@@ -148,6 +164,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         <form onSubmit={event => {
           event.preventDefault();
           if (!isSaving && !attempt.isPaused && canSubmit && !isLocked) {
+            hasSubmitted.current = true;
             onAnswer(choices, response.trim());
           }
         }}>
@@ -241,9 +258,19 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         {isSubmitted && (
           <section className="mt-4 rounded-lg bg-muted p-4" aria-labelledby="case-saved">
             <h3 ref={submittedRef} id="case-saved" tabIndex={-1}>Response saved</h3>
+            <MedicalAccent isEnabled={isFresh} />
             <p>Your answer is locked. Explanations and points unlock after the complete case.</p>
             <Button className="min-h-11" onClick={onNext} disabled={isSaving}>Continue case</Button>
           </section>
+        )}
+        {feedback && !isShort && (
+          <QuizReward isFresh={isFresh} streak={attempt.correctStreak}
+            isCorrect={(attempt.caseReview?.every(item => item.feedback.score === 100))
+              ?? feedback.score === 100}
+            points={attempt.caseReview
+              ? attempt.caseReview.reduce((sum, item) => sum + item.feedback.score
+                + (item.feedback.speedPoints ?? 0), 0)
+              : feedback.score + (feedback.speedPoints ?? 0)} />
         )}
         {attempt.caseReview ? (
           <QuizCaseReview items={attempt.caseReview} headingRef={feedbackRef} onNext={onNext}
@@ -265,10 +292,15 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                 {attempt.usesSpeedPoints && ` · +${feedback.speedPoints ?? 0} speed points`}
               </p>
             )}
-            {feedback.breakdown && <AnswerBreakdown breakdown={feedback.breakdown} />}
-            {isSample ? <p>{feedback.rationale}</p> : (
+            {isShort ? (isSample ? <p>{feedback.rationale}</p> : (
               <RationaleHighlights text={feedback.rationale} quizId={attempt.quizId}
                 questionId={question.id} />
+            )) : (
+              <ExplanationSequence question={question} feedback={feedback}
+                rationale={isSample ? <p>{feedback.rationale}</p> : (
+                  <RationaleHighlights text={feedback.rationale} quizId={attempt.quizId}
+                    questionId={question.id} />
+                )} />
             )}
             {feedback.previousGrade ? (
               <ul className="list-disc pl-5">

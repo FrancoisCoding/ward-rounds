@@ -32,7 +32,13 @@ export const wardMapSchema = z.object({
 });
 export type IWardMap = z.infer<typeof wardMapSchema>;
 
+/** An owner-only best from completed runs with matching scoring and timing. */
+export const comparisonSchema = z.object({
+  accuracy: z.number().nullable(), points: z.number().nullable(),
+});
+
 export const wardScoreboardSchema = z.object({
+  comparison: comparisonSchema.optional(),
   bestPoints: z.number().nullable(),
   hasOlderAttempts: z.boolean(),
   recentAttempts: z.array(z.object({
@@ -201,6 +207,8 @@ export const attemptViewSchema = z.object({
   speedPoints: z.number(),
   totalPoints: z.number().nullable(),
   usesSpeedPoints: z.boolean(),
+  comparison: comparisonSchema.optional(),
+  correctStreak: z.number().int().nonnegative().optional(),
   partialCredit: partialCreditSchema.optional(),
   question: attemptQuestionSchema,
   submittedAnswer: z.object({

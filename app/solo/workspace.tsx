@@ -17,6 +17,7 @@ import { WardQuestion } from '@/app/components/ward-question';
 import { GameAudioProvider, useGameAudio } from '@/app/components/game-audio';
 import { PartialCredit } from '@/app/components/partial-credit';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
+import { QuizCompletion, QuizImprovement } from '@/app/components/quiz-completion';
 import { idResponse, json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
 import {
@@ -162,6 +163,8 @@ function WardMap({ quizId }: { quizId: string }) {
               justify-between gap-3 ${ward.isUnlocked ? 'border-l-4 border-l-primary' : ''}`}>
             <div>
               <h2 className="text-xl">{ward.title}</h2>
+              {ward.isUnlocked && <span className="ward-unlocked inline-block rounded-md bg-ward-mint
+                px-2 py-1 text-xs font-semibold text-primary">Ready to practice</span>}
               <p className="m-0 text-ward-muted">
                 Ward {ward.index + 1} · {ward.questionCount} questions
                 {ward.scoredQuestionCount === 0 && ' · Self-review'}
@@ -248,6 +251,8 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
       <h3 id="scoreboard-heading" className="mt-4">{page === 0 ? 'Recent attempts' : 'Attempt history'}</h3>
       {board.isPending && <p role="status">Loading scoreboard…</p>}
       {board.error && <p role="alert">{board.error.message}</p>}
+      <QuizImprovement accuracy={attempt.score} points={attempt.totalPoints}
+        comparison={board.data?.comparison} />
       {board.data?.bestPoints != null && (
         <p><strong>Personal best</strong> · {board.data.bestPoints} points</p>
       )}
@@ -299,7 +304,9 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   );
 }
 
-function WardResults({ attempt, quizId }: { attempt: IAttemptView; quizId: string }) {
+function WardResults({ attempt, quizId, isFresh }: {
+  attempt: IAttemptView; quizId: string; isFresh: boolean;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const reviewOnly = attempt.scoredQuestionCount === 0;
@@ -307,6 +314,7 @@ function WardResults({ attempt, quizId }: { attempt: IAttemptView; quizId: strin
   const title = reviewOnly ? 'Review complete' : passed ? 'Ward cleared' : 'Keep practicing';
   return (
     <section className={panel} aria-labelledby="ward-result">
+      <QuizCompletion isFresh={isFresh} />
       <p className="eyebrow"><Check aria-hidden="true" /> Ward results</p>
       <h2 id="ward-result" ref={heading} tabIndex={-1}>
         {title}
@@ -324,13 +332,15 @@ function WardResults({ attempt, quizId }: { attempt: IAttemptView; quizId: strin
 }
 
 function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }) {
+  const [isJustCompleted, setJustCompleted] = useState(false);
   const endpoint = `/api/quiz-attempts/${attemptId}?quizId=${quizId}`;
   const client = useQueryClient();
   const key = ['attempt', attemptId, quizId];
   const attempt = useQuery({ queryKey: key, queryFn: () => send(endpoint, attemptViewSchema) });
   const update = useMutation({
     mutationFn: (action: TAttemptAction) => send(endpoint, attemptViewSchema, json('PATCH', action)),
-    onSuccess: (saved) => {
+    onSuccess: (saved, action) => {
+      if (saved.completedAt && action.action === 'advance') setJustCompleted(true);
       client.setQueryData(key, saved);
       if (saved.completedAt) void client.invalidateQueries({ queryKey: ['wards', quizId] });
     },
@@ -348,7 +358,7 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
       {!saved.completedAt && <Link href={soloUrl(quizId)} className="toplink">Ward map</Link>}
       {update.error && <p role="alert">{update.error.message}</p>}
       {!saved.completedAt && saved.totalPoints !== null && <ScoreTotals attempt={saved} />}
-      {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} /> : (
+      {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} isFresh={isJustCompleted} /> : (
         <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
           onAnswer={(choiceIds, response) => update.mutate({
             action: 'answer', questionId: saved.question.id, choiceIds, response,

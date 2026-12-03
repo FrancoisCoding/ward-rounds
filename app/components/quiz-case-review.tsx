@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import type { IAttemptView } from '@/lib/ward-contract';
-import { AnswerBreakdown } from './answer-breakdown';
+import { ExplanationSequence } from './explanation-sequence';
 import QuizCitations from './quiz-citations';
 import { Button } from './ui/button';
 
@@ -33,27 +33,7 @@ export function QuizCaseReview({
             {Math.round(feedback.score)} accuracy points
             {feedback.speedPoints != null && ' · ' + feedback.speedPoints + ' speed points'}
           </p>
-          {feedback.breakdown ? (
-            <AnswerBreakdown breakdown={feedback.breakdown} />
-          ) : (
-            <>
-              <p>
-                <strong>Your answer:</strong>{' '}
-                {question.choices
-                  .filter((choice) => feedback.choiceIds.includes(choice.id))
-                  .map((choice) => choice.text)
-                  .join('; ')}
-              </p>
-              <p>
-                <strong>Correct:</strong>{' '}
-                {question.choices
-                  .filter((choice) => feedback.correctChoiceIds.includes(choice.id))
-                  .map((choice) => choice.text)
-                  .join('; ')}
-              </p>
-            </>
-          )}
-          <p>{feedback.rationale}</p>
+          <ExplanationSequence question={question} feedback={feedback} />
           <p>
             <strong>Study tip:</strong> {feedback.tip}
           </p>

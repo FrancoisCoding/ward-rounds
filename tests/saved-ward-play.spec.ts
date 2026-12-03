@@ -114,6 +114,8 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await expect(page.getByText('Lecture notes · Notes')).toBeVisible();
     await page.getByRole('button', { name: 'Highlights', exact: true }).click();
     await page.getByLabel('Rationale excerpt').fill('change from baseline');
+    await page.getByRole('button', { name: 'Replay explanation', exact: true }).click();
+    await expect(page.getByLabel('Rationale excerpt')).toHaveValue('change from baseline');
     await page.getByRole('button', { name: 'Save highlight' }).click();
     await expect(page.locator('mark')).toHaveText('change from baseline');
     const accessibility = await new AxeBuilder({ page })
