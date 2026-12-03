@@ -34,7 +34,7 @@ async function run() {
         const processedQuiz = await processNextQuiz({ database, apiKey, model });
         const processedActivity = await processNextActivity({ database, apiKey, model });
         const processed = processedQuiz || processedActivity;
-        if (once) console.info(processed ? 'Processed one quiz job.' : 'No queued jobs.');
+        if (once) console.info(processed ? 'Processed study work.' : 'No queued jobs.');
         if (didReportFailure) console.info('Quiz worker reconnected.');
         didReportFailure = false;
         if (!processed && !once && !isStopping) await setTimeout(3500);

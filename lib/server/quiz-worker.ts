@@ -17,7 +17,7 @@ interface IClaim {
   adaptive_context: IAdaptiveQuizContext | null;
 }
 
-class SourceReadError extends Error {}
+export class SourceReadError extends Error {}
 
 export async function loadGenerationSources(database: IDatabaseQuery,
   claim: Pick<IClaim, 'source_ids' | 'owner_id'>) {

@@ -9,30 +9,44 @@ import { editVocabulary, exportVocabulary } from '@/lib/server/vocabulary-conten
 import { isSameOrigin, readJson, fail, reply } from '@/lib/server/http';
 
 export const maxDuration = 300;
-interface IContext { params: Promise<{ activityId: string }> }
+interface IContext {
+  params: Promise<{ activityId: string }>;
+}
 
 /** Load private study summaries or export an explicitly requested deck. */
 export async function GET(request: Request, context: IContext) {
   const { activityId } = await context.params;
   if (!z.uuid().safeParse(activityId).success) return fail('Activity not found.', 404);
   const params = new URL(request.url).searchParams;
-  const page = z.coerce.number().int().min(1).max(1000).safeParse(params.get('page') ?? 1);
+  const page = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .safeParse(params.get('page') ?? 1);
   if (!page.success || (params.get('q')?.length ?? 0) > 120) return fail('Invalid filters.', 400);
-  return withActivityAccount(async (database, owner) => activityTransaction(database, owner,
-    async connection => {
+  return withActivityAccount(async (database, owner) =>
+    activityTransaction(database, owner, async (connection) => {
       const activity = await readActivity(connection, owner, activityId);
       if (params.get('export') === 'anki') {
         const archive = exportVocabulary(activity);
-        return new Response(new Uint8Array(archive), { headers: {
-          'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="vocabulary-anki.zip"',
-          'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
-        } });
+        return new Response(new Uint8Array(archive), {
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="vocabulary-anki.zip"',
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
       }
       if (activity.status === 'queued' || activity.status === 'processing') {
         dispatchActivity(database, owner, activityId);
       }
-      return reply(await activityDetail(connection, owner, activityId, page.data, params.get('q') ?? ''));
-    }));
+      return reply(
+        await activityDetail(connection, owner, activityId, page.data, params.get('q') ?? ''),
+      );
+    }),
+  );
 }
 
 /** Save one scoped, validated activity command; keys remain private until a case ends. */
@@ -43,29 +57,41 @@ export async function POST(request: Request, context: IContext) {
   if (!z.uuid().safeParse(activityId).success) return fail('Activity not found.', 404);
   if (!input.success) return fail('Check your study activity selections.', 400);
   return withActivityAccount(async (database, owner) => {
-    const result = await activityTransaction(database, owner, async connection => {
+    const result = await activityTransaction(database, owner, async (connection) => {
       const activity = await readActivity(connection, owner, activityId);
       const action = input.data;
       if (action.action === 'delete') {
-        await connection.query('DELETE FROM study_activities WHERE id=$1 AND owner_id=$2', [activityId, owner]);
+        await connection.query('DELETE FROM study_activities WHERE id=$1 AND owner_id=$2', [
+          activityId,
+          owner,
+        ]);
         return { saved: true };
       }
       if (action.action === 'cancel' || action.action === 'retry') {
-        if (action.action === 'cancel' && !['queued', 'processing'].includes(activity.status)
-          || action.action === 'retry' && !['failed', 'cancelled'].includes(activity.status)) {
+        if (
+          (action.action === 'cancel' && !['queued', 'processing'].includes(activity.status)) ||
+          (action.action === 'retry' && !['failed', 'cancelled'].includes(activity.status))
+        ) {
           throw new ActivityError('Generation status changed. Reload this activity.');
         }
-        await connection.query(`UPDATE study_activities SET status=$3,lease_id=NULL,
+        await connection.query(
+          `UPDATE study_activities SET status=$3,lease_id=NULL,
           lease_expires_at=NULL,available_at=now(),attempts=0,error_message=NULL
-          WHERE id=$1 AND owner_id=$2`, [activityId, owner, action.action === 'cancel' ? 'cancelled' : 'queued']);
+          WHERE id=$1 AND owner_id=$2`,
+          [activityId, owner, action.action === 'cancel' ? 'cancelled' : 'queued'],
+        );
         return { saved: true };
       }
-      if (activity.status !== 'completed') throw new ActivityError('Wait for generation to finish.');
+      if (activity.status !== 'completed')
+        throw new ActivityError('Wait for generation to finish.');
       if (action.action === 'metadata') {
-        if (action.revision !== activity.revision) throw new ActivityError('Activity changed. Reload before saving.');
-        await connection.query(`UPDATE study_activities SET title=$3,description=$4,
+        if (action.revision !== activity.revision)
+          throw new ActivityError('Activity changed. Reload before saving.');
+        await connection.query(
+          `UPDATE study_activities SET title=$3,description=$4,
           revision=revision+1 WHERE id=$1 AND owner_id=$2`,
-        [activityId, owner, action.title, action.description]);
+          [activityId, owner, action.title, action.description],
+        );
         return { saved: true };
       }
       if (action.action === 'note' || action.action === 'delete_note') {

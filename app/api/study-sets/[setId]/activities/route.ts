@@ -5,25 +5,39 @@ import { withActivityAccount, dispatchActivity } from '@/lib/server/activity-htt
 import { isSameOrigin, readJson, reply, fail } from '@/lib/server/http';
 
 export const maxDuration = 300;
-interface IContext { params: Promise<{ setId: string }> }
+interface IContext {
+  params: Promise<{ setId: string }>;
+}
 
 /** List private activities without material or answer payloads. */
 export async function GET(request: Request, context: IContext) {
   const { setId } = await context.params;
   if (!z.uuid().safeParse(setId).success) return fail('Study set not found.', 404);
-  const kind = z.enum(['scenario', 'vocabulary']).nullable().safeParse(new URL(request.url).searchParams.get('kind'));
+  const kind = z
+    .enum(['scenario', 'vocabulary'])
+    .nullable()
+    .safeParse(new URL(request.url).searchParams.get('kind'));
   if (!kind.success) return fail('Invalid activity kind.', 400);
-  const page = z.coerce.number().int().min(1).max(1000)
+  const page = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
     .safeParse(new URL(request.url).searchParams.get('page') ?? 1);
   if (!page.success) return fail('Invalid page.', 400);
   return withActivityAccount(async (database, owner) => {
-    const owned = await database.query('SELECT id FROM study_sets WHERE id=$1 AND owner_id=$2', [setId, owner]);
+    const owned = await database.query('SELECT id FROM study_sets WHERE id=$1 AND owner_id=$2', [
+      setId,
+      owner,
+    ]);
     if (!owned.rows.length) throw new ActivityError('Study set not found.', 404);
-    const result = await database.query(`SELECT ${activityFields} FROM study_activities
+    const result = await database.query(
+      `SELECT ${activityFields} FROM study_activities
       WHERE study_set_id=$1 AND owner_id=$2 AND ($4::text IS NULL OR kind=$4) ORDER BY created_at DESC,id DESC LIMIT 13 OFFSET $3`,
-    [setId, owner, (page.data - 1) * 12, kind.data]);
+      [setId, owner, (page.data - 1) * 12, kind.data],
+    );
     const items = activityRowSchema.array().parse(result.rows);
-    const queued = items.find(item => item.status === 'queued' || item.status === 'processing');
+    const queued = items.find((item) => item.status === 'queued' || item.status === 'processing');
     if (queued) dispatchActivity(database, owner, queued.id);
     return reply({ items: items.slice(0, 12), hasMore: items.length > 12 });
   });

@@ -2,7 +2,7 @@ BEGIN;
 CREATE TABLE public.study_activities (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  study_set_id uuid NOT NULL REFERENCES public.study_sets(id) ON DELETE CASCADE,
+  study_set_id uuid NOT NULL,
   kind text NOT NULL CHECK (kind IN ('scenario', 'vocabulary')),
   title text NOT NULL DEFAULT 'Preparing study activity',
   description text NOT NULL DEFAULT '',
@@ -20,7 +20,9 @@ CREATE TABLE public.study_activities (
   lease_expires_at timestamptz,
   available_at timestamptz NOT NULL DEFAULT now(),
   error_message text,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id, owner_id),
+  FOREIGN KEY (study_set_id, owner_id) REFERENCES public.study_sets(id, owner_id) ON DELETE CASCADE
 );
 CREATE INDEX study_activities_owner ON public.study_activities(owner_id, study_set_id, created_at DESC);
 CREATE INDEX study_activities_work ON public.study_activities(status, available_at);
@@ -37,7 +39,8 @@ CREATE TABLE public.scenario_attempts (
   question_started_at timestamptz NOT NULL DEFAULT now(),
   elapsed_ms integer NOT NULL DEFAULT 0,
   paused_at timestamptz,
-  completed_at timestamptz
+  completed_at timestamptz,
+  FOREIGN KEY (activity_id, owner_id) REFERENCES public.study_activities(id, owner_id) ON DELETE CASCADE
 );
 CREATE INDEX scenario_attempts_owner ON public.scenario_attempts(owner_id, activity_id, started_at DESC);
 CREATE TABLE public.vocabulary_preferences (
@@ -62,7 +65,9 @@ CREATE TABLE public.vocabulary_cards (
   buried_day text,
   reveal_token uuid,
   revealed_version integer,
-  UNIQUE(activity_id, note_id, kind)
+  UNIQUE(activity_id, note_id, kind),
+  UNIQUE(id, owner_id, activity_id),
+  FOREIGN KEY (activity_id, owner_id) REFERENCES public.study_activities(id, owner_id) ON DELETE CASCADE
 );
 CREATE INDEX vocabulary_cards_due ON public.vocabulary_cards(owner_id, due_at)
   WHERE NOT is_suspended;
@@ -79,7 +84,9 @@ CREATE TABLE public.vocabulary_reviews (
   scheduler_version text NOT NULL,
   prior_state jsonb,
   result jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (card_id, owner_id, activity_id)
+    REFERENCES public.vocabulary_cards(id, owner_id, activity_id) ON DELETE CASCADE
 );
 CREATE INDEX vocabulary_reviews_day ON public.vocabulary_reviews(owner_id, local_day, was_new);
 ALTER TABLE public.study_activities ENABLE ROW LEVEL SECURITY;
