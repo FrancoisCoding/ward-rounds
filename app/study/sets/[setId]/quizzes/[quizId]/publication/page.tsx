@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
-import { SiteHeader } from '@/app/components/site-header';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { privateMetadata } from '@/app/site-metadata';
@@ -46,7 +45,6 @@ export default async function PublicationPreviewPage({ params }: PageProps<
 
   return (
     <>
-      <SiteHeader current="study" />
       <main className="practice" id="main">
         <Link href={quizUrl} className="toplink">Back to quiz</Link>
         <h1>Publication preview</h1>

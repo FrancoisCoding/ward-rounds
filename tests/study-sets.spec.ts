@@ -65,7 +65,7 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
     multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
   });
   expect(added.status()).toBe(201);
-  await page.goto('/study');
+  await page.goto('/study?view=quizzes');
   const generate = page.getByRole('button', { name: 'Generate quiz', exact: true });
   const recovery = page.waitForRequest(request => request.method() === 'PATCH'
     && request.url().endsWith(`/api/study-sets/${id}/quizzes`)
@@ -134,7 +134,7 @@ test('retries a failed quiz from history using the same job', async ({ page }) =
   } });
   expect(started.status()).toBe(202);
   const quiz = await started.json();
-  await page.goto('/study');
+  await page.goto('/study?view=quizzes');
   await expect(page.getByText('Medium · Generation failed')).toBeVisible();
   const response = page.waitForResponse(result => result.url().endsWith(endpoint)
     && result.request().method() === 'PATCH');
@@ -159,7 +159,7 @@ test('creates a study set and persists source selection and replacement', async 
   await page.getByLabel('Email').fill(`student-${randomUUID()}@example.test`);
   await page.getByLabel('Password').fill('student-test-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Study library' })).toBeFocused();
+  await expect(page.getByLabel('New study set name')).toBeFocused();
   expect((await page.context().cookies()).some(cookie =>
     cookie.name.includes('auth-token') && cookie.httpOnly,
   )).toBe(true);
@@ -272,7 +272,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   });
   expect(added.status()).toBe(201);
 
-  await page.goto('/study');
+  await page.goto('/study?view=quizzes');
   await page.getByLabel('Difficulty').selectOption('medium');
   const queueGate = Promise.withResolvers<void>();
   await page.route(`**/api/study-sets/${id}/quizzes`, async route => {
@@ -334,6 +334,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   await expect(page.getByRole('checkbox', { name: 'Week one objectives' })).toBeChecked();
   await expect(page.getByRole('region', { name: /Notifications/ }).getByText('Source renamed.'))
     .toBeVisible();
+  await page.getByRole('link', { name: 'Build a quiz', exact: true }).click();
   await page.getByRole('link', { name: 'Open quiz' }).click();
   await page.getByText('What signals a change from baseline?', { exact: true }).click();
   const renamedCitation = page.getByRole('link', { name: 'Week one objectives · Notes' });
@@ -359,7 +360,7 @@ test('edits quiz details on a private page and preserves the draft after a stale
       multipart: { title: 'Lecture objectives', text: 'Compare findings with baseline.' },
     });
     expect(note.ok()).toBe(true);
-    await page.goto(`/study?setId=${setId}`);
+    await page.goto(`/study?view=quizzes&setId=${setId}`);
     await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
     await page.getByRole('link', { name: 'Open quiz' }).click();
     await expect(page).toHaveURL(/\/study\/sets\/.+\/quizzes\/.+/);
@@ -444,7 +445,7 @@ test('reviews, publishes, updates, and withdraws a quiz from its public page',
       multipart: { title: 'Private lecture', text: 'Compare findings with baseline.' },
     });
     expect(note.ok()).toBe(true);
-    await page.goto(`/study?setId=${setId}`);
+    await page.goto(`/study?view=quizzes&setId=${setId}`);
     await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
     await page.getByRole('link', { name: 'Open quiz' }).click();
     await page.getByRole('link', { name: 'Preview for publication' }).click();
@@ -541,7 +542,7 @@ test('edits bow-tie answers and recovers the draft after a stale save', async ({
     multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
   });
   expect(note.ok()).toBe(true);
-  await page.goto(`/study?setId=${setId}`);
+  await page.goto(`/study?view=quizzes&setId=${setId}`);
   await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
   await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();
@@ -632,7 +633,7 @@ test('opens a study plan and saves or clears the optional exam date', async ({ p
     } });
   });
   await page.goto('/study');
-  await page.getByRole('link', { name: 'Progress & study plan' }).click();
+  await page.getByRole('link', { name: 'Open study plan' }).click();
   await expect(page.getByRole('heading', { name: 'Practice Assessment' })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Assessment accuracy' }))
     .toHaveAttribute('aria-valuenow', '4');

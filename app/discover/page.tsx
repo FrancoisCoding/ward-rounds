@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { SiteHeader } from '@/app/components/site-header';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
@@ -37,13 +36,13 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
 
   return (
     <>
-      <SiteHeader current="discover" />
       <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6" id="main">
         <h1 className="text-4xl sm:text-5xl">Discover quizzes</h1>
         <p className="text-ward-muted">Find practice shared by other nursing and medical students.</p>
         <form action="/discover" method="get"
           className="mb-6 grid items-end gap-3 rounded-lg border border-ward-line bg-card p-4
             sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">
+          {filters.setId && <input type="hidden" name="setId" value={filters.setId} />}
           {filters.period === 'month' && <input type="hidden" name="period" value="month" />}
           <label className="grid gap-1 font-semibold">
             Search quizzes
@@ -74,7 +73,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
           <div role="alert">
             <p>{parsed.success ? 'Could not load quizzes. Please try again.'
               : 'Check your search filters and try again.'}</p>
-            <Link href="/discover" className="toplink">Reset search</Link>
+            <Link href={discoveryUrl(discoveryFiltersSchema.parse({ setId: filters.setId }), 1)} className="toplink">Reset search</Link>
           </div>
         ) : results.success && (
           <>
@@ -85,7 +84,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/discov
               <Card><CardContent>
                 <h2 className="text-2xl">No quizzes found</h2>
                 <p>Try another search or clear your filters.</p>
-                <Link href="/discover" className="toplink">Clear filters</Link>
+                <Link href={discoveryUrl(discoveryFiltersSchema.parse({ setId: filters.setId }), 1)} className="toplink">Clear filters</Link>
               </CardContent></Card>
             )}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

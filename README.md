@@ -102,6 +102,15 @@ and the source-backed rationale. **Replay explanation** repeats visual emphasis 
 scores, timers, audio, or highlight drafts. Personal improvement is shown only when an earlier
 matching scoring revision and timing mode is available. See [medical motion](docs/medical-motion.md).
 
+## Study navigation
+
+The signed-in sidebar separates Overview, Materials, Quizzes, Vocabulary, Progress, and Discovery.
+Choose a study set once and keep that context across destinations. Materials and Quizzes have
+addressable `view` URLs; older `/study?setId=...` bookmarks still open that set's materials.
+The navigation collapses on desktop and opens as a keyboard-accessible drawer on smaller screens.
+Overview shows real study-plan recommendations, and unavailable courses show an error rather
+than silently switching to another course. Discovery remains available without signing in.
+
 ## Review and plan your study
 
 Use **Rename** in Study materials to change a source title and keep its existing citations.

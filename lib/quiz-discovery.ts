@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { publicQuizSchema } from './quiz-publication';
 
 export const discoveryFiltersSchema = z.object({
+  setId: z.uuid().optional(),
   period: z.enum(['week', 'month']).default('week'),
   q: z.string().trim().max(160).default(''),
   difficulty: z.enum(['', 'easy', 'medium', 'hard']).default(''),
@@ -27,6 +28,7 @@ export type TFeaturedQuizzes = z.infer<typeof featuredQuizzesSchema>;
 /** Keep discovery filters in the URL when moving between result pages. */
 export function discoveryUrl(filters: TDiscoveryFilters, page: number) {
   const params = new URLSearchParams();
+  if (filters.setId) params.set('setId', filters.setId);
   if (filters.q) params.set('q', filters.q);
   if (filters.difficulty) params.set('difficulty', filters.difficulty);
   if (filters.topic) params.set('topic', filters.topic);

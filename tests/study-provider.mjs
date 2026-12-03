@@ -391,7 +391,8 @@ async function handleRequest(request, response) {
     const sources = candidates.filter(set => set.owner === owner)
       .flatMap(set => set.sources.filter(source => id ? source.id === id : source.is_selected));
     return send(response, 200, sources.map(source => ({
-      id: source.id, title: source.title, kind: source.kind, object_path: source.object_path,
+      id: source.id, study_set_id: candidates.find(set => set.sources.some(item => item.id === source.id))?.set.id,
+      title: source.title, kind: source.kind, object_path: source.object_path,
       study_source_sections: source.study_source_sections,
     })));
   }

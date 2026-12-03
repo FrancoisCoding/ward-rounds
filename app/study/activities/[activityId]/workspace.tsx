@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { LoaderCircle } from 'lucide-react';
+import { useStudyScope } from '@/app/components/application-shell';
 import { Button } from '@/app/components/ui/button';
 import { ActionDialog } from '@/app/components/ui/dialog';
 import { Skeleton } from '@/app/components/ui/skeleton';
@@ -50,6 +51,7 @@ export function ActivityWorkspace({ id }: { id: string }) {
   });
   if (query.data) lastDetail.current = query.data;
   const detail = query.data ?? (lastDetail.current?.id === id ? lastDetail.current : null);
+  useStudyScope(detail?.study_set_id, detail?.kind === 'vocabulary' ? 'vocabulary' : 'quizzes');
   if (!detail)
     return query.error ? (
       <div role="alert">

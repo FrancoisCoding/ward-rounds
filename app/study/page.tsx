@@ -1,35 +1,58 @@
-import Link from 'next/link';
 import { z } from 'zod';
+import { notFound } from 'next/navigation';
 import { privateMetadata } from '@/app/site-metadata';
-import { createSupabase } from '@/lib/server/supabase';
-import { SiteHeader } from '@/app/components/site-header';
+import { readPageSession } from '@/lib/server/page-session';
+import { studyViewSchema } from '@/lib/study-navigation';
 import StudyWorkspace from './workspace';
 
-export async function generateMetadata() {
-  const supabase = await createSupabase();
-  const user = supabase && (await supabase.auth.getUser()).data.user;
+interface IStudySearchParams {
+  auth?: string;
+  setId?: string;
+  view?: string;
+  create?: string;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<IStudySearchParams>;
+}) {
+  const params = await searchParams;
+  const view =
+    studyViewSchema.safeParse(params.view).data ??
+    (z.uuid().safeParse(params.setId).success ? 'materials' : 'overview');
+  const titles = {
+    overview: 'Study library',
+    materials: 'Study materials',
+    quizzes: 'Practice quizzes',
+    vocabulary: 'Vocabulary',
+    progress: 'Study progress',
+  };
+  const { user } = await readPageSession();
   return user
-    ? privateMetadata('Study library', 'Manage course sources and create practice quizzes.')
+    ? privateMetadata(titles[view], 'Manage course sources and create practice quizzes.')
     : privateMetadata('Sign in', 'Sign in to save study materials, practice wards, and results.');
 }
 
-export default async function StudyPage({ searchParams }: {
-  searchParams: Promise<{ auth?: string; setId?: string }>;
+export default async function StudyPage({
+  searchParams,
+}: {
+  searchParams: Promise<IStudySearchParams>;
 }) {
-  const { auth, setId } = await searchParams;
-  const supabase = await createSupabase();
-  const user = supabase && (await supabase.auth.getUser()).data.user;
-  const moderator = user && supabase ? await supabase.rpc('is_quiz_moderator') : null;
+  const { auth, setId, view, create } = await searchParams;
+  const parsedSetId = z.uuid().safeParse(setId);
+  if (setId !== undefined && !parsedSetId.success) notFound();
+  const initialSetId = parsedSetId.data;
   return (
-    <>
-      <SiteHeader current="study" />
-      <main id="main" className="library-shell">
-        {moderator?.data === true && (
-          <Link href="/moderation" className="toplink">Moderation queue</Link>
-        )}
-        <StudyWorkspace hasGoogleError={auth === 'google_failed'}
-          initialSetId={z.uuid().safeParse(setId).data} />
-      </main>
-    </>
+    <main id="main" className="library-shell">
+      <StudyWorkspace
+        hasGoogleError={auth === 'google_failed'}
+        initialSetId={initialSetId}
+        initialView={
+          studyViewSchema.safeParse(view).data ?? (initialSetId ? 'materials' : 'overview')
+        }
+        isCreatingSet={create === '1'}
+      />
+    </main>
   );
 }

@@ -11,7 +11,7 @@ test('posts, edits, closes, and deletes a quiz comment', async ({ page, request 
   await page.request.post('/api/study-sets/' + setId, {
     multipart: { title: 'Private notes', text: 'Compare clinical cues.' },
   });
-  await page.goto('/study?setId=' + setId);
+  await page.goto('/study?view=quizzes&setId=' + setId);
   await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
   await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();

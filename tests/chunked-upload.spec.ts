@@ -55,7 +55,7 @@ for (const size of [4_000_000, 7_000_000]) {
         offsets.push(Number(request.headers()['upload-offset']));
       }
     });
-    await page.goto('/study');
+    await page.goto('/study?view=materials');
     await expect(page.getByText('Up to 50 MB per file.', { exact: false })).toBeVisible();
     await page.locator('input[type="file"]').setInputFiles({
       name: 'Large lecture.pptx',

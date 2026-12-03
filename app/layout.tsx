@@ -6,6 +6,7 @@ import { siteUrl } from './site-metadata';
 import '@fontsource-variable/manrope';
 import './styles.css';
 import './product.css';
+import './application.css';
 import { MotionProvider } from './components/motion-provider';
 
 export const metadata: Metadata = {
