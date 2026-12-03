@@ -18,6 +18,7 @@ import {
   type TAudioPreferences,
 } from '@/lib/game-audio';
 import { Button } from './ui/button';
+import { MotionControls } from './motion-controls';
 import HeartbeatLoading from './heartbeat-loading';
 
 interface IGameAudioContext {
@@ -152,6 +153,7 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
             />
             <span className="w-8 tabular-nums">{preferences.volume}%</span>
           </label>
+          <MotionControls />
         </div>
         {isUnavailable ? (
           <p role="status" className="mb-0 text-sm text-muted-foreground">

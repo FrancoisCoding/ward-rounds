@@ -20,12 +20,12 @@ test('searches published quizzes with shareable filters', async ({ page, request
     await expect(page.getByRole('link', { name: title })).toBeVisible();
     await expect(page.getByRole('link', { name: title })).toContainText('0 likes');
     await expect(page.getByRole('link', { name: 'View quiz', exact: true })).toHaveCount(0);
-    await page.getByLabel('Difficulty').selectOption('easy');
+    await page.getByRole('combobox', { name: 'Difficulty', exact: true }).selectOption('easy');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page).toHaveURL(/difficulty=easy/);
     await expect(page.getByRole('heading', { name: 'No quizzes found' })).toBeVisible();
-    await page.getByLabel('Difficulty').selectOption('medium');
-    await page.getByLabel('Topic', { exact: true }).fill('Assessment');
+    await page.getByRole('combobox', { name: 'Difficulty', exact: true }).selectOption('medium');
+    await page.getByRole('textbox', { name: 'Topic', exact: true }).fill('Assessment');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByRole('link', { name: title })).toBeVisible();
     const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
