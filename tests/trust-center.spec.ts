@@ -21,7 +21,9 @@ test('the shared footer opens distinct policies with correct support details and
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
     await expect(page).toHaveTitle(title + ' | Ward Rounds');
     titles.add(await page.title());
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /\S/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
       new RegExp('/trust/' + slug + '$'),
