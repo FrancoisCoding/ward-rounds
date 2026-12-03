@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
 import type { TActivityDetail } from '../lib/study-activity-views';
 import { scenarioView } from '../lib/server/scenario-play';
@@ -112,7 +113,6 @@ async function signIn(page: import('@playwright/test').Page) {
 test('exam-mode case play locks answers, resumes, and reveals the completed case review', async ({
   page,
 }) => {
-  test.setTimeout(60_000);
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const f = fixture();
@@ -141,6 +141,7 @@ test('exam-mode case play locks answers, resumes, and reveals the completed case
       attempt.completed_at = null;
     }
     if (action.action === 'answer') {
+      await setTimeout(150);
       const grade = gradeWardAnswer(f.scenario.questions[action.position], action.choices, null, 2);
       if (!grade) throw new Error('Invalid browser selection.');
       attempt.answers.push({ choices: action.choices, ...grade, elapsedMs: null });
@@ -177,8 +178,12 @@ test('exam-mode case play locks answers, resumes, and reveals the completed case
   await expect(page.getByText('Assess first.', { exact: true })).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: 'Resume case', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Which diagnosis fits the cues?' })).toBeFocused();
   await page.getByLabel('Assess the change', { exact: true }).check();
   await page.getByRole('button', { name: 'Submit and continue', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Which continued care is appropriate?' }),
+  ).toBeFocused();
   await page.getByLabel('Assess the change', { exact: true }).check();
   await page.getByRole('button', { name: 'Submit and review case' }).click();
   await expect(page.getByRole('heading', { name: 'Case review', exact: true })).toBeFocused();
