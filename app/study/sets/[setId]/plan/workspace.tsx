@@ -81,9 +81,10 @@ function PlanContent({ setId }: { setId: string }) {
               <h3 className="mb-1 text-base">{task.title}</h3>
               <p className="text-sm">{task.description}</p>
               <Button asChild variant="outline" className="min-h-11">
-                <Link href={task.quizId ? soloUrl(task.quizId) : '/study?setId=' + setId}
+                <Link href={task.activityId ? '/study/activities/' + task.activityId
+                  : task.quizId ? soloUrl(task.quizId) : '/study?setId=' + setId}
                   aria-label={task.quizId ? 'Open practice for ' + task.title : undefined}>
-                  {task.quizId ? 'Open practice' : 'Open study library'}
+                  {task.activityId ? 'Open study activity' : task.quizId ? 'Open practice' : 'Open study library'}
                 </Link>
               </Button>
             </li>)}
