@@ -18,6 +18,8 @@ test('searches published quizzes with shareable filters', async ({ page, request
     await page.goto('/discover?q=' + encodeURIComponent(title));
     await expect(page.getByRole('status')).toHaveText('1 quiz found');
     await expect(page.getByRole('link', { name: title })).toBeVisible();
+    await expect(page.getByRole('link', { name: title })).toContainText('0 likes');
+    await expect(page.getByRole('link', { name: 'View quiz', exact: true })).toHaveCount(0);
     await page.getByLabel('Difficulty').selectOption('easy');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page).toHaveURL(/difficulty=easy/);
@@ -30,7 +32,8 @@ test('searches published quizzes with shareable filters', async ({ page, request
     expect(accessibility.violations).toEqual([]);
     expect(await page.evaluate(() =>
       document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.getByRole('link', { name: 'View quiz' }).click();
+    await page.getByRole('link', { name: title, exact: true }).focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
   } finally {
     await request.put(provider + '/test/publication', { data: { quizId: id, publication: null } });

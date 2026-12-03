@@ -690,7 +690,12 @@ test('Featured counts distinct signed-in completions in rolling windows and brea
     await database.exec('SET ROLE anon');
     const weekly = await read(7);
     assert.deepEqual(weekly.map(item => item.id), [secondQuiz, quizId]);
-    assert.deepEqual(weekly.map(item => [item.players, item.likes]), [[2, 1], [2, 0]]);
+    assert.deepEqual(weekly.map(item => [item.players, item.likes]), [[2, 1], [2, 1]]);
+    const search = await database.query<{ result: { items: { id: string; likes: number }[] } }>(
+      "SELECT public.search_public_quizzes('','','',1) AS result");
+    assert.equal(search.rows[0].result.items.find(item => item.id === quizId)?.likes, 1);
+    assert.equal(search.rows[0].result.items.find(item => item.id === thirdQuiz)?.likes, 0);
+    assert.doesNotMatch(JSON.stringify(search.rows[0].result), /owner_id|actor_hash|sourceId/);
     assert.deepEqual(await read(7), weekly);
     const monthly = await read(30);
     assert.deepEqual(monthly.map(item => item.id), [thirdQuiz, secondQuiz, quizId]);
@@ -698,6 +703,8 @@ test('Featured counts distinct signed-in completions in rolling windows and brea
     assert.doesNotMatch(JSON.stringify(monthly), /owner_id|actor_hash|answers|sourceId/);
     await assert.rejects(read(14), { code: '22023' });
     await database.exec('RESET ROLE');
+    await database.query('DELETE FROM quiz_likes WHERE quiz_id=$1', [quizId]);
+    assert.equal((await read(7)).find(item => item.id === quizId)?.likes, 0);
     await changeQuizPublication(transactional, { owner, setId: studySet, quizId: secondQuiz }, {
       action: 'withdraw', publicationId: publications.get(secondQuiz) ?? 0,
     });
