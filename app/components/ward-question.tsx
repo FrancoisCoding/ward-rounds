@@ -11,6 +11,7 @@ import { WardCloze } from './ward-cloze';
 import { Progress } from './ui/progress';
 import { RationaleHighlights } from './rationale-highlights';
 import QuizCitations from './quiz-citations';
+import { useGameAudio } from './game-audio';
 
 const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
 
@@ -52,7 +53,11 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
   const [response, setResponse] = useState('');
   const promptRef = useRef<HTMLHeadingElement>(null);
   const feedbackRef = useRef<HTMLHeadingElement>(null);
+  const audio = useGameAudio();
+  const audioActivity = audio?.activity;
+  const audioCue = audio?.cue;
   const { question, feedback } = attempt;
+  const playedFeedback = useRef<string | null>(null);
   const hasFeedback = Boolean(feedback);
   const isShort = question.format === 'short_response';
   const allowsMultiple = question.format === 'select_all';
@@ -63,6 +68,22 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
     if (hasFeedback) feedbackRef.current?.focus();
     else if (focusPrompt) promptRef.current?.focus();
   }, [hasFeedback, focusPrompt]);
+  useEffect(() => {
+    audioActivity?.(!attempt.isPaused && !isSaving,
+      !hasFeedback && attempt.usesSpeedPoints && !isShort);
+    return () => audioActivity?.(false, false);
+  }, [audioActivity, attempt.isPaused, isSaving, hasFeedback, attempt.usesSpeedPoints, isShort]);
+  useEffect(() => {
+    if (feedback && !isShort && !isSaving && playedFeedback.current !== feedback.questionId) {
+      playedFeedback.current = feedback.questionId;
+      audioCue?.(feedback.score === 100 ? 'correct' : feedback.score > 0 ? 'partial' : 'incorrect');
+    }
+  }, [audioCue, feedback, isShort, isSaving]);
+
+  function handleSelection() {
+    audio?.begin();
+    audioCue?.('selection');
+  }
 
   return (
     <>
@@ -117,7 +138,10 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
             <label className="mb-4 grid gap-2 font-bold">
               Your response
               <textarea aria-describedby="ward-question" value={feedback?.response ?? response}
-                onChange={event => setResponse(event.target.value)}
+                onChange={event => {
+                  if (!response) handleSelection();
+                  setResponse(event.target.value);
+                }}
                 readOnly={hasFeedback || isSaving} maxLength={600} rows={4}
                 className="w-full rounded-md border border-[#74887f] px-3 py-2 font-normal" />
             </label>
@@ -125,6 +149,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
             <WardCloze question={question} selected={selected} hasFeedback={hasFeedback}
               isDisabled={hasFeedback || isSaving || Boolean(attempt.isPaused)}
               onSelect={(blank, value) => {
+                handleSelection();
                 const ids = new Set(blank.choices.map(choice => choice.id));
                 setChoices(current => [...current.filter(id => !ids.has(id)), ...(value ? [value] : [])]);
               }} />
@@ -145,6 +170,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                           disabled={group.selectionCount > 1 && chosen.length >= group.selectionCount
                             && !selected.includes(choice.id)}
                           onChange={event => {
+                            handleSelection();
                             const checked = event.target.checked;
                             setChoices(current => group.selectionCount === 1
                               ? [...current.filter(id => !groupIds.includes(id)), choice.id]
@@ -167,6 +193,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                     checked={(feedback?.choiceIds ?? choices).includes(choice.id)}
                     onChange={event => {
                       if (isSaving) return;
+                      handleSelection();
                       const checked = event.target.checked;
                       setChoices(current => {
                         if (!allowsMultiple) return [choice.id];
