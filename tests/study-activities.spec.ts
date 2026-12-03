@@ -255,7 +255,8 @@ test('vocabulary review retries the same rating, edits notes, and downloads an A
   await page.goto('/study/activities/' + f.id);
   await expect(page.getByRole('button', { name: 'Flip to reveal answer for Assessment', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Show prompt for Assessment', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Answer: Gather and interpret findings. Flip back to the prompt.', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Answer: Gather and interpret findings/ })).toHaveAccessibleDescription(/Compare current findings with the prior assessment/);
   await page.screenshot({
     path: 'test-results/vocabulary-' + testInfo.project.name + '.png',
     fullPage: true,
@@ -353,7 +354,7 @@ test('all vocabulary prompts are visible and ungraded previews preserve the reve
   await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toBeVisible();
   await last.click();
   await page.getByRole('button', { name: 'Return to review' }).click();
-  await expect(page.getByRole('button', { name: 'Show prompt for Assessment', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Answer: Gather and interpret findings. Flip back to the prompt.', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Good Recalled normally' })).toBeVisible();
   expect(reveals).toBe(1);
   expect(ratings).toBe(0);
