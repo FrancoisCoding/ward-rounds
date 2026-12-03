@@ -31,6 +31,11 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
    fixed public origin, set `WARD_ROUNDS_SITE_URL` to that origin.
 4. Open **Study library**, create a set for an exam, and add files or paste notes.
 
+Session refresh runs in `proxy.ts` before Supabase-backed pages render. Refreshed cookies
+are passed to both the page and browser with private, non-cacheable responses. Expired valid
+sessions stay signed in; revoked sessions return to sign-in without a server error. Route
+handlers still persist sign-in, callback, and sign-out cookies.
+
 Each file can be up to 50 MB. Files upload directly to private Supabase Storage in resumable
 chunks. The browser shows upload progress before processing the original file. Extracted text
 keeps slide or page references. For scans, photos, and handwritten material, paste a transcript

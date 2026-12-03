@@ -34,7 +34,7 @@ function session(user) {
     .toString('base64url');
   return {
     access_token: `${header}.${payload}.test-signature`,
-    refresh_token: 'test-refresh-token',
+    refresh_token: 'test-refresh-token-' + user.id,
     token_type: 'bearer',
     expires_in: 3600,
     expires_at: expiresAt,
@@ -127,6 +127,15 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/auth/v1/token' && request.method === 'POST') {
     const input = JSON.parse(await body(request));
+    if (url.searchParams.get('grant_type') === 'refresh_token') {
+      const account = [...accounts.values()].find(item => item.refresh_token === input.refresh_token);
+      if (!account) return send(response, 400, {
+        code: 'refresh_token_not_found', message: 'Refresh token is invalid.',
+      });
+      const refreshed = session(account.user);
+      accounts.set(account.user.email, refreshed);
+      return send(response, 200, refreshed);
+    }
     const isGoogle = url.searchParams.get('grant_type') === 'pkce';
     if (isGoogle) {
       const challenge = googleCodes.get(input.auth_code);
