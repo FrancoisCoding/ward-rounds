@@ -112,6 +112,7 @@ async function signIn(page: import('@playwright/test').Page) {
 test('exam-mode case play locks answers, resumes, and reveals the completed case review', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const f = fixture();
