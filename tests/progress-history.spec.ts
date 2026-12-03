@@ -133,7 +133,6 @@ test('history separates comparison contexts, supports keyboard charts, and lists
   await expect(
     history.getByText('This scoring version saved accuracy only.', { exact: false }),
   ).toBeVisible();
-  await history.getByText('View results table', { exact: true }).click();
   await expect(history.getByRole('cell', { name: 'Not recorded', exact: true })).toHaveCount(2);
   await history.getByRole('combobox', { name: 'Revision', exact: true }).selectOption('1');
   await history.getByRole('button', { name: '7 days', exact: true }).click();

@@ -142,7 +142,8 @@ in separate cohorts; saved scores are never recalculated or copied into another 
 The UI defaults to the current revision and explicitly labeled Timed mode. Historical revisions,
 Untimed mode, captured wards, and earlier scoring rules remain inspectable. Selected quiz/ward
 context survives date-window changes and URL reloads. Filter navigation is serialized to avoid
-rapid selections overwriting one another. A missing result does not become a zero score, and a
+rapid selections overwriting one another. Filter controls retain focus during data refresh,
+and the results table keeps its expanded state while stale charts are replaced by a loading state. A missing result does not become a zero score, and a
 single result is explicitly described without an improvement claim. Accuracy and game points
 use separate charts/scales, and earlier accuracy-only scoring never invents points.
 
