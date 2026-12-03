@@ -72,15 +72,15 @@ body {
   margin: 0;
   background: var(--cream);
   color: var(--ink);
-  font-family: system-ui, sans-serif;
+  font-family: 'Manrope Variable', sans-serif;
   font-size: 1rem;
   line-height: 1.6;
 }
 
 h1, h2, h3, p { margin: 0 0 0.75rem; }
-h1, h2 { font-family: Georgia, serif; letter-spacing: -0.035em; line-height: 1.1; }
-h1 { font-size: clamp(2.75rem, 7vw, 5.5rem); }
-h2 { font-size: clamp(1.45rem, 3vw, 2.25rem); }
+h1, h2 { font-family: inherit; letter-spacing: -0.035em; line-height: 1.1; }
+h1 { font-size: clamp(2rem, 5vw, 3.75rem); font-weight: 600; }
+h2 { font-size: clamp(1.25rem, 3vw, 1.75rem); font-weight: 600; }
 h3 { font-size: 1.25rem; line-height: 1.2; }
 button, textarea { font: inherit; }
 [data-slot="button"] {
@@ -88,7 +88,7 @@ button, textarea { font: inherit; }
   border: 0 solid var(--line);
   background: transparent;
 }
-[data-slot="card"] { border-color: var(--line); }
+[data-slot="card"] { border-color: var(--line); box-shadow: none; }
 a { color: inherit; }
 svg { flex: none; width: 1.25rem; height: 1.25rem; }
 }
