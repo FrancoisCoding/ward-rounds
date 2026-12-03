@@ -2,7 +2,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
-import { SiteHeader } from '@/app/components/site-header';
+import { StudyScope } from '@/app/components/application-shell';
+import { studyUrl } from '@/lib/study-navigation';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { createSupabase } from '@/lib/server/supabase';
@@ -25,7 +26,7 @@ export default async function SourcePage({ params, searchParams }: {
   const supabase = await createSupabase();
   if (!supabase || !(await supabase.auth.getUser()).data.user) redirect('/study');
   const { data: source } = await supabase.from('study_sources')
-    .select('title,kind,object_path,study_source_sections(position,label,body)')
+    .select('study_set_id,title,kind,object_path,study_source_sections(position,label,body)')
     .eq('id', sourceId).order('position', { referencedTable: 'study_source_sections' })
     .maybeSingle();
   if (!source) notFound();
@@ -41,9 +42,9 @@ export default async function SourcePage({ params, searchParams }: {
 
   return (
     <>
-      <SiteHeader current="study" />
+      <StudyScope setId={source.study_set_id} view="materials" />
       <main id="main" className="practice">
-        <Link href="/study" className="toplink">Study library</Link>
+        <Link href={studyUrl('materials', source.study_set_id)} className="toplink">Study library</Link>
         <h1 className="break-words">{source.title}</h1>
         <Card>
           <CardHeader>

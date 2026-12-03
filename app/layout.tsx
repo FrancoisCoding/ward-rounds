@@ -3,7 +3,10 @@ import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import { SiteFooter } from './components/site-footer';
 import { siteUrl } from './site-metadata';
+import '@fontsource-variable/manrope';
 import './styles.css';
+import './product.css';
+import './application.css';
 import { MotionProvider } from './components/motion-provider';
 
 export const metadata: Metadata = {
@@ -17,10 +20,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <MotionProvider>
-        <a className="skip-link" href="#main">Skip to content</a>
-        {children}
-        <SiteFooter />
-        <Toaster className="ward-toaster" position="bottom-right" richColors />
+          <a className="skip-link" href="#main">
+            Skip to content
+          </a>
+          {children}
+          <SiteFooter />
+          <Toaster className="ward-toaster" position="bottom-right" richColors />
         </MotionProvider>
       </body>
     </html>

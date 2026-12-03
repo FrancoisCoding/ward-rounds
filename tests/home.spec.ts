@@ -6,24 +6,26 @@ test('home explains the available study workflow with usable next steps', async 
   await expect(page).toHaveTitle('Nursing and medical exam practice | Ward Rounds');
   const main = page.getByRole('main');
   for (const name of [
-    'Your notes. Your next great study session.',
-    'Think through the patient, one decision at a time',
-    'Recall it. Flip it. Make it stick.',
-    'Keep your study momentum',
-    'Your material stays private',
-  ]) await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
+    /Study your notes/,
+    /The answer matters/,
+    'Recall it. Reveal it. Review it.',
+    'Make the next round count.',
+    'Practice with the community.',
+  ]) await expect(main.getByRole('heading', { name })).toBeVisible();
   await expect(main).toContainText('three-stage patient case');
   await expect(main).toContainText('Anki-compatible');
-  await expect(main).toContainText('Spaced repetition');
+  await expect(main).toContainText('spaced repetition');
+  await expect(main).toContainText('Your uploaded materials stay private.');
+  const hero = main.getByRole('region', { name: /Study your notes/ });
   for (const [name, href] of [
     ['Open study library', '/study'],
     ['Play sample ward', '/sample'],
-    ['Discover community quizzes', '/discover'],
   ]) {
-    const link = main.getByRole('link', { name });
+    const link = hero.getByRole('link', { name, exact: true });
     await expect(link).toHaveAttribute('href', href);
     expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
+  await expect(main.getByRole('link', { name: 'Discover community quizzes' })).toHaveAttribute('href', '/discover');
   expect((await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() =>

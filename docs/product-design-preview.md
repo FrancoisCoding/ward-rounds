@@ -1,7 +1,9 @@
 # Product design preview
 
 This is the review slice for [spec #45](https://github.com/FrancoisCoding/ward-rounds/issues/45).
-It does not replace the live homepage, private library, authentication, or quiz routes.
+The owner approved the preview by merging PR #46. The reviewed homepage and shared styling
+now back the real product; the preview remains explicitly illustrative. Authentication
+presentation and account/profile work remain outside this redesign.
 
 ## Review surfaces
 
@@ -62,10 +64,36 @@ AI call, or runtime asset-generation integration is used.
 
 ## Review and rollout
 
-Owner review of the concrete homepage and dashboard comes before the full redesign.
-The preview is unlinked from public navigation and excluded from indexing. Do not merge the
-preview as a completed production redesign. Later work must preserve the existing auth refresh,
+The owner approved the concrete homepage and dashboard by merging PR #46.
+The preview remains unlinked from public navigation and excluded from indexing. The preview
+and navigation rollout do not complete the entire production redesign. Later work must preserve the existing auth refresh,
 file limits/resumability, grading, case secrecy, audio/motion independence, and review schedules.
 
-Rollback removes the isolated preview and unused primitives/dependencies without touching
-student records. No database migration is included in this slice.
+Rollback can revert the presentation and navigation commits without touching student records.
+No database migration is included in these slices.
+
+## Application navigation rollout
+
+The study layout now owns account-scoped query caching and the shared sidebar. Materials and
+Quizzes use separate `view` URLs; existing `/study?setId=...` links open Materials. Vocabulary,
+Progress, source review, and quiz editing retain their existing routes and authorization checks.
+The sidebar preserves their validated study-set context. An explicit unavailable set never
+silently falls back to another course. Discovery retains the context through search and paging,
+while signed-out Discovery keeps public navigation.
+
+Overview recommendations come from the existing study-plan endpoint. Opening a recommendation
+does not mark it complete. No preview data appears in the live workspace. NumberFlow displays
+actual source counts and obeys the existing motion provider. Policy destinations remain available
+in a compact footer. Page identity is deduplicated only within a server render using React cache;
+API ownership checks and session-refresh middleware remain in place.
+
+## Remaining spec work
+
+- Complete the overview's saved-attempt resume and recent-work summaries.
+- Replace generation/action walls with truthful expandable task rows and contextual menus.
+- Refresh the real upload surface while preserving resumable uploads and source references.
+- Apply NumberFlow to saved quiz points, disclosed streaks, recall counts, and likes.
+- Add owner-scoped, complete-window comparable history and accessible progress charts.
+- Finish focus-mode navigation and the remaining cross-surface styling and acceptance checks.
+
+Issue #45 stays open until these requirements and their acceptance checks are complete.

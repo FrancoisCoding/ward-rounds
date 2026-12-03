@@ -37,6 +37,8 @@ test('public pages have canonical URLs and private pages have generic metadata',
   const { id: sourceId } = await source.json();
   for (const [path, title] of [
     ['/study', 'Study library'],
+    [`/study?view=materials&setId=${id}`, 'Study materials'],
+    [`/study?view=quizzes&setId=${id}`, 'Practice quizzes'],
     [`/study/sets/${id}/plan`, 'Study plan'],
     [`/study/sources/${sourceId}`, 'Source review'],
   ]) {

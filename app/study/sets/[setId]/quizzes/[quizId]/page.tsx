@@ -1,6 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
-import { SiteHeader } from '@/app/components/site-header';
 import { privateMetadata } from '@/app/site-metadata';
 import { createSupabase } from '@/lib/server/supabase';
 import { OwnerQuizWorkspace } from './workspace';
@@ -18,7 +17,6 @@ export default async function OwnerQuizPage({ params }: PageProps<
 
   return (
     <>
-      <SiteHeader current="study" />
       <main className="practice" id="main">
         <OwnerQuizWorkspace setId={setId} quizId={quizId} />
       </main>
