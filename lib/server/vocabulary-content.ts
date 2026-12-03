@@ -4,6 +4,20 @@ import { noteCards, type TVocabularyNote, type TActivityAction } from '../study-
 import { ActivityError, type TStoredActivity } from './activity-store';
 import type { IDatabaseTransaction } from './database-query';
 
+/** Read a private card for ungraded browsing without touching its review or reveal state. */
+export async function previewVocabulary(connection: IDatabaseTransaction, owner: string,
+  activity: TStoredActivity, cardId: string) {
+  if (activity.payload?.kind !== 'vocabulary') throw new ActivityError('Deck not found.', 404);
+  const result = await connection.query<{ front: string; back: string; note_id: string }>(
+    'SELECT front,back,note_id FROM vocabulary_cards WHERE owner_id=$1 AND activity_id=$2 AND id=$3',
+    [owner, activity.id, cardId],
+  );
+  const card = result.rows[0];
+  const note = activity.payload.notes.find((item) => item.id === card?.note_id);
+  if (!card || !note) throw new ActivityError('Card not found.', 404);
+  return { front: card.front, back: card.back, context: note.context, references: note.references };
+}
+
 /** Persist prompt variants with independent review state. */
 export async function insertVocabularyCards(
   connection: IDatabaseTransaction,

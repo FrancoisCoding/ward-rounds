@@ -10,6 +10,7 @@ import {
   editVocabulary,
   exportVocabulary,
   insertVocabularyCards,
+  previewVocabulary,
 } from '../lib/server/vocabulary-content';
 import { noteCards } from '../lib/study-activities';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -18,6 +19,7 @@ import { drainActivity, processNextActivity } from '../lib/server/activity-worke
 import { generateActivityBatch } from '../lib/server/activity-generation';
 import { changeScenario } from '../lib/server/scenario-play';
 import type { IQuizQuestion } from '../lib/quiz-contract';
+import { activityDetail } from '../lib/server/activity-detail';
 
 const owner = '10000000-0000-4000-8000-000000000001';
 const stranger = '10000000-0000-4000-8000-000000000002';
@@ -135,6 +137,40 @@ test('exam scenarios save and resume without revealing outcomes until the final 
   } finally {
     await f.database.close();
   }
+});
+
+test('the complete deck lists all prompt variants and previews do not mutate review state', async context => {
+  const f = await activityFixture('vocabulary');
+  context.after(() => f.database.close());
+  const notes = Array.from({ length: 24 }, (_, index) => ({
+    id: randomUUID(), term: 'Term ' + (index + 1), definition: 'Definition ' + (index + 1),
+    context: 'Course context.', cloze: '{{answer}} belongs to this lesson.', tags: [],
+    references: [{ sourceId, sourceTitle: 'Notes', position: 1, label: 'Page 1', evidence: 'Assess first.' }],
+  }));
+  await f.database.query('UPDATE study_activities SET payload=$2::jsonb WHERE id=$1',
+    [f.id, JSON.stringify({ kind: 'vocabulary', notes, coverage: [] })]);
+  await activityTransaction(f.transactional, owner, async (connection) => {
+    const activity = await readActivity(connection, owner, f.id);
+    await insertVocabularyCards(connection, owner, activity, notes);
+    const detail = await activityDetail(connection, owner, f.id, 1, '');
+    assert.equal(detail.cards.length, 72);
+    assert.equal(detail.notes.items.length, 0);
+    assert.ok(detail.cards.every(card => !('back' in card)));
+    const management = await activityDetail(connection, owner, f.id, 2, '', true);
+    assert.equal(management.notes.items.length, 4);
+    assert.equal(management.cards.length, 72);
+    const id = detail.cards[0].id;
+    await connection.query(`UPDATE vocabulary_cards SET is_suspended=true,
+      due_at=now()+interval '1 year',reveal_token=$2 WHERE id=$1`, [id, randomUUID()]);
+    const before = await connection.query('SELECT * FROM vocabulary_cards ORDER BY id');
+    const preview = await previewVocabulary(connection, owner, activity, id);
+    assert.equal(preview.back, 'Definition 1');
+    assert.equal('token' in preview, false);
+    assert.deepEqual((await connection.query('SELECT * FROM vocabulary_cards ORDER BY id')).rows, before.rows);
+    assert.equal((await connection.query('SELECT id FROM vocabulary_reviews')).rows.length, 0);
+    await assert.rejects(previewVocabulary(connection, stranger, activity, id), /not found/);
+    await assert.rejects(previewVocabulary(connection, owner, { ...activity, id: randomUUID() }, id), /not found/);
+  });
 });
 
 test('vocabulary ratings advance once, bury siblings, preserve metadata, and export escaped content', async () => {

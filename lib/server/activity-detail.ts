@@ -10,6 +10,7 @@ export async function activityDetail(
   id: string,
   page: number,
   search: string,
+  includeNotes = false,
 ) {
   const activity = await readActivity(connection, owner, id);
   const payload = activity.payload;
@@ -22,7 +23,7 @@ export async function activityDetail(
             .includes(search.toLowerCase()),
         )
       : [];
-  const items = notes.slice((page - 1) * 20, page * 20);
+  const items = includeNotes ? notes.slice((page - 1) * 20, page * 20) : [];
   const cards = await connection.query<{
     id: string;
     note_id: string;
@@ -32,8 +33,8 @@ export async function activityDetail(
   }>(
     `SELECT id,note_id,kind,front,is_suspended
     FROM vocabulary_cards WHERE owner_id=$1 AND activity_id=$2 AND note_id=ANY($3::uuid[])
-    ORDER BY note_id,kind`,
-    [owner, id, items.map((note) => note.id)],
+    ORDER BY array_position($3::uuid[],note_id),kind`,
+    [owner, id, payload?.kind === 'vocabulary' ? payload.notes.map((note) => note.id) : []],
   );
   const attempts = await connection.query<{
     id: string;
