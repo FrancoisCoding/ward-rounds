@@ -56,9 +56,9 @@ rollback and take a database backup before using it. Existing quizzes are outsid
 
 ## Verification limits
 
-A spoken screen-reader session has not been performed. Keyboard, accessibility-tree, visual,
-and automated axe checks do not establish how every assistive-technology combination speaks
-the interface. That manual acceptance check remains unverified.
+Browser acceptance verification uses Playwright, following the requested tool choice.
+Keyboard, accessibility-tree, visual, and axe checks do not establish every spoken
+assistive-technology combination. No complete spoken screen-reader certification is claimed.
 
 Generation was smoke-tested with synthetic material, not a student's lecture or real patient
 records. Source quotations and payload validation do not independently establish the clinical
