@@ -10,16 +10,17 @@ interface IMedicalAccentProps {
 
 /** Draw a bounded decorative monitor trace; visibility and user preference govern playback. */
 export function MedicalAccent({ kind = 'site', isEnabled = true }: IMedicalAccentProps) {
-  const { mode } = useMotion();
+  const { mode, isReady } = useMotion();
   const surface = useRef<HTMLDivElement>(null);
   const [isVisible, setVisible] = useState(false);
   const [hasPlayed, setPlayed] = useState(false);
   const hasStarted = useRef(false);
   const canPlay = mode === 'full' && isEnabled && isVisible && !hasPlayed;
   useEffect(() => {
+    if (isReady && isEnabled && mode !== 'full') setPlayed(true);
     if (canPlay) hasStarted.current = true;
     else if (hasStarted.current) setPlayed(true);
-  }, [canPlay]);
+  }, [canPlay, isReady, isEnabled, mode]);
   useEffect(() => {
     const element = surface.current;
     if (!element) return;

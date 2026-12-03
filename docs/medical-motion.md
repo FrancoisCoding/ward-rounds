@@ -49,7 +49,9 @@ excluded from assistive technology; the authoritative result remains accessible 
 
 Medical traces are bounded CSS/SVG effects. Intersection observers gate visible playback and
 disconnect on unmount. Finished or interrupted effects do not restart as a fresh reward after a
-mode change. Bursts and point accents end within 1,200 ms, and components clear their timers.
+mode change. Effects skipped in Reduced or Off remain skipped if Full is enabled later.
+Point flights finish once and cannot restart through a preference toggle. Bursts and point
+accents end within 1,200 ms, and components clear their timers.
 There are no per-frame React updates, document-level interaction listeners, new animation
 libraries, third-party trackers, animation downloads, or runtime asset-generation calls.
 

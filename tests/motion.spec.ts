@@ -96,6 +96,9 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
     );
   }, key);
   await page.goto('/sample');
+  const preferenceTab = await page.context().newPage();
+  await preferenceTab.goto('/');
+  await page.bringToFront();
   await page.clock.install({ time: new Date('2033-01-01T12:00:00Z') });
   await page.clock.pauseAt(new Date('2033-01-01T12:01:00Z'));
   for (const answer of ['Assess breathing', 'New confusion']) {
@@ -112,6 +115,17 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
     await expect(page.getByText('+100 points ↑', { exact: true })).toBeVisible();
     const context = page.getByRole('region', { name: 'Connect the clinical reasoning' });
     await expect(context.getByText('3 · Rationale', { exact: true })).toBeVisible();
+    if (answer === 'Assess breathing') {
+      await preferenceTab.evaluate((value) => localStorage.setItem(value, 'off'), key);
+      await expect(page.getByText('+100 points ↑', { exact: true })).not.toBeVisible();
+      await preferenceTab.evaluate((value) => localStorage.setItem(value, 'full'), key);
+      await expect(
+        page
+          .getByRole('region', { name: 'Game audio' })
+          .getByRole('button', { name: 'Motion: full', exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText('+100 points ↑', { exact: true })).not.toBeVisible();
+    }
     await page.clock.fastForward(1300);
     await expect(page.getByText('+100 points ↑', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Replay explanation', exact: true }).click();
@@ -175,4 +189,14 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   ).toEqual([]);
   await page.getByRole('button', { name: 'See results', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
+  await preferenceTab.evaluate((value) => localStorage.setItem(value, 'full'), key);
+  await expect(game.getByRole('button', { name: 'Motion: full', exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-accent="complete"]')
+        .evaluate((element) => element.getAnimations({ subtree: true }).length),
+    )
+    .toBe(0);
+  await preferenceTab.close();
 });
