@@ -4,11 +4,12 @@ import { expect, test } from '@playwright/test';
 
 test('likes a public quiz once per account and restores its state', async ({ page, request }) => {
   const id = randomUUID();
+  const title = 'Likeable quiz ' + id;
   const provider = 'http://127.0.0.1:3139/test/publication';
   const endpoint = '/api/public-quizzes/' + id + '/likes';
   await request.put(provider, { data: { quizId: id, publication: {
     status: { id: 1, privateRevision: 0, displayName: 'Student club' },
-    listing: { title: 'Likeable quiz', description: '', topic: '', tags: [],
+    listing: { title, description: '', topic: '', tags: [],
       difficulty: 'easy', questionCount: 2, displayName: 'Student club' },
   } } });
   try {
@@ -28,12 +29,13 @@ test('likes a public quiz once per account and restores its state', async ({ pag
     await like.click();
     const liked = page.getByRole('button', { name: 'Liked', exact: true });
     await expect(liked).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: /^1 like$/ })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Quiz likes' }))
+      .toMatchAriaSnapshot('- status "Quiz likes": 1 like');
     const repeated = await page.request.post(endpoint, { data: { shouldLike: true } });
     expect((await repeated.json()).count).toBe(1);
-    await page.goto('/discover?q=Likeable');
-    await expect(page.getByRole('link', { name: 'Likeable quiz', exact: true })).toContainText('1 like');
-    await page.getByRole('link', { name: 'Likeable quiz', exact: true }).click();
+    await page.goto('/discover?q=' + encodeURIComponent(title));
+    await expect(page.getByRole('link', { name: title, exact: true })).toContainText('1 like');
+    await page.getByRole('link', { name: title, exact: true }).click();
     await expect(liked).toHaveAttribute('aria-pressed', 'true');
     await page.route('**' + endpoint, async route => {
       if (route.request().method() === 'POST') {
@@ -46,11 +48,13 @@ test('likes a public quiz once per account and restores its state', async ({ pag
     await page.unroute('**' + endpoint);
     await liked.click();
     await expect(like).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('status').filter({ hasText: /^0 likes$/ })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Quiz likes' }))
+      .toMatchAriaSnapshot('- status "Quiz likes": 0 likes');
+    await expect(page).toHaveTitle(title + ' | Ward Rounds');
     const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(accessibility.violations).toEqual([]);
-    await page.goto('/discover?q=Likeable');
-    await expect(page.getByRole('link', { name: 'Likeable quiz', exact: true })).toContainText('0 likes');
+    await page.goto('/discover?q=' + encodeURIComponent(title));
+    await expect(page.getByRole('link', { name: title, exact: true })).toContainText('0 likes');
     await request.put(provider, { data: { quizId: id, publication: null } });
     expect((await page.request.post(endpoint, { data: { shouldLike: true } })).status()).toBe(404);
   } finally {

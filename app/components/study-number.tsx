@@ -13,15 +13,23 @@ interface IStudyNumberProps {
 export function StudyNumber({ value, suffix, prefix }: IStudyNumberProps) {
   const { mode, isReady } = useMotion();
   return (
-    <NumberFlow
-      value={value}
-      suffix={suffix}
-      prefix={prefix}
-      locales="en-US"
-      animated={isReady && mode === 'full'}
-      respectMotionPreference={false}
-      transformTiming={{ duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }}
-      spinTiming={{ duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }}
-    />
+    <span className="inline-block min-w-[1ch] whitespace-nowrap tabular-nums">
+      <NumberFlow
+        aria-hidden="true"
+        value={value}
+        suffix={suffix}
+        prefix={prefix}
+        locales="en-US"
+        animated={isReady && mode === 'full'}
+        respectMotionPreference={false}
+        transformTiming={{ duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }}
+        spinTiming={{ duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }}
+      />
+      <span className="sr-only">
+        {prefix}
+        {new Intl.NumberFormat('en-US').format(value)}
+        {suffix}
+      </span>
+    </span>
   );
 }

@@ -96,6 +96,14 @@ quizzes retain standalone items. Unsupported cases produce a source-coverage war
 fabricated stages. Legacy linked quizzes keep their saved feedback behavior. Partial credit contributes to
 accuracy, and fully correct timed answers can earn speed points. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
+## Saved scores and counts
+
+Saved accuracy, speed, and total points use NumberFlow, along with disclosed streaks, recall
+counts, and quiz likes. Values change only from saved responses. Restored totals display
+immediately; timers stay plain and accurate. Full, Reduced, and Off control the internal number
+animations, and assistive technology receives one formatted value rather than rolling digits.
+Patient-case marks remain hidden until the required stages finish.
+
 ## Motion and quiz feedback
 
 Use **Motion** in navigation or gameplay to choose **Full**, **Reduced**, or **Off**. The initial

@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
@@ -290,7 +291,7 @@ export function VocabularyReview({
         ].map((item) => (
           <div key={item.label}>
             <dt className="text-xs text-muted-foreground">{item.label}</dt>
-            <dd className="m-0 text-xl font-semibold tabular-nums">{item.count}</dd>
+            <dd className="m-0 text-xl font-semibold tabular-nums"><StudyNumber value={item.count} /></dd>
           </div>
         ))}
       </dl>

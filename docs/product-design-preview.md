@@ -91,7 +91,6 @@ API ownership checks and session-refresh middleware remain in place.
 ## Remaining spec work
 
 - Complete the overview's saved-attempt resume and recent-work summaries.
-- Apply NumberFlow to saved quiz points, disclosed streaks, recall counts, and likes.
 - Add owner-scoped, complete-window comparable history and accessible progress charts.
 - Finish focus-mode navigation and the remaining cross-surface styling and acceptance checks.
 
@@ -116,3 +115,18 @@ resets and focus use its element ref; no document/window interaction handlers ar
 Aceternity's free upload composition and Beautiful UI's compact task/detail presentation are
 visual references. Their demonstration timers, simulated work stages, and additional runtime
 libraries are not copied. The new shadcn primitives retain the existing MIT attribution.
+
+## Saved-number presentation
+
+NumberFlow now displays saved quiz accuracy, speed, and total points; disclosed streaks;
+vocabulary due/new/review counts; source counts; and public quiz likes. It consumes existing
+validated responses and never submits an answer, awards points, or changes review schedules.
+Timers and explanatory mark text stay static. The shared presenter starts motion-free, obeys
+Full/Reduced/Off explicitly, stops internal shadow-DOM animations when motion is reduced or off,
+and renders restored values immediately. Decorative digits are hidden from assistive technology;
+a single formatted text value updates once with each saved response. Likes retain an accessible
+live status, while vocabulary self-ratings remain separate from quiz grades.
+
+Patient cases retain their existing disclosure boundaries. Only server-disclosed totals and
+streaks reach the presenter; interim responses reveal no marks or numeric rewards. Score columns
+keep their existing grid allocation, and counters use tabular numbers to avoid shifting controls.

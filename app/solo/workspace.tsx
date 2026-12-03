@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 
+import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent } from '@/app/components/ui/card';
@@ -208,6 +209,7 @@ function WardMap({ quizId }: { quizId: string }) {
 }
 
 function ScoreTotals({ attempt }: { attempt: IAttemptView }) {
+  if (attempt.totalPoints === null) return null;
   return (
     <section className="my-4 rounded-xl bg-[#143c37] px-4 py-3 text-[#fffdfa]"
       aria-label="Current score">
@@ -217,15 +219,15 @@ function ScoreTotals({ attempt }: { attempt: IAttemptView }) {
       <dl className="m-0 grid grid-cols-3 gap-2 text-sm">
         <div>
           <dt className="text-[#d9ecdf]">Accuracy points</dt>
-          <dd className="m-0 text-xl font-bold tabular-nums">{attempt.accuracyPoints}</dd>
+          <dd className="m-0 text-xl font-bold tabular-nums"><StudyNumber value={attempt.accuracyPoints} /></dd>
         </div>
         <div>
           <dt className="text-[#d9ecdf]">Speed points</dt>
-          <dd className="m-0 text-xl font-bold tabular-nums">{attempt.speedPoints}</dd>
+          <dd className="m-0 text-xl font-bold tabular-nums"><StudyNumber value={attempt.speedPoints} /></dd>
         </div>
         <div>
           <dt className="text-[#f7ce72]">Total points</dt>
-          <dd className="m-0 text-xl font-bold tabular-nums">{attempt.totalPoints}</dd>
+          <dd className="m-0 text-xl font-bold tabular-nums"><StudyNumber value={attempt.totalPoints} /></dd>
         </div>
       </dl>
     </section>

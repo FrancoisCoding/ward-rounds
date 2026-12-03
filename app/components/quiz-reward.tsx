@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useMotion } from './motion-provider';
 import { MedicalAccent } from './medical-accent';
+import { StudyNumber } from './study-number';
 
 /** Reflect saved marks without granting points or disclosing a pending case outcome. */
 export function QuizReward({
@@ -39,7 +40,7 @@ export function QuizReward({
         </span>
       )}
       {streak != null && streak >= 2 && (
-        <p className="mt-0 text-sm font-semibold text-primary">{streak} correct answers in a row</p>
+        <p className="mt-0 text-sm font-semibold text-primary"><StudyNumber value={streak} /> correct answers in a row</p>
       )}
     </div>
   );
