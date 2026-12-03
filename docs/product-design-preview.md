@@ -44,7 +44,7 @@ replaced by product content. The public footer retains the approved policy desti
 ## Component sources and adaptations
 
 - [shadcn/ui](https://github.com/shadcn-ui/ui), MIT: Base Nova Sidebar, Sheet, Tooltip,
-  Separator, Tabs, Dropdown Menu, and Alert Dialog. Source aliases use existing project utilities and primitives.
+  Separator, Tabs, Dropdown Menu, Alert Dialog, Chart container, and Table. Source aliases use existing project utilities and primitives.
   Icon placeholders resolve to the existing Lucide family. The drawer breakpoint is 1024px.
   Global keyboard shortcuts and sidebar cookie writes were removed; toggle controls remain
   focusable. Touch-target sizes and mobile navigation labels were adapted.
@@ -91,7 +91,6 @@ API ownership checks and session-refresh middleware remain in place.
 ## Remaining spec work
 
 - Complete the overview's saved-attempt resume and recent-work summaries.
-- Add owner-scoped, complete-window comparable history and accessible progress charts.
 - Finish focus-mode navigation and the remaining cross-surface styling and acceptance checks.
 
 Issue #45 stays open until these requirements and their acceptance checks are complete.
@@ -130,3 +129,30 @@ live status, while vocabulary self-ratings remain separate from quiz grades.
 Patient cases retain their existing disclosure boundaries. Only server-disclosed totals and
 streaks reach the presenter; interim responses reveal no marks or numeric rewards. Score columns
 keep their existing grid allocation, and counters use tabular numbers to avoid shifting controls.
+
+## Comparable practice history
+
+Progress now has a private, validated `/api/study-sets/[setId]/history` contract. It reads the
+full 7-, 30-, or 90-day window using the server UTC clock, with no recent-scoreboard page limit.
+Every query checks study-set and quiz ownership. Only completed attempts with an accuracy score
+are included. Future timestamps, unfinished attempts, unscored review, and vocabulary ratings
+are excluded. The response keeps revision, captured question range, timing, and scoring version
+in separate cohorts; saved scores are never recalculated or copied into another score table.
+
+The UI defaults to the current revision and explicitly labeled Timed mode. Historical revisions,
+Untimed mode, captured wards, and earlier scoring rules remain inspectable. Selected quiz/ward
+context survives date-window changes and URL reloads. Filter navigation is serialized to avoid
+rapid selections overwriting one another. A missing result does not become a zero score, and a
+single result is explicitly described without an improvement claim. Accuracy and game points
+use separate charts/scales, and earlier accuracy-only scoring never invents points.
+
+Charts are lazy-loaded on Progress using the adapted shadcn Chart container and pinned Recharts
+3.11.3. Charts remain static under every motion mode; actual result changes use the existing
+NumberFlow presenter. Keyboard/touch chart inspection and an expandable shadcn results table
+provide exact, locally formatted completion times and units. Empty, loading, error, reset, and
+retry states are included. The history read index changes no student data and has been applied
+using the existing migration workflow. Source attribution is retained in `docs/licenses`.
+
+Rollback can remove the history UI/API without removing attempts. The optional read index may
+remain safely in place; existing grading, recent scoreboards, and study-plan contracts are
+unchanged. The implementation does not perform a rescore or backfill fabricated results.

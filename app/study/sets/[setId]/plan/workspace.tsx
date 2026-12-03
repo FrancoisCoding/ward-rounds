@@ -10,6 +10,7 @@ import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Progress } from '@/app/components/ui/progress';
+import { ProgressHistory } from '@/app/study/progress-history';
 import { json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
 import { examDateSchema, studyPlanSchema, type IStudyProgressRow } from '@/lib/study-plan';
@@ -124,5 +125,5 @@ export function StudyPlan({ setId }: { setId: string }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { retry: false } },
   }));
-  return <QueryClientProvider client={client}><PlanContent setId={setId} /></QueryClientProvider>;
+  return <QueryClientProvider client={client}><ProgressHistory setId={setId} /><PlanContent setId={setId} /></QueryClientProvider>;
 }
