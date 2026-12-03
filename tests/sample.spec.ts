@@ -54,8 +54,9 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await expect(reference).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Correct' })).toBeFocused();
-  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page.getByRole('heading', { name: 'Response saved' })).toBeFocused();
+  await expect(page.getByText('Oxygenation and changes from baseline help guide the immediate assessment.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue case' }).click();
   await expect(page.getByText('Chart update 1')).toBeVisible();
 
   const concern = page.getByRole('radio', { name: 'Routine fatigue' });
@@ -68,17 +69,21 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
     await page.keyboard.press('Space');
   }
   await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.getByRole('heading', { name: 'Partial credit' })).toBeVisible();
-  await expect(page.getByText('+80 accuracy points')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Response saved' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: /Reassess breathing/ }).check();
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Case review' })).toBeFocused();
+  await expect(page.getByText('80 accuracy points', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'See results' }).click();
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
-  await expect(page.getByText('70% accuracy', { exact: true })).toBeVisible();
+  await expect(page.getByText('76% accuracy', { exact: true })).toBeVisible();
   const review = page.getByRole('region', { name: 'Answer review' });
   await review.getByText(/Identify the priority concern/).click();
   await expect(review.getByText('0 of 1 earned')).toBeVisible();
   await expect(review.getByText('Routine fatigue', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Replay round' }).click();
-  await expect(page.getByText('Question 1 of 4')).toBeVisible();
+  await expect(page.getByText('Question 1 of 5')).toBeVisible();
   await expect(page.getByRole('radio').first()).toHaveAccessibleName(/Document/);
   await expect(page.getByRole('button', { name: 'Check answer' })).toBeDisabled();
 
@@ -94,8 +99,18 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await chooseBlank(page, 1, 'Meal preferences');
   await chooseBlank(page, 2, 'Baseline findings');
   await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.getByRole('heading', { name: 'Partial credit' })).toBeVisible();
-  const feedback = page.getByRole('region', { name: 'Partial credit' });
+  await expect(page.getByRole('heading', { name: 'Response saved' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: 'Ineffective breathing pattern' }).check();
+  for (const name of ['Stay with the patient', 'Escalate the change promptly',
+    'Breathing effort', 'Oxygen saturation trend']) {
+    await page.getByRole('checkbox', { name, exact: true }).check();
+  }
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await page.getByRole('button', { name: 'Continue case' }).click();
+  await page.getByRole('radio', { name: /Reassess breathing/ }).check();
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  const feedback = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Priority action' }) });
   await expect(feedback.getByText('Meal preferences', { exact: true })).toBeVisible();
   await expect(feedback.getByText('Oxygen saturation', { exact: true })).toBeVisible();
   await expect(feedback.getByText('0 of 1 earned')).toBeVisible();
@@ -149,7 +164,7 @@ test('sample answer controls pass automated accessibility checks', async ({ page
   await chooseBlank(page, 2, 'Baseline findings');
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expectAccessible();
-  await page.getByRole('button', { name: 'Next question' }).click();
+  await page.getByRole('button', { name: 'Continue case' }).click();
   await expectAccessible();
 });
 

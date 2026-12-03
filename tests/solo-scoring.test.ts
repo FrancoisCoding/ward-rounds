@@ -113,7 +113,7 @@ test('public play retains structured question grading with fresh public identifi
     formatVersion: 2, questions: sampleQuestions,
     objectives: [], supplemental: [], sourceIssues: [] });
   assert.deepEqual(quiz.questions.map(question => question.format),
-    ['multiple_choice', 'select_all', 'cloze', 'bow_tie']);
+    ['multiple_choice', 'select_all', 'cloze', 'bow_tie', 'multiple_choice']);
   for (const question of quiz.questions) {
     assert.deepEqual(gradeWardAnswer(question, question.correctChoiceIds, null, 2),
       { accuracyPoints: 100, speedPoints: 0 });
