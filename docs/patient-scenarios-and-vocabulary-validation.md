@@ -23,7 +23,7 @@ Verified on December 2, 2026:
 | --- | --- |
 | Complete Playwright suite | 105 passing checks across desktop, tablet, and phone |
 | New activity browser flows | Nine passing checks, including keyboard interaction and axe |
-| Database and domain suite | 48 passing tests, including seven activity tests |
+| Database and domain suite | 49 passing tests, including eight activity tests |
 | Type checking and production build | Passed |
 | Repository type and debug-log checks | Passed |
 | Dependency audit | No vulnerabilities reported |
@@ -35,7 +35,8 @@ Verified on December 2, 2026:
 The activity tests cover delayed results, wrong-answer progression, saved responses, duplicate
 submits, private access, pause/resume elapsed time, source grounding, duplicate concepts,
 review idempotency, sibling spacing, content resets, metadata preservation, export escaping,
-source ownership, job request IDs, and batch-failure recovery.
+source ownership, job request IDs, batch-failure recovery, and draining long decks through
+provider fallback waits.
 
 ## Anki import verification
 

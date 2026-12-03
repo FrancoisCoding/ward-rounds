@@ -1,11 +1,10 @@
 import type { Pool } from 'pg';
 import { after } from 'next/server';
-import { setTimeout } from 'node:timers/promises';
 import { createSupabase } from './supabase';
 import { getDatabase } from './database';
 import { fail } from './http';
 import { ActivityError } from './activity-store';
-import { processNextActivity } from './activity-worker';
+import { drainActivity } from './activity-worker';
 
 /** Authenticate every private activity boundary and return safe failures. */
 export async function withActivityAccount(
@@ -31,20 +30,12 @@ export function dispatchActivity(database: Pool, owner: string, id: string) {
   if (process.env.QUIZ_RUNNER === 'standalone' || !apiKey) return;
   after(async () => {
     try {
-      for (let batch = 0; batch < 12; batch++) {
-        await processNextActivity({
-          database,
-          apiKey,
-          model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
-          target: { id, owner },
-        });
-        const result = await database.query<{ status: string }>(
-          'SELECT status FROM study_activities WHERE id=$1 AND owner_id=$2',
-          [id, owner],
-        );
-        if (result.rows[0]?.status !== 'queued') return;
-        await setTimeout(1000);
-      }
+      await drainActivity({
+        database,
+        apiKey,
+        model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
+        target: { id, owner },
+      });
     } catch {
       /* The saved lease permits recovery on the next poll or worker pass. */
     }

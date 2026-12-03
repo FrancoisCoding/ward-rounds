@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { vocabularyConceptKey } from '../study-activities';
 import { randomUUID } from 'node:crypto';
 import { activityTransaction, readActivity } from './activity-store';
@@ -201,4 +202,30 @@ export async function processNextActivity(options: {
     );
   }
   return true;
+}
+
+/** Drain up to eight source batches with three provider attempts per batch. */
+export async function drainActivity(
+  options: Parameters<typeof processNextActivity>[0] & {
+    target: { id: string; owner: string };
+  },
+) {
+  const deadline = Date.now() + 240_000;
+  for (let attempt = 0; attempt < 24 && Date.now() < deadline; attempt++) {
+    await processNextActivity(options);
+    const next = await options.database.query<{ status: string; delay: number }>(
+      `
+      SELECT status,greatest(0,ceil(extract(epoch FROM (available_at-now()))*1000))::int AS delay
+      FROM study_activities WHERE id=$1 AND owner_id=$2`,
+      [options.target.id, options.target.owner],
+    );
+    if (next.rows[0]?.status !== 'queued') return;
+    if (next.rows[0].delay) await setTimeout(next.rows[0].delay);
+  }
+  await options.database.query(
+    `UPDATE study_activities SET status='failed',
+    error_message='Generation reached its hosting time budget. Retry to continue saved source batches.'
+    WHERE id=$1 AND owner_id=$2 AND status='queued'`,
+    [options.target.id, options.target.owner],
+  );
 }

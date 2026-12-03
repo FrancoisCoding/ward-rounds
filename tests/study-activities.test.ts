@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { z } from 'zod';
 import { createStudyDatabase } from './study-database-fixture.mjs';
 import { testDatabase } from './database-adapter';
 import { activityTransaction, queueActivity, readActivity } from '../lib/server/activity-store';
@@ -13,7 +14,7 @@ import {
 import { noteCards } from '../lib/study-activities';
 import { unzipSync, strFromU8 } from 'fflate';
 import { readStudyPlan } from '../lib/server/study-progress';
-import { processNextActivity } from '../lib/server/activity-worker';
+import { drainActivity, processNextActivity } from '../lib/server/activity-worker';
 import { generateActivityBatch } from '../lib/server/activity-generation';
 import { changeScenario } from '../lib/server/scenario-play';
 import type { IQuizQuestion } from '../lib/quiz-contract';
@@ -545,6 +546,91 @@ test('activity queue scopes sources to their owner and reuses matching request I
       queueActivity(f.transactional, owner, setId, { ...input, kind: 'scenario' }),
       /different options/,
     );
+  } finally {
+    await f.database.close();
+  }
+});
+
+test('the web drain completes a long deck without counting fallback wait cycles as batches', async () => {
+  const f = await activityFixture('vocabulary');
+  try {
+    await f.database.query(
+      `INSERT INTO study_sources(id,owner_id,study_set_id,title,kind)
+      VALUES($1,$2,$3,'Multi-batch notes','text')`,
+      [sourceId, owner, setId],
+    );
+    await f.database.query(
+      `INSERT INTO study_source_sections(source_id,owner_id,position,label,body,status)
+      SELECT $1,$2,position,'Page '||position,'Assess first.','ready' FROM generate_series(1,41) position`,
+      [sourceId, owner],
+    );
+    await f.database.query(
+      `UPDATE study_activities SET status='queued',payload=NULL,
+      source_ids=ARRAY[$2::uuid] WHERE id=$1`,
+      [f.id, sourceId],
+    );
+    await drainActivity({
+      database: { ...testDatabase(f.database), ...f.transactional },
+      apiKey: 'fixture',
+      model: 'gemini-flash-latest',
+      target: { id: f.id, owner },
+      fetcher: async (input, request) => {
+        if (String(input).includes('gemini-flash-latest')) return new Response('', { status: 503 });
+        const body = z
+          .object({
+            contents: z.array(z.object({ parts: z.array(z.object({ text: z.string() })) })),
+          })
+          .parse(JSON.parse(String(request?.body)));
+        const material = z
+          .object({
+            sources: z.array(z.object({ sections: z.array(z.object({ position: z.number() })) })),
+          })
+          .parse(JSON.parse(body.contents[0].parts[0].text));
+        const position = material.sources[0].sections[0].position;
+        return Response.json({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Complete deck',
+                      cases: [],
+                      gaps: [],
+                      notes: [
+                        {
+                          term: 'Assessment ' + position,
+                          definition: 'Assess first.',
+                          context: '',
+                          cloze: '',
+                          tags: [],
+                          references: [
+                            {
+                              sourceId,
+                              position,
+                              sourceTitle: '',
+                              label: '',
+                              evidence: 'Assess first.',
+                            },
+                          ],
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      },
+    });
+    const activity = await activityTransaction(f.transactional, owner, (c) =>
+      readActivity(c, owner, f.id),
+    );
+    assert.equal(activity.status, 'completed');
+    if (activity.payload?.kind !== 'vocabulary') throw new Error('Missing vocabulary.');
+    assert.equal(activity.payload.notes.length, 3);
   } finally {
     await f.database.close();
   }
