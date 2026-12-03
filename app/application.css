@@ -370,3 +370,7 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
     cursor: pointer;
   }
 }
+
+[data-application-shell] .progress-workspace { max-width: 1120px; }
+
+.progress-workspace h1 { font-size: 32px; line-height: 1.2; letter-spacing: -.035em; }

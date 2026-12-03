@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readProgressHistory } from '../lib/server/progress-history';
+import { historyFiltersSchema } from '../lib/progress-history';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { testDatabase } from './database-adapter';
@@ -1416,4 +1418,67 @@ test('a paused timer stays stopped across reloads and can be resumed', async con
   assert.equal((await changeAttempt(server, owner, id, {
     action: 'answer', questionId, choiceIds: ['choice-1'], response: '',
   })).feedback?.score, 100);
+});
+
+test('progress history reads the full UTC window and separates revisions, ranges, timing, and rules', async context => {
+  const { database, quiz, server } = await fixture();
+  context.after(() => database.close());
+  const id = await startWard(server, owner, quizId, 0, true);
+  let attempt = await getAttempt(server, owner, id);
+  while (!attempt.completedAt) {
+    const question = quiz.questions.find(item => item.id === attempt.question.id);
+    assert.ok(question);
+    await changeAttempt(server, owner, id, { action: 'answer', questionId: question.id,
+      choiceIds: question.correctChoiceIds, response: '' });
+    attempt = await changeAttempt(server, owner, id, { action: 'advance', questionId: question.id });
+  }
+  const now = new Date('2030-06-15T12:00:00Z');
+  const day = 86_400_000;
+  await database.query('UPDATE quiz_attempts SET completed_at=$2 WHERE id=$1',
+    [id, new Date(now.getTime() - 3_600_000)]);
+  async function copy(completed: Date, timed = true, rules = 1, start = 0, isScored = true) {
+    const nextId = randomUUID();
+    await database.query(`
+      INSERT INTO quiz_attempts (id,quiz_id,owner_id,ward_index,question_start,question_count,
+        cursor,timed,answers,score,completed_at,scoring_version,points_total)
+      SELECT $1,quiz_id,owner_id,ward_index,$5,question_count,cursor,$3,answers,
+        CASE WHEN $6 THEN score ELSE NULL END,$2,$4::smallint,
+        CASE WHEN $4::smallint=0 OR NOT $6 THEN NULL ELSE points_total END
+      FROM quiz_attempts WHERE id=$7
+    `, [nextId, completed, timed, rules, start, isScored, id]);
+    return nextId;
+  }
+  for (let index = 1; index <= 12; index++) await copy(new Date(now.getTime() - index * day));
+  await copy(new Date(now.getTime() - 30 * day));
+  await copy(new Date(now.getTime() - 30 * day - 1));
+  await copy(new Date(now.getTime() - 91 * day));
+  await copy(new Date(now.getTime() + 1));
+  await copy(new Date(now.getTime() - 2_000), true, 1, 0, false);
+  await startWard(server, owner, quizId, 0, true);
+  const thirty = await readProgressHistory(server, owner, studySet, { days: 30 }, now);
+  assert.equal(thirty.selectedQuizId, quizId);
+  assert.equal(thirty.cohorts.length, 1);
+  assert.equal(thirty.cohorts[0].results.length, 14);
+  assert.equal(thirty.cohorts[0].results[0].completedAt, thirty.from);
+  assert.equal(thirty.cohorts[0].results.at(-1)?.id, id);
+  assert.equal((await readProgressHistory(server, owner, studySet, { days: 7 }, now))
+    .cohorts[0].results.length, 8);
+  assert.equal((await readProgressHistory(server, owner, studySet, { days: 90 }, now))
+    .cohorts[0].results.length, 15);
+  await copy(new Date(now.getTime() - 1_000), false);
+  await copy(new Date(now.getTime() - 1_000), true, 0);
+  await copy(new Date(now.getTime() - 1_000), true, 1, 1);
+  await database.query('INSERT INTO quiz_revisions (quiz_id,revision,quiz) SELECT id,0,quiz FROM quiz_generation_jobs WHERE id=$1', [quizId]);
+  await database.query('UPDATE quiz_generation_jobs SET current_revision=1 WHERE id=$1', [quizId]);
+  await copy(new Date(now.getTime() - 1_000));
+  const separated = await readProgressHistory(server, owner, studySet, { days: 30 }, now);
+  assert.equal(separated.quizzes[0].currentRevision, 1);
+  assert.equal(separated.cohorts.length, 5);
+  assert.equal(separated.cohorts.find(item => item.key === '0:0:5:1:1')?.results.length, 14);
+  assert.equal(separated.cohorts.find(item => item.scoringVersion === 0)?.results[0].points, null);
+  await assert.rejects(readProgressHistory(server, stranger, studySet, { days: 30 }, now),
+    /Study set not found/);
+  await assert.rejects(readProgressHistory(server, owner, studySet, { days: 30, quizId: randomUUID() }, now),
+    /Quiz not found in this study set/);
+  assert.equal(historyFiltersSchema.safeParse({ days: 14 }).success, false);
 });

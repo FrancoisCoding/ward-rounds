@@ -129,6 +129,19 @@ The navigation collapses on desktop and opens as a keyboard-accessible drawer on
 Overview shows real study-plan recommendations, and unavailable courses show an error rather
 than silently switching to another course. Discovery remains available without signing in.
 
+## Comparable practice history
+
+Open **Progress** to inspect 7-, 30-, or 90-day histories for a saved quiz and ward. The charts
+separate accuracy from game points and keep quiz revisions, question ranges, timing, and scoring
+rules apart. The default is the current revision with Timed explicitly selected; switch to
+Untimed or a historical revision to inspect those results separately. URL filters survive reloads.
+
+History includes the full requested window, not just recent scoreboard pages. Only completed,
+scored attempts appear. Missing days are not zeroes, one result is not a trend, and earlier
+accuracy-only attempts show no invented game points. Use keyboard/touch inspection or **View
+results table** for exact values and completion times in your local timezone. Vocabulary recall
+ratings remain separate. Apply the progress-history index through the existing migration command.
+
 ## Review and plan your study
 
 Use **Rename** in Study materials to change a source title and keep its existing citations.

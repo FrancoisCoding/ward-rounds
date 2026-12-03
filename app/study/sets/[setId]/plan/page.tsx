@@ -13,7 +13,7 @@ export default async function PlanPage({ params }: { params: Promise<{ setId: st
   if (!z.uuid().safeParse(setId).success) notFound();
   return (
     <>
-      <main id="main" className="practice">
+      <main id="main" className="practice progress-workspace">
         <Link href={'/study?setId=' + setId} className="toplink">Study library</Link>
         <h1>Progress &amp; study plan</h1>
         <StudyPlan setId={setId} />
