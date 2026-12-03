@@ -93,6 +93,42 @@ an adaptive rematch with new cases grounded in the same sources.
 Open **Progress & study plan** from a study set to see recent results by topic and skill. Add an
 exam date to schedule review tasks. The plan updates as you complete more wards.
 
+## Patient scenarios and vocabulary
+
+Open **Patient scenarios** or **Vocabulary** from a study set. Both activities use the selected
+materials, start private, and support the existing background worker or web-dispatched worker.
+Apply the database migrations before deploying. Generation saves each verified source batch;
+interrupted work can resume, and failed batches are disclosed in **Source coverage and gaps**.
+The default Gemini alias retries with the lightweight fallback model when necessary.
+
+Patient scenarios use a fixed fictional patient timeline: priority action, diagnosis, and
+continued care. Medical conditions and nursing diagnoses have separate labels. **Exam mode**
+locks each submitted response and withholds scores, answer keys, and explanations until all
+three stages are complete. Resume unfinished cases or replay a new attempt. Count-up timing
+is optional; existing scoring rules apply. Completed results feed the private study plan.
+
+Vocabulary supports term-to-definition, reverse recall, and fill-in-the-blank cards. Reveal an
+answer, then rate it **Again**, **Hard**, **Good**, or **Easy**. The pinned FSRS scheduler runs on
+the server; Gemini is not used for review or grading. Daily preferences default to 20 new cards
+across decks, with due reviews still available. Related card variants are spaced until the next
+study day. The saved timezone defines daily boundaries, and progress is shared across devices.
+
+Browse, search, edit, suspend, or delete vocabulary content. Correcting tested content resets
+its cards to new while preserving versioned review events. Tags and deck metadata retain
+schedules. **Generate remaining concepts** starts another deck from the original materials
+without replacing existing edits. Self-ratings remain separate from objective quiz accuracy.
+
+**Export for Anki** downloads Basic and Cloze UTF-8 text files and an import guide in a ZIP.
+Reverse cards use independent Basic prompts. Anki schedules and Ward Rounds schedules do not
+synchronize. Identical reimports can update notes; changing a prompt may create another note.
+The export was verified with Anki 26.9.5's import engine, including Unicode and cloze handling.
+See the [activity specification](docs/patient-scenarios-and-vocabulary-spec.md) for the contract.
+
+The activity tables deny direct anonymous and authenticated database access. Server operations
+scope every request to the authenticated owner. A schema rollback is provided separately in
+`supabase/rollbacks`; it removes activity data and must only be used with a compatible application
+rollback and a database backup. It does not remove ordinary quizzes or their history.
+
 ## Report and moderate public content
 
 Use **Report quiz** or **Report comment** to send a private report. Choose a reason and describe

@@ -17,9 +17,10 @@ interface IClaim {
   adaptive_context: IAdaptiveQuizContext | null;
 }
 
-class SourceReadError extends Error {}
+export class SourceReadError extends Error {}
 
-async function loadSources(database: IDatabaseQuery, claim: IClaim) {
+export async function loadGenerationSources(database: IDatabaseQuery,
+  claim: Pick<IClaim, 'source_ids' | 'owner_id'>) {
   const result = await database.query<{ characters: number; sources: IGenerationSource[] }>(`
     with budget as materialized (
       select coalesce(sum(length(body)), 0)::integer as characters
@@ -98,7 +99,7 @@ export async function processNextQuiz(options: {
   `, [lease, ...scope])).rows[0];
   if (!claim) return false;
   try {
-    const sources = await loadSources(database, claim);
+    const sources = await loadGenerationSources(database, claim);
     const adaptiveResult = adaptiveQuizContextSchema.nullable().safeParse(claim.adaptive_context);
     if (!adaptiveResult.success) throw new SourceReadError('The saved rematch context is invalid.');
     const adaptive = adaptiveResult.data;

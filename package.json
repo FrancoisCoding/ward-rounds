@@ -17,6 +17,7 @@
     "react-dom": "^19.2.0",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.1",
+    "ts-fsrs": "6.0.1",
     "tsx": "^4.23.15",
     "tus-js-client": "^4.3.1",
     "unpdf": "^2.2.3",
@@ -43,7 +44,7 @@
     "quality": "node scripts/check-quality.mjs",
     "start": "next start",
     "test": "playwright test",
-    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts",
+    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts tests/study-activities.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "worker": "tsx scripts/quiz-worker.ts"
   },

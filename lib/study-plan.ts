@@ -12,6 +12,7 @@ const studyTaskSchema = z.object({
   title: z.string(),
   description: z.string(),
   quizId: z.string().nullable(),
+  activityId: z.string().optional(),
   date: z.string().nullable(),
 });
 export type IStudyTask = z.infer<typeof studyTaskSchema>;

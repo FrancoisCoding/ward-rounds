@@ -344,8 +344,9 @@ than component internals or private scheduler implementation details.
   text, comparison symbols, malicious markup, source text, and unchanged reimports. Confirm
   schedules and private identifiers are absent. Record the Anki version used for that check.
 - Exercise keyboard-only use on desktop and phone/tablet layouts. Check focus, overflow,
-  loading/error states, reduced motion, automated axe results, and a separate manual
-  screen-reader pass. Treat automated checks as evidence, not proof of full accessibility.
+  loading/error states, reduced motion, axe results, and accessibility roles/names through
+  Playwright. Use Playwright for browser verification, as requested; do not require NVDA
+  or Computer Use. Do not claim that these checks establish spoken screen-reader behavior.
 - Reuse existing worker, saved-ward, public-disclosure, and study-plan regression tests.
   Run repository quality checks, typecheck, production build, and the relevant database and
   browser suites. Use a small synthetic source for an optional live Gemini smoke test.
