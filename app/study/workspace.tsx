@@ -9,8 +9,9 @@ import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Skeleton } from '@/app/components/ui/skeleton';
-import { setDetailsSchema, studySetSchema, type IStudySet } from '@/lib/study-contract';
+import { studySetSchema, type IStudySet } from '@/lib/study-contract';
 import { studyUrl, type TStudyView } from '@/lib/study-navigation';
+import { useStudyMaterials } from './use-study-materials';
 import { StudyOverview } from './overview';
 import { StudyMaterials } from './materials';
 import QuizPanel from './quiz-panel';
@@ -82,11 +83,7 @@ function StudyLibrary({
     queryFn: () => send('/api/study-sets', studySetSchema.array()),
   });
   const setId = initialSetId ?? sets.data?.[0]?.id;
-  const details = useQuery({
-    queryKey: ['study-set', setId, email],
-    queryFn: () => send(`/api/study-sets/${setId}`, setDetailsSchema),
-    enabled: Boolean(setId),
-  });
+  const { sources: details } = useStudyMaterials(setId);
   const createSet = useMutation({
     mutationFn: (title: string) => send('/api/study-sets', studySetSchema, json('POST', { title })),
     onSuccess: (set) => {
@@ -94,7 +91,7 @@ function StudyLibrary({
       router.push(studyUrl('materials', set.id));
     },
   });
-  const shouldCreate = isCreatingSet || sets.data?.length === 0;
+  const shouldCreate = isCreatingSet || (!setId && sets.data?.length === 0);
   useEffect(() => {
     if (shouldCreate) createInput.current?.focus();
     else heading.current?.focus({ preventScroll: true });
@@ -104,7 +101,6 @@ function StudyLibrary({
     createSet.mutate(String(new FormData(event.currentTarget).get('title')));
   }
   const detail = details.data;
-  const selected = detail?.study_sources.filter((source) => source.is_selected) ?? [];
   const headings: Record<TStudyView, string> = {
     overview: 'Study library',
     materials: 'Materials',
@@ -170,19 +166,10 @@ function StudyLibrary({
           )}
           {detail && (
             <>
-              {initialView !== 'overview' && <StudySetOverview detail={detail} />}
+              {initialView === 'materials' && <StudySetOverview detail={detail} />}
               {initialView === 'materials' && <StudyMaterials key={detail.id} detail={detail} />}
               {initialView === 'quizzes' && (
-                <QuizPanel
-                  key={detail.id}
-                  setId={detail.id}
-                  selectedCount={selected.length}
-                  selectedTextCount={
-                    selected.filter((source) =>
-                      source.study_source_sections.some((section) => section.has_text),
-                    ).length
-                  }
-                />
+                <QuizPanel key={detail.id} setId={detail.id} />
               )}
               {initialView === 'overview' && <StudyOverview key={detail.id} setId={detail.id} />}
               {(initialView === 'vocabulary' || initialView === 'progress') && (

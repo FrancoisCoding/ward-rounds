@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { redirect, notFound } from 'next/navigation';
 import { z } from 'zod';
-import { ActivityProvider } from '@/app/components/activity-provider';
 import { createSupabase } from '@/lib/server/supabase';
 import { privateMetadata } from '@/app/site-metadata';
 import { ActivityLibrary } from './workspace';
@@ -33,12 +32,10 @@ export default async function ActivitiesPage({
         <Link href={'/study?setId=' + setId} className="toplink">
           Back to study library
         </Link>
-        <ActivityProvider>
-          <ActivityLibrary
-            setId={setId}
-            initialKind={kind === 'scenario' ? 'scenario' : 'vocabulary'}
-          />
-        </ActivityProvider>
+        <ActivityLibrary
+          setId={setId}
+          initialKind={kind === 'scenario' ? 'scenario' : 'vocabulary'}
+        />
       </main>
     </>
   );

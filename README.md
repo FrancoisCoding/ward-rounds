@@ -271,3 +271,9 @@ animated saved numbers, comparable practice history, and focused quiz navigation
 resumes an exact saved attempt or recommends due vocabulary before creating new work. Active
 quizzes keep exit, motion, mute, and sound options reachable; results restore browsing controls.
 These presentation changes preserve saved study records and review schedules.
+
+
+Quiz and Vocabulary builders show selected material titles and let you change sources directly.
+The selection is shared with Materials. Generation waits for pending or failed selection changes
+to be resolved; a queued job retains its original sources. See the
+[delivery record](docs/quiz-builders-and-playback-reliability-validation.md) for scope and validation.
