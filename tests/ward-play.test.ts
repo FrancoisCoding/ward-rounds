@@ -1,3 +1,4 @@
+import { medicationQuestion } from './medication-fixture';
 import { readStudyOverview } from '../lib/server/study-overview';
 import assert from 'node:assert/strict';
 import { readProgressHistory } from '../lib/server/progress-history';
@@ -1573,4 +1574,99 @@ test('completed review includes all five saved answers, respects ownership, and 
   await assert.rejects(getAttempt(server, stranger, id), { status: 404 });
   await database.query('DELETE FROM study_sources WHERE id=$1', [sourceId]);
   assert.equal((await getAttempt(server, owner, id)).completedReview?.[0].feedback.citations[0].sourceTitle, base.citations[0].sourceTitle);
+});
+
+
+test('medication runs resume, pin revisions, preserve private access, publish safely, and retain missed practice', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  const medication = medicationQuestion();
+  quiz.formatVersion = 2;
+  quiz.questions = [medication, { ...medication, id: 'medication-2' }];
+  await database.query('UPDATE quiz_generation_jobs SET quiz=$2 WHERE id=$1',
+    [quizId, JSON.stringify(quiz)]);
+  const id = await startWard(server, owner, quizId, 0, false);
+  const initial = await getAttempt(server, owner, id);
+  assert.equal(initial.question.format, 'medication');
+  assert.doesNotMatch(JSON.stringify(initial), /correctChoiceIds|rationale|citations/);
+  await assert.rejects(getAttempt(server, stranger, id), { status: 404 });
+  await assert.rejects(changeAttempt(server, owner, id, { action: 'answer',
+    questionId: medication.id, choiceIds: ['category-a'], response: '' }), { status: 400 });
+
+  const fields = questionEditFields(medication);
+  await saveQuizQuestion(server, { owner, setId: studySet, quizId,
+    questionId: medication.id, revision: 0 }, { ...fields,
+    correctChoiceIds: ['category-b', 'treatment-a'], medicationName: 'Edited course medication' });
+  const answer = { action: 'answer' as const, questionId: medication.id,
+    choiceIds: ['category-a', 'treatment-b'], response: '' };
+  const partial = await changeAttempt(server, owner, id, answer);
+  assert.equal(partial.feedback?.score, 50);
+  assert.equal(partial.feedback?.speedPoints, 0);
+  assert.equal(partial.feedback?.breakdown?.type, 'groups');
+  assert.equal((await getAttempt(server, owner, id)).feedback?.score, 50);
+  assert.equal((await changeAttempt(server, owner, id, answer)).accuracyPoints, 50);
+  await changeAttempt(server, owner, id, { action: 'advance', questionId: medication.id });
+  await changeAttempt(server, owner, id, { action: 'answer', questionId: 'medication-2',
+    choiceIds: medication.correctChoiceIds, response: '' });
+  const completed = await changeAttempt(server, owner, id,
+    { action: 'advance', questionId: 'medication-2' });
+  assert.equal(completed.score, 75);
+  assert.equal(completed.completedReview?.length, 2);
+  assert.deepEqual(completed.completedReview?.[0].feedback.correctChoiceIds, medication.correctChoiceIds);
+  assert.equal(completed.completedReview?.[0].question.format, 'medication');
+  const restored = await getAttempt(server, owner, id);
+  assert.deepEqual(restored.completedReview, completed.completedReview);
+
+  const transactional = { connect: async () => ({ query: server.query, release() {} }) };
+  const practice = await createPracticeQuiz(transactional, owner, quizId, randomUUID(), 'missed');
+  const { rows: [saved] } = await database.query<{ quiz: IGeneratedQuiz }>(
+    'SELECT quiz FROM quiz_generation_jobs WHERE id=$1', [practice.id]);
+  assert.ok(saved.quiz.questions.some(question => question.format === 'medication'));
+  await changeQuizPublication(transactional, { owner, setId: studySet, quizId }, {
+    action: 'publish', publicationId: null, revision: 1, displayName: 'Course club',
+    hasSharingPermission: true, hasRemovedIdentifiers: true,
+  });
+  const identity = { quizId, actorHash: 'medication-player', owner: null };
+  let publicView = await publicQuizPlay(transactional, identity, { type: 'start', timed: false });
+  assert.ok(publicView);
+  for (let index = 0; index < 2; index++) {
+    const questionId = publicView.question.id;
+    publicView = await publicQuizPlay(transactional, identity, { type: 'change', input: {
+      action: 'answer', questionId,
+      choiceIds: [index === 0 ? 'g1-c2' : 'g1-c1', 'g2-c1'], response: '',
+    } });
+    assert.equal(publicView?.feedback?.score, 100);
+    publicView = await publicQuizPlay(transactional, identity,
+      { type: 'change', input: { action: 'advance', questionId } });
+    assert.ok(publicView);
+  }
+  assert.equal(publicView.completedReview?.length, 2);
+  assert.doesNotMatch(JSON.stringify(publicView), /20000000-0000-4000-8000-000000000003|Course lecture/);
+});
+
+
+test('medication patient stages keep partial marks and keys hidden until the full case is submitted', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  const medication = medicationQuestion();
+  quiz.formatVersion = 2;
+  quiz.questions = [1, 2, 3].map(position => ({ ...medication, id: 'medication-stage-' + position,
+    caseStudy: { id: 'medication-case', position, title: 'Fictional patient',
+      assessment: 'Course-supported assessment.', notes: 'Teaching notes.', feedbackVersion: 1,
+      diagnosisKind: 'medical_condition' } }));
+  await database.query('UPDATE quiz_generation_jobs SET quiz=$2 WHERE id=$1', [quizId, JSON.stringify(quiz)]);
+  const id = await startWard(server, owner, quizId, 0, false);
+  for (const [index, question] of quiz.questions.entries()) {
+    const answer = await changeAttempt(server, owner, id, { action: 'answer',
+      questionId: question.id, choiceIds: ['category-a', 'treatment-b'], response: '' });
+    if (index < 2) {
+      assert.equal(answer.feedback, null);
+      assert.equal(answer.accuracyPoints, 0);
+      assert.doesNotMatch(JSON.stringify(answer), /correctChoiceIds|rationale|breakdown/);
+    } else {
+      assert.equal(answer.accuracyPoints, 150);
+      assert.deepEqual(answer.caseReview?.map(item => item.feedback.score), [50, 50, 50]);
+    }
+    await changeAttempt(server, owner, id, { action: 'advance', questionId: question.id });
+  }
 });

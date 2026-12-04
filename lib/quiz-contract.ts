@@ -14,7 +14,9 @@ const quizCitationSchema = z.object({
 });
 export type IQuizCitation = z.infer<typeof quizCitationSchema>;
 
-export const generatedFormats = ['multiple_choice', 'select_all', 'cloze', 'bow_tie'] as const;
+export const generatedFormats = [
+  'multiple_choice', 'select_all', 'cloze', 'bow_tie', 'medication',
+] as const;
 
 const choiceSchema = z.object({ id: z.string(), text: z.string() });
 const responseGroup = z.object({
@@ -23,6 +25,11 @@ const responseGroup = z.object({
   choices: z.array(choiceSchema).min(2).max(7),
 });
 export const clozeSchema = z.array(responseGroup).min(2).max(5);
+export const medicationSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  category: responseGroup,
+  treatment: responseGroup,
+});
 export const bowTieSchema = z.object({
   assessment: z.string(),
   notes: z.string(),
@@ -59,17 +66,25 @@ export const quizQuestionSchema = z.discriminatedUnion('format', [
   quizQuestionDetailsSchema.extend({
     format: z.enum(['multiple_choice', 'select_all', 'short_response']),
   }),
+  quizQuestionDetailsSchema.extend({ format: z.literal('medication'), medication: medicationSchema }),
   quizQuestionDetailsSchema.extend({ format: z.literal('cloze'), blanks: clozeSchema }),
   quizQuestionDetailsSchema.extend({ format: z.literal('bow_tie'), bowTie: bowTieSchema }),
 ]);
 export type IQuizQuestion = z.infer<typeof quizQuestionSchema>;
 
 export type TGroupedQuestion =
+  | Pick<Extract<IQuizQuestion, { format: 'medication' }>, 'format' | 'medication'>
   | Pick<Extract<IQuizQuestion, { format: 'cloze' }>, 'format' | 'blanks'>
   | Pick<Extract<IQuizQuestion, { format: 'bow_tie' }>, 'format' | 'bowTie'>;
 
 /** Return each response group in display order with its required selection count. */
 export function responseGroups(question: TGroupedQuestion) {
+  if (question.format === 'medication') {
+    return [
+      { ...question.medication.category, label: 'Medication category', selectionCount: 1 },
+      { ...question.medication.treatment, label: 'What it treats', selectionCount: 1 },
+    ];
+  }
   if (question.format === 'cloze') {
     return question.blanks.map(group => ({ ...group, selectionCount: 1 }));
   }
@@ -84,7 +99,8 @@ export function responseGroups(question: TGroupedQuestion) {
 export function isGroupedQuestion<Question extends { format: IQuizQuestion['format'] }>(
   question: Question,
 ): question is Extract<Question, { format: TGroupedQuestion['format'] }> {
-  return question.format === 'cloze' || question.format === 'bow_tie';
+  return question.format === 'cloze' || question.format === 'bow_tie'
+    || question.format === 'medication';
 }
 
 export const adaptiveQuizContextSchema = z.object({

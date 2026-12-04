@@ -21,6 +21,8 @@ function previewQuestion(question: IQuizQuestion) {
     : question.prompt;
   return {
     prompt: shareableText(prompt),
+    medicationName: question.format === 'medication'
+      ? shareableText(question.medication.name) : undefined,
     caseChart: caseChart ? {
       title: shareableText(caseChart.title),
       assessment: shareableText(caseChart.assessment),

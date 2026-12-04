@@ -88,6 +88,9 @@ function ReviewEntry({ item, referenceMode, quizId }: IReviewEntryProps) {
                 ))}
               </aside>
             )}
+            {question.format === 'medication' && <p className="m-0 font-semibold">
+              Medication: {question.medication.name}
+            </p>}
             {question.format === 'bow_tie' && (
               <div>
                 <p>

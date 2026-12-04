@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasMedicationEvidence } from '../medication-evidence';
 import {
   generatedFormats, invalidCases, MAX_QUIZ_QUESTIONS, validAnswerKey,
   type IAdaptiveQuizContext, type IGeneratedQuiz, type IQuizCitation, type IQuizQuestion,
@@ -22,6 +23,7 @@ const answerGroup = z.object({
   label: title,
   choices: z.array(title).min(2).max(7),
   correctChoices: z.array(z.number().int().min(1).max(7)).min(1).max(2),
+  evidence: cited.nullish(),
 });
 const caseStudy = z.object({
   id: title,
@@ -42,6 +44,7 @@ const question = z.object({
   correctChoices: z.array(z.number().int().min(1).max(7)).max(7),
   rubric: z.array(z.object({ criterion: paragraph, weight: z.number().positive().max(100) }))
     .max(8),
+  medicationName: title.nullish(),
   groups: z.array(answerGroup).max(5).nullish(),
   assessment: paragraph.nullish(),
   notes: paragraph.nullish(),
@@ -138,18 +141,31 @@ function validateQuiz(raw: z.infer<typeof batchOutput>, model: string,
 
   const inherited = new Set<string>();
   function validateQuestion(value: TRawQuestion, index: number) {
-    const grouped = value.format === 'cloze' || value.format === 'bow_tie';
+    const grouped = value.format === 'cloze' || value.format === 'bow_tie'
+      || value.format === 'medication';
     const groups = value.groups ?? [];
     const unique = (choices: string[]) => new Set(choices.map(normalized)).size === choices.length;
     if (value.rubric.length || !unique(value.choices)
       || groups.some(group => !unique(group.choices))
       || (value.caseStudy && value.originalPrompt)
       || (grouped ? value.choices.length || value.correctChoices.length : groups.length > 0)
+      || (value.format === 'medication' && (groups.length !== 2 || !value.medicationName
+        || groups.some(group => group.correctChoices.length !== 1 || !group.evidence)))
       || (value.format === 'cloze' && groups.length < 2)
       || (value.format === 'bow_tie' && (groups.length !== 3 || !value.assessment || !value.notes))) {
       throw new UnverifiedItemError();
     }
     const citations = value.citations.map(citation);
+    if (value.format === 'medication') {
+      for (const group of groups) {
+        if (!group.evidence) throw new UnverifiedItemError();
+        const reference = citation(group.evidence);
+        if (!citations.some(item => item.sourceId === reference.sourceId
+          && item.position === reference.position && item.evidence === reference.evidence)) {
+          citations.push(reference);
+        }
+      }
+    }
     const first = sourceLocation(value.citations[0]);
     let textOffset = -1;
     let inheritedKey: string | null = null;
@@ -184,7 +200,11 @@ function validateQuiz(raw: z.infer<typeof batchOutput>, model: string,
     }));
     const groupedKey = groups.flatMap((group, index) =>
       group.correctChoices.map(choice => `group-${index + 1}-choice-${choice}`));
-    const item: IQuizQuestion = value.format === 'cloze'
+    const item: IQuizQuestion = value.format === 'medication' && value.medicationName
+      ? { ...details, format: 'medication', correctChoiceIds: groupedKey, medication: {
+          name: value.medicationName, category: groupsWithIds[0], treatment: groupsWithIds[1],
+        } }
+      : value.format === 'cloze'
       ? { ...details, format: value.format, blanks: groupsWithIds, correctChoiceIds: groupedKey }
       : value.format === 'bow_tie' && value.assessment && value.notes
         ? { ...details, format: 'bow_tie', correctChoiceIds: groupedKey, bowTie: {
@@ -192,7 +212,10 @@ function validateQuiz(raw: z.infer<typeof batchOutput>, model: string,
             interventions: groupsWithIds[1], evaluations: groupsWithIds[2],
           } }
         : { ...details, format: value.format === 'select_all' ? 'select_all' : 'multiple_choice' };
-    if (!validAnswerKey(item)) throw new UnverifiedItemError();
+    if (!validAnswerKey(item) || !hasMedicationEvidence(item, sources.flatMap(source =>
+      source.sections.flatMap(section => section.body ? [section.body] : [])))) {
+      throw new UnverifiedItemError();
+    }
     if (inheritedKey) inherited.add(inheritedKey);
     return { item, sourceIndex: first.index, position: first.section.position, textOffset };
   }
@@ -285,6 +308,15 @@ const instructions = [
   'For cloze, write one sentence with [Blank 1], [Blank 2], and more as needed up to [Blank 5].',
   'Use each marker once in reading order. Return exactly one choice group per numbered blank.',
   'Give each group a label, plausible alternatives, and one correct choice number.',
+  'For medication, name the medication in medicationName and use exactly two groups in order:',
+  'Medication category and What it treats. Each has one correct choice and plausible distractors.',
+  'Each group must include evidence with a verbatim quote naming that medication and its correct',
+  'category or treatment use explicitly. Copy source terminology into the correct choices.',
+  'Omit conflicting or ambiguous category/use claims, including alternate facts in other passages.',
+  'Both facts must be supplied, even across selected sources. A drug mention alone is insufficient.',
+  'Do not infer brand/generic equivalence, doses, or indications from outside knowledge.',
+  'Use medication at any difficulty only when both facts are supported; no medication quota.',
+  'Explain both facts in the rationale and tip. Omit this format if either fact is missing.',
   'For bow_tie, provide a patient assessment and nursing notes. Include three groups in order:',
   'one likely condition or nursing diagnosis, two interventions, and two evaluations.',
   'Give each group at least one distractor. For grouped items leave top-level choices and',

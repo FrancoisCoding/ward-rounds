@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseClozePrompt } from './cloze-prompt';
-import { bowTieSchema, clozeSchema, difficulties, isGroupedQuestion, quizQuestionDetailsSchema, responseGroups, MAX_QUIZ_QUESTIONS,
+import { medicationSchema, bowTieSchema, clozeSchema, difficulties, isGroupedQuestion,
+  quizQuestionDetailsSchema, responseGroups, MAX_QUIZ_QUESTIONS,
   type IQuizQuestion } from './quiz-contract';
 
 export const WARD_PASS_SCORE = 80;
@@ -73,6 +74,7 @@ const attemptQuestionDetails = quizQuestionDetailsSchema.pick({
 }).extend({ caseUpdates: z.array(z.string()).optional() });
 export const attemptQuestionSchema = z.discriminatedUnion('format', [
   attemptQuestionDetails.extend({ format: z.enum(['multiple_choice', 'select_all', 'short_response']) }),
+  attemptQuestionDetails.extend({ format: z.literal('medication'), medication: medicationSchema }),
   attemptQuestionDetails.extend({ format: z.literal('cloze'), blanks: clozeSchema }),
   attemptQuestionDetails.extend({ format: z.literal('bow_tie'), bowTie: bowTieSchema }),
 ]);
@@ -84,6 +86,14 @@ export function presentWardQuestion(question: IQuizQuestion, caseUpdates: string
   const { id, prompt, topic, caseStudy } = question;
   const details = { id, prompt, topic, choices: order(question.choices), caseStudy, caseUpdates };
   switch (question.format) {
+    case 'medication':
+      return { ...details, format: 'medication', medication: {
+        name: question.medication.name,
+        category: { ...question.medication.category,
+          choices: order(question.medication.category.choices) },
+        treatment: { ...question.medication.treatment,
+          choices: order(question.medication.treatment.choices) },
+      } };
     case 'cloze':
       return { ...details, format: 'cloze', blanks: question.blanks.map(group => ({
         ...group, choices: order(group.choices),

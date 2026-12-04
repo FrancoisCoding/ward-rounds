@@ -10,6 +10,7 @@ import {
   type TActivityPayload,
   type TVocabularyNote,
 } from '../study-activities';
+import { hasMedicationEvidence } from '../medication-evidence';
 import { validAnswerKey } from '../quiz-contract';
 import { GeminiRequestError, type IGenerationSource } from './quiz-generation';
 
@@ -95,12 +96,16 @@ export async function generateActivityBatch(options: {
     'cases when supported. Include a fictional chart with signs/symptoms and nursing notes. ' +
     'Any updates are a fixed authored timeline, independent of student responses. State any ' +
     'assumed delivered care in updates. Do not put diagnoses/answers in initial headings or ' +
-    'earlier chart text. Use supported multiple_choice, select_all, cloze, or bow_tie with ' +
+    'earlier chart text. Use supported multiple_choice, select_all, cloze, bow_tie, or medication with ' +
     'valid stored keys, per-item rationales, tips, and verified citations. Never short_response. ' +
     'Cloze question prompts use [blank1], [blank2], etc. Keep definitions unambiguous for ' +
     'reverse recall, and distinguish different meanings of abbreviations with context. ' +
     'Multiple choice needs one key; select-all at least two. Cloze needs one key per group; ' +
     'bow tie needs one condition, two interventions, two evaluations. Use unique choice IDs. ' +
+    'Medication needs a name, category group, treatment group, and one key per group. Use labels ' +
+    'Medication category and What it treats. Quote the medication name and the correct category ' +
+    'or use explicitly in verified citations for each group; use exact source terminology. Omit ' +
+    'medication items if either fact is absent; no quota or brand/generic inference. ' +
     'Empty arrays for the other activity kind. Missing case stages mean omit that case.';
   const localConstraints = new Set([
     '$schema',
@@ -227,7 +232,11 @@ export async function generateActivityBatch(options: {
         },
         citations: question.citations.map((ref) => groundedReference(ref, sources)),
       }));
-      if (!questions.every(validAnswerKey)) throw new Error('Invalid key.');
+      if (!questions.every(question => validAnswerKey(question) && hasMedicationEvidence(question,
+        sources.flatMap(source => source.sections.flatMap(section =>
+          section.body ? [section.body] : []))))) {
+        throw new Error('Invalid key or medication evidence.');
+      }
       cases.push({ ...scenario, id, questions });
     } catch {
       coverage.push('A case with unverified content or possible identifiers was withheld.');

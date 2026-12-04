@@ -148,6 +148,11 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         <h2 ref={promptRef} id="ward-question" tabIndex={-1}>
           {question.format === 'cloze' ? 'Complete the sentence' : question.prompt}
         </h2>
+        {question.format === 'medication' && (
+          <p className="mb-4 rounded-lg bg-ward-mint px-4 py-3 font-semibold wrap-anywhere">
+            Medication: {question.medication.name}
+          </p>
+        )}
         {question.caseStudy?.feedbackVersion === 1 && (
           <p className="text-sm font-semibold text-primary">
             Patient case · Stage {question.caseStudy.position} of 3 ·{' '}
@@ -187,7 +192,8 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                 setChoices(current => [...current.filter(id => !ids.has(id)), ...(value ? [value] : [])]);
               }} />
           ) : feedback?.breakdown ? null : groups ? (
-            <div className="grid gap-3 lg:grid-cols-3">
+            <div className={question.format === 'medication'
+              ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3 lg:grid-cols-3'}>
               {groups.map(group => {
                 const groupIds = group.choices.map(choice => choice.id);
                 const chosen = selected.filter(id => groupIds.includes(id));
@@ -195,7 +201,8 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                   <fieldset key={group.id} className="min-w-0 rounded-lg border border-border p-3"
                     disabled={isLocked || isSaving || attempt.isPaused}>
                     <legend className="px-1 font-bold">{group.label}</legend>
-                    <p className="text-sm text-ward-muted">Choose {group.selectionCount}.</p>
+                    <p className="text-sm text-ward-muted">{question.format === 'medication'
+                      ? 'Choose one answer.' : `Choose ${group.selectionCount}.`}</p>
                     {group.choices.map(choice => (
                       <label key={choice.id} className="choice">
                         <input name={group.id} type={group.selectionCount === 1 ? 'radio' : 'checkbox'}

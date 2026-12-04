@@ -24,6 +24,7 @@ interface IQuestionEditorProps {
 
 const questionLabels = {
   multiple_choice: 'Multiple choice', select_all: 'Select all that apply',
+  medication: 'Medication category and treatment',
   cloze: 'Dropdown cloze', bow_tie: 'Bow tie', short_response: 'Short response',
 };
 
@@ -150,6 +151,15 @@ export function QuizQuestionEditor({
             value={draft.prompt}
             onChange={event => setDraft({ ...draft, prompt: event.target.value })} />
         </label>
+        {draft.medicationName !== undefined && (
+          <label className="grid gap-1 font-semibold">
+            Medication name
+            <Input className="h-11" required maxLength={180} value={draft.medicationName}
+              onChange={event => setDraft(current => ({
+                ...current, medicationName: event.target.value,
+              }))} />
+          </label>
+        )}
         {draft.chart && (
           <div className="grid gap-3 sm:grid-cols-2">
             {editText('Patient assessment', draft.chart.assessment, assessment => {

@@ -83,6 +83,9 @@ export function QuizPreview({ quiz, quizId, sourceTitles, renderQuestionAction }
               {question.caseStudy && (
                 <p><strong>{question.caseStudy.title}</strong> · Item {question.caseStudy.position}</p>
               )}
+              {question.format === 'medication' && (
+                <p><strong>Medication</strong> {question.medication.name}</p>
+              )}
               {question.format === 'bow_tie' && (
                 <>
                   <p><strong>Patient assessment</strong> {question.bowTie.assessment}</p>

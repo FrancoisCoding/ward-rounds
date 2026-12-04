@@ -36,7 +36,8 @@ export function ExplanationSequence({ question, feedback, rationale }: IExplanat
             1 · {chart ? 'Patient cues' : 'Question context'}
           </p>
           <p className="m-0 whitespace-pre-wrap wrap-anywhere">
-            {chart ? chart.assessment : prompt}
+            {chart ? chart.assessment : question.format === 'medication'
+              ? question.medication.name + ' · ' + prompt : prompt}
           </p>
           {chart && <p className="mb-0 whitespace-pre-wrap wrap-anywhere">{chart.notes}</p>}
           {updates.map((update) => (

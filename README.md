@@ -105,9 +105,9 @@ unlock the next ward. The count-up timer and answers persist across devices. Cor
 earn up to 100 speed points in addition to 100 accuracy points. Review the scoreboard after a ward
 to compare total points with past attempts. Short responses use an unscored rubric review.
 Saved play uses a server-side database connection and scores answers locally. Gemini generates
-quizzes. New quizzes mix multiple choice, select-all, dropdown cloze, and bow tie at every
-reasoning level. New medium and hard quizzes include complete three-stage patient cases when
-sources support them: priority action, diagnosis, and continued care. Chart updates appear in
+quizzes. New quizzes mix multiple choice, select-all, dropdown cloze, bow tie, and paired
+medication category/use questions at every reasoning level. New medium and hard quizzes include
+complete three-stage patient cases when sources support them: priority action, diagnosis, and continued care. Chart updates appear in
 order; case marks, explanations, and result sounds wait until all three responses are saved. Easy
 quizzes retain standalone items. Unsupported cases produce a source-coverage warning rather than
 fabricated stages. Legacy linked quizzes keep their saved feedback behavior. Partial credit contributes to
