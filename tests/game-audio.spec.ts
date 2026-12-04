@@ -93,13 +93,21 @@ test('plays decoded music and distinct feedback cues, then unloads audio on navi
   }
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('heading', { name: 'Response saved' })).toBeFocused();
-  expect(await page.evaluate(() => window.wardAudioProbe.started.some(
-    event => Math.abs(event.duration - 2.2) < 0.01 && Math.abs(event.offset - 0.3) < 0.01,
-  ))).toBe(false);
+  expect(
+    await page.evaluate(() =>
+      window.wardAudioProbe.started.some(
+        (event) => Math.abs(event.duration - 2.2) < 0.01 && Math.abs(event.offset - 0.3) < 0.01,
+      ),
+    ),
+  ).toBe(false);
   await page.getByRole('button', { name: 'Continue case' }).click();
   await page.getByRole('radio', { name: 'Ineffective breathing pattern' }).check();
-  for (const name of ['Stay with the patient', 'Escalate the change promptly',
-    'Breathing effort', 'Oxygen saturation trend']) {
+  for (const name of [
+    'Stay with the patient',
+    'Escalate the change promptly',
+    'Breathing effort',
+    'Oxygen saturation trend',
+  ]) {
     await page.getByRole('checkbox', { name, exact: true }).check();
   }
   await page.getByRole('button', { name: 'Check answer' }).click();
@@ -108,6 +116,34 @@ test('plays decoded music and distinct feedback cues, then unloads audio on navi
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('heading', { name: 'Case review' })).toBeFocused();
   await expectCue(page, 0.3);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    )
+    .toBe(1);
+  expect(
+    await page.evaluate(
+      () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+    ),
+  ).toBe(0);
+  await expect(page.getByRole('main').locator('[data-accent]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'See results', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Ward results', exact: true })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.wardAudioProbe.stopped.includes(8)))
+    .toBe(true);
+  await expect(page.getByRole('main').locator('[data-accent]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Replay round', exact: true }).click();
+  await page.getByRole('radio', { name: /Assess breathing/ }).check();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    )
+    .toBe(2);
   const stopped = await page.evaluate(() => window.wardAudioProbe.stopped.length);
   await page.getByRole('link', { name: 'Ward Rounds', exact: true }).click();
   await expect(page).toHaveURL('/');
@@ -119,8 +155,10 @@ test('plays decoded music and distinct feedback cues, then unloads audio on navi
 test('waits for interactive play before accepting the first answer', async ({ page }) => {
   await observePlayback(page);
   let releaseScripts: () => void = () => {};
-  const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
-  await page.route('**/_next/static/**/*.js', async route => {
+  const scriptsReady = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
+  await page.route('**/_next/static/**/*.js', async (route) => {
     await scriptsReady;
     await route.continue();
   });
@@ -132,9 +170,15 @@ test('waits for interactive play before accepting the first answer', async ({ pa
     releaseScripts();
   }
   await page.getByRole('radio', { name: /Assess breathing/ }).check();
-  await expect.poll(() => page.evaluate(() => window.wardAudioProbe.started.some(
-    event => event.duration === 8 && event.looping && event.state === 'running',
-  ))).toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.wardAudioProbe.started.some(
+          (event) => event.duration === 8 && event.looping && event.state === 'running',
+        ),
+      ),
+    )
+    .toBe(true);
 });
 
 test('remembers mute, volume and ticking without loading audio in muted play', async ({ page }) => {
@@ -244,14 +288,48 @@ test('ticking follows the saved timer, stops for pause and submission, and music
             },
     }),
   );
+  let hasFailedAnswer = true;
+  let releaseAnswer: () => void = () => {};
+  const saving = new Promise<void>((resolve) => {
+    releaseAnswer = resolve;
+  });
+  await page.route('**/api/quizzes/' + quizId + '/wards?**', (route) =>
+    route.fulfill({
+      json: {
+        bestPoints: 394,
+        hasOlderAttempts: false,
+        recentAttempts: [],
+      },
+    }),
+  );
   await page.route('**/api/quiz-attempts/' + attemptId + '**', async (route) => {
     if (route.request().method() === 'PATCH') {
       const input: { action: string } = route.request().postDataJSON();
       if (input.action === 'pause') attempt.isPaused = true;
       if (input.action === 'resume') attempt.isPaused = false;
-      if (input.action === 'answer')
+      if (input.action === 'answer' && hasFailedAnswer) {
+        await saving;
+        return route.fulfill({
+          status: 503,
+          json: { error: 'Could not save this answer. Retry it.' },
+        });
+      }
+      if (input.action === 'advance') {
+        if (attempt.cursor === 1) {
+          attempt.completedAt = new Date().toISOString();
+          attempt.score = 100;
+        } else {
+          attempt.cursor = 1;
+          attempt.feedback = null;
+          attempt.question = { ...attempt.question, id: 'q2', prompt: 'Which action is next?' };
+        }
+      }
+      if (input.action === 'answer') {
+        attempt.accuracyPoints += 100;
+        attempt.speedPoints += 97;
+        attempt.totalPoints = attempt.accuracyPoints + attempt.speedPoints;
         attempt.feedback = {
-          questionId: 'q1',
+          questionId: attempt.question.id,
           choiceIds: ['a'],
           response: '',
           score: 100,
@@ -263,6 +341,7 @@ test('ticking follows the saved timer, stops for pause and submission, and music
           citations: [],
           rubric: [],
         };
+      }
     }
     await route.fulfill({ json: attempt });
   });
@@ -300,6 +379,40 @@ test('ticking follows the saved timer, stops for pause and submission, and music
       ),
     )
     .toBeGreaterThan(1);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    )
+    .toBe(2);
+  const resumed = await page.evaluate(
+    () => window.wardAudioProbe.started.filter((event) => event.duration === 8).at(-1)?.offset,
+  );
+  expect(resumed).toBeGreaterThan(0);
+  const musicStops = await page.evaluate(
+    () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+  );
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  try {
+    await expect(page.getByRole('button', { name: 'Saving answer…', exact: true })).toBeDisabled();
+    expect(
+      await page.evaluate(
+        () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+      ),
+    ).toBe(musicStops);
+    expect(
+      await page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    ).toBe(2);
+  } finally {
+    releaseAnswer();
+  }
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Could not save this answer. Retry it.' }),
+  ).toBeVisible();
+  hasFailedAnswer = false;
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
   await expect
@@ -309,8 +422,100 @@ test('ticking follows the saved timer, stops for pause and submission, and music
       ),
     )
     .toBeGreaterThan(1);
+  await page.getByRole('button', { name: 'Next question', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Which action is next?', exact: true }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(
+      () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+    ),
+  ).toBe(musicStops);
+  expect(
+    await page.evaluate(
+      () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+    ),
+  ).toBe(2);
   await page.getByRole('button', { name: 'Mute game audio', exact: true }).click();
   await expect
-    .poll(() => page.evaluate(() => window.wardAudioProbe.stopped.includes(8)))
-    .toBe(true);
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+      ),
+    )
+    .toBeGreaterThan(musicStops);
+  await page.getByRole('button', { name: 'Unmute game audio', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    )
+    .toBe(3);
+  const beforeComplete = await page.evaluate(
+    () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+  );
+  await page.getByRole('radio', { name: 'A new symptom', exact: true }).check();
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'See results', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Ward cleared', exact: true })).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+      ),
+    )
+    .toBeGreaterThan(beforeComplete);
+  await expect(page.getByRole('main').locator('[data-accent]')).toHaveCount(0);
+});
+
+test('repeated interactions while music loads create only one background loop', async ({
+  page,
+}) => {
+  await observePlayback(page);
+  let release: () => void = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/audio/first-shift.wav', async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await page.goto('/sample');
+  try {
+    await page.getByRole('radio', { name: /Assess breathing/ }).check();
+    await page.getByRole('radio', { name: /Document/ }).check();
+    await page.getByRole('radio', { name: /Assess breathing/ }).check();
+    await page.getByText('Sound options', { exact: true }).click();
+    await page.getByRole('slider', { name: 'Volume', exact: true }).fill('35');
+    expect(
+      await page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    ).toBe(0);
+  } finally {
+    release();
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+      ),
+    )
+    .toBe(1);
+  await page.getByRole('radio', { name: /Document/ }).check();
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Not quite', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next question', exact: true }).click();
+  expect(
+    await page.evaluate(
+      () => window.wardAudioProbe.started.filter((event) => event.duration === 8).length,
+    ),
+  ).toBe(1);
+  expect(
+    await page.evaluate(
+      () => window.wardAudioProbe.stopped.filter((duration) => duration === 8).length,
+    ),
+  ).toBe(0);
 });

@@ -204,12 +204,6 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
   await preferenceTab.evaluate((value) => localStorage.setItem(value, 'full'), key);
   await expect(game.getByRole('button', { name: 'Motion: full', exact: true })).toBeVisible();
-  await expect
-    .poll(() =>
-      page
-        .locator('[data-accent="complete"]')
-        .evaluate((element) => element.getAnimations({ subtree: true }).length),
-    )
-    .toBe(0);
+  await expect(page.getByRole('main').locator('[data-accent]')).toHaveCount(0);
   await preferenceTab.close();
 });

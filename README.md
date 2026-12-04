@@ -110,8 +110,8 @@ Use **Motion** in navigation or gameplay to choose **Full**, **Reduced**, or **O
 mode follows your device preference; an explicit choice is remembered on this device. **Use
 device preference** restores automatic selection. Audio mute, volume, and ticking remain separate.
 
-Full motion includes bounded medical traces, saved-result celebrations, point accents, and
-completion treatments. Reduced and Off keep all questions, explanations, and controls available.
+Full motion includes bounded entrance/loading traces, saved-result point accents, and
+explanation emphasis. Answer feedback and results do not use heartbeat decorations. Reduced and Off keep all questions, explanations, and controls available.
 Questions remain immediately answerable; decoration never delays the server timer or progression.
 Patient-case rewards and streak changes appear only after the complete case is submitted.
 

@@ -1,10 +1,4 @@
 import type { IAttemptView } from '@/lib/ward-contract';
-import { MedicalAccent } from './medical-accent';
-
-/** Celebrate completion without hiding results or delaying another round. */
-export function QuizCompletion({ isFresh }: { isFresh: boolean }) {
-  return <MedicalAccent kind="complete" isEnabled={isFresh} />;
-}
 
 /** Recognize only improvements over an authorized, comparable earlier best. */
 export function QuizImprovement({

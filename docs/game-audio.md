@@ -9,8 +9,12 @@ preferences in `ward-rounds-audio-v1`. Defaults are 25% volume and ticking off. 
 invalid browser storage falls back to in-memory settings without blocking play. No audio
 requests are made before interaction or while starting with mute enabled.
 
-Music pauses during answer saves and timer pauses. Ticking only plays for an active, unanswered,
-timed item and stops on submission, pause, completion, and exit. Selection and correct, partial,
+Music belongs to the active run and continues through answer saves, failed-save retries,
+feedback, and question changes. Explicit timer pause pauses music at its current position;
+resume continues it. Completion and exit stop playback. Mute and zero volume silence it without
+changing quiz state. Only one background loop is started, even when several interactions happen
+before audio decoding finishes. Ticking has a separate question lifecycle: it only plays for an
+active, unanswered timed item and stops during submission, pause, completion, and exit. Selection and correct, partial,
 and incorrect feedback cues complement the existing visual feedback. Failed playback leaves
 the quiz usable and offers **Retry sound**. Navigating away unloads the session's sounds.
 
@@ -36,7 +40,9 @@ license is distributed with the installed package. See the
 
 Playwright exercises decoded Web Audio scheduling in Chrome at desktop, tablet, and phone
 viewports. It verifies distinct result sprites, gesture initiation, mute persistence, volume,
-independent ticking, pause/resume, submission, navigation cleanup, and audio-load failure/retry.
+independent ticking, pause/resume position, uninterrupted saves and transitions, failed-save
+retry, completion/replay, navigation cleanup, slow decoding without overlapping loops, and
+audio-load failure/retry.
 Existing sample, saved-ward, and public-play tests retain their keyboard and axe checks.
 These checks do not assert physical speaker output or real iOS Safari hardware behavior.
 Device listening and Safari hardware verification remain release checks.

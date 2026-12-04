@@ -58,7 +58,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
   const feedbackRef = useRef<HTMLHeadingElement>(null);
   const submittedRef = useRef<HTMLHeadingElement>(null);
   const audio = useGameAudio();
-  const audioActivity = audio?.activity;
+  const audioTicking = audio?.ticking;
   const audioCue = audio?.cue;
   const { question, feedback } = attempt;
   const playedFeedback = useRef<string | null>(feedback?.questionId ?? null);
@@ -78,10 +78,9 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
     else if (focusPrompt) promptRef.current?.focus();
   }, [hasFeedback, isSubmitted, focusPrompt]);
   useEffect(() => {
-    audioActivity?.(!attempt.isPaused && !isSaving,
-      !isLocked && attempt.usesSpeedPoints && !isShort);
-    return () => audioActivity?.(false, false);
-  }, [audioActivity, attempt.isPaused, isSaving, isLocked, attempt.usesSpeedPoints, isShort]);
+    audioTicking?.(!attempt.isPaused && !isSaving && !isLocked && attempt.usesSpeedPoints && !isShort);
+    return () => audioTicking?.(false);
+  }, [audioTicking, attempt.isPaused, isSaving, isLocked, attempt.usesSpeedPoints, isShort]);
   useEffect(() => {
     if (feedback && !isShort && !isSaving && playedFeedback.current !== feedback.questionId) {
       playedFeedback.current = feedback.questionId;
@@ -122,14 +121,14 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         </div>
         {attempt.usesSpeedPoints && attempt.questionElapsedMs !== null && !isLocked && onTogglePause && (
           <Button variant="ghost" type="button" className="min-h-11"
-            onClick={onTogglePause} disabled={isSaving}>
+            onClick={() => { if (attempt.isPaused) audio?.begin(); onTogglePause(); }} disabled={isSaving}>
             {attempt.isPaused ? 'Resume timer' : 'Pause timer'}
           </Button>
         )}
         {attempt.isPaused && <p role="status">Timer paused. Resume to answer.</p>}
         <Progress className="mb-4" aria-label="Ward progress" max={attempt.questionCount}
           value={attempt.cursor + Number(hasFeedback)} />
-        {attempt.cursor === 0 && <MedicalAccent kind="entrance" isEnabled={!isLocked} />}
+        {attempt.cursor === 0 && !isLocked && <MedicalAccent kind="entrance" />}
         {question.caseStudy && (
           <aside aria-label="Patient chart" className="mb-4 rounded-lg bg-ward-mint p-3">
             <h3>{question.caseStudy.title}</h3>
@@ -258,15 +257,12 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
         {isSubmitted && (
           <section className="mt-4 rounded-lg bg-muted p-4" aria-labelledby="case-saved">
             <h3 ref={submittedRef} id="case-saved" tabIndex={-1}>Response saved</h3>
-            <MedicalAccent isEnabled={isFresh} />
             <p>Your answer is locked. Explanations and points unlock after the complete case.</p>
             <Button className="min-h-11" onClick={onNext} disabled={isSaving}>Continue case</Button>
           </section>
         )}
         {feedback && !isShort && (
           <QuizReward isFresh={isFresh} streak={attempt.correctStreak}
-            isCorrect={(attempt.caseReview?.every(item => item.feedback.score === 100))
-              ?? feedback.score === 100}
             points={attempt.caseReview
               ? attempt.caseReview.reduce((sum, item) => sum + item.feedback.score
                 + (item.feedback.speedPoints ?? 0), 0)
