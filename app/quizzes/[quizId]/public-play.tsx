@@ -1,5 +1,7 @@
 'use client';
 
+import { QuizSecondary, useQuizFocus } from '@/app/components/quiz-focus';
+
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { WardQuestion } from '@/app/components/ward-question';
@@ -14,7 +16,7 @@ import { attemptViewSchema, type IAttemptView, type TAttemptAction } from '@/lib
 const result = z.object({ attempt: attemptViewSchema.nullable() });
 
 /** Resume the player's published quiz or start a new run with server-graded answers. */
-function PublicRound({ quizId }: { quizId: string }) {
+function PublicRound({ quizId, title }: { quizId: string; title: string }) {
   const audio = useGameAudio();
   const [attempt, setAttempt] = useState<IAttemptView | null>(null);
   const [isLoading, setLoading] = useState(true);
@@ -24,6 +26,7 @@ function PublicRound({ quizId }: { quizId: string }) {
   const [error, setError] = useState('');
   const summary = useRef<HTMLHeadingElement>(null);
   const endpoint = `/api/public-quizzes/${quizId}/play`;
+  const isFocused = useQuizFocus(Boolean(attempt && !attempt.completedAt && error !== 'This quiz is no longer public.'));
   useEffect(() => {
     let active = true;
     send(endpoint, result).then(data => {
@@ -59,6 +62,7 @@ function PublicRound({ quizId }: { quizId: string }) {
   return (
     <>
     <section className="mt-5" aria-label="Play published quiz">
+      {isFocused && <h1 className="wrap-anywhere">{title}</h1>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {error === 'This quiz is no longer public.' ? null : isLoading ? <p role="status">Checking saved progress…</p> : (
         <>
@@ -98,14 +102,14 @@ function PublicRound({ quizId }: { quizId: string }) {
         </>
       )}
     </section>
-    <QuizLeaderboard key={attempt?.completedAt ? attempt.id : 'public-board'} quizId={quizId}
+    <QuizSecondary><QuizLeaderboard key={attempt?.completedAt ? attempt.id : 'public-board'} quizId={quizId}
       completedRun={attempt?.completedAt && attempt.scoredQuestionCount > 0
-        ? { id: attempt.id, timed: attempt.usesSpeedPoints } : undefined} />
+        ? { id: attempt.id, timed: attempt.usesSpeedPoints } : undefined} /></QuizSecondary>
     </>
   );
 }
 
 /** Isolate public gameplay audio from private study and other quiz pages. */
-export function PublicPlay({ quizId }: { quizId: string }) {
-  return <GameAudioProvider key={quizId}><PublicRound quizId={quizId} /></GameAudioProvider>;
+export function PublicPlay({ quizId, title }: { quizId: string; title: string }) {
+  return <GameAudioProvider key={quizId}><PublicRound quizId={quizId} title={title} /></GameAudioProvider>;
 }

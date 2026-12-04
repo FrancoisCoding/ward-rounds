@@ -107,7 +107,15 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await page.reload();
     await expect(timer).toBeVisible();
     await expect(timer).not.toHaveText('0:00');
-    await page.getByRole('radio', { name: 'A new symptom' }).check();
+    await expect(page.getByRole('navigation', { name: 'Quiz navigation' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Exit ward', exact: true })).toHaveAttribute('href', '/solo?quizId=' + quizId);
+    const choice = page.getByRole('radio', { name: 'A new symptom' });
+    await choice.check();
+    const sound = page.getByRole('region', { name: 'Game audio' });
+    await sound.getByText('Sound options', { exact: true }).click();
+    await expect(sound.getByRole('slider', { name: 'Volume', exact: true })).toBeVisible();
+    await sound.getByText('Sound options', { exact: true }).click();
+    await expect(choice).toBeChecked();
     await page.getByRole('button', { name: 'Check answer' }).click();
     await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
     await expect(timer).toHaveText('0:12');

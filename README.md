@@ -263,6 +263,11 @@ application rollback because the current listing contract requires totals.
 
 The isolated [product design preview](docs/product-design-preview.md) is available at
 `/design-preview`, with the proposed dashboard at `/design-preview?screen=workspace`.
-Its study sets, tasks, and history are explicitly example data. It does not replace the current
-homepage or change saved study records. The owner reviews this slice before the complete
-[redesign in spec #45](https://github.com/FrancoisCoding/ward-rounds/issues/45).
+Its study sets, tasks, and history are explicitly example data. The owner approved this design
+before the production rollout described in
+[spec #45](https://github.com/FrancoisCoding/ward-rounds/issues/45).
+The application now includes sidebar navigation, a saved-work overview, resumable task rows,
+animated saved numbers, comparable practice history, and focused quiz navigation. Overview
+resumes an exact saved attempt or recommends due vocabulary before creating new work. Active
+quizzes keep exit, motion, mute, and sound options reachable; results restore browsing controls.
+These presentation changes preserve saved study records and review schedules.

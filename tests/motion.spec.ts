@@ -80,7 +80,7 @@ test('invalid or restricted device storage never prevents motion controls or stu
   await expect(controls.getByRole('radio', { name: 'Motion off' })).toBeChecked();
   await page.getByRole('link', { name: 'Play sample ward', exact: true }).click();
   await expect(page.getByRole('radio', { name: /Assess breathing/ })).toBeVisible();
-  const game = page.getByRole('region', { name: 'Game audio' });
+  const game = page.getByRole('banner').getByRole('group', { name: 'Motion settings' });
   await game.getByText('Motion:', { exact: false }).click();
   await expect(game.getByRole('radio', { name: 'Motion off' })).toBeChecked();
   const otherTab = await page.context().newPage();
@@ -132,7 +132,7 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
       await preferenceTab.evaluate((value) => localStorage.setItem(value, 'full'), key);
       await expect(
         page
-          .getByRole('region', { name: 'Game audio' })
+          .getByRole('banner')
           .getByRole('button', { name: 'Motion: full', exact: true }),
       ).toBeVisible();
       await expect(page.getByText('+100 points ↑', { exact: true })).not.toBeVisible();
@@ -163,7 +163,7 @@ test('quiz effects acknowledge saved results, preserve case secrecy, and leave e
   await expect(page.getByRole('heading', { name: 'Response saved', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Saved answer progress' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Connect the clinical reasoning' })).toHaveCount(0);
-  const game = page.getByRole('region', { name: 'Game audio' });
+  const game = page.getByRole('banner').getByRole('group', { name: 'Motion settings' });
   await game.getByText('Motion:', { exact: false }).click();
   const panelBounds = await game.getByRole('dialog', { name: 'Motion intensity' }).boundingBox();
   expect(panelBounds?.x).toBeGreaterThanOrEqual(0);

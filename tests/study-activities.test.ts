@@ -1,3 +1,4 @@
+import { readStudyOverview } from '../lib/server/study-overview';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -672,4 +673,34 @@ test('the web drain completes a long deck without counting fallback wait cycles 
   } finally {
     await f.database.close();
   }
+});
+
+
+test('overview counts only eligible due vocabulary in the owner timezone and never rates cards', async context => {
+  const f = await activityFixture('vocabulary');
+  context.after(() => f.database.close());
+  await f.database.query('UPDATE study_activities SET title=$2 WHERE id=$1', [f.id, 'Assessment vocabulary']);
+  const now = new Date('2026-12-03T01:00:00Z');
+  await f.database.query(`INSERT INTO vocabulary_preferences(owner_id,timezone,new_limit) VALUES($1,'America/New_York',20)`, [owner]);
+  for (const [index, state] of [
+    { schedule: '{}', due: '2026-12-01', suspended: false, buried: null },
+    { schedule: '{}', due: '2026-12-01', suspended: false, buried: '2026-12-03' },
+    { schedule: '{}', due: '2026-12-01', suspended: false, buried: '2026-12-02' },
+    { schedule: '{}', due: '2026-12-01', suspended: true, buried: null },
+    { schedule: null, due: '2026-12-01', suspended: false, buried: null },
+    { schedule: '{}', due: '2026-12-05', suspended: false, buried: null },
+  ].entries()) {
+    await f.database.query(`INSERT INTO vocabulary_cards
+      (id,owner_id,activity_id,note_id,kind,front,back,schedule,due_at,is_suspended,buried_day)
+      VALUES($1,$2,$3,$4,'basic',$5,'Definition',$6::jsonb,$7,$8,$9)`,
+      [randomUUID(),owner,f.id,randomUUID(),'Term '+index,state.schedule,state.due,state.suspended,state.buried]);
+  }
+  const server = testDatabase(f.database);
+  const before = (await f.database.query('SELECT * FROM vocabulary_cards ORDER BY id')).rows;
+  const overview = await readStudyOverview(server, owner, setId, now);
+  assert.deepEqual(overview.dueDecks, [{ id: f.id, title: 'Assessment vocabulary', due: 2 }]);
+  assert.equal(overview.recent[0].kind, 'vocabulary');
+  assert.deepEqual((await f.database.query('SELECT * FROM vocabulary_cards ORDER BY id')).rows, before);
+  assert.equal((await f.database.query('SELECT id FROM vocabulary_reviews')).rows.length, 0);
+  await assert.rejects(readStudyOverview(server, stranger, setId, now), /not found/);
 });

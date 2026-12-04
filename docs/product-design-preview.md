@@ -88,12 +88,11 @@ actual source counts and obeys the existing motion provider. Policy destinations
 in a compact footer. Page identity is deduplicated only within a server render using React cache;
 API ownership checks and session-refresh middleware remain in place.
 
-## Remaining spec work
+## Delivery status
 
-- Complete the overview's saved-attempt resume and recent-work summaries.
-- Finish focus-mode navigation and the remaining cross-surface styling and acceptance checks.
-
-Issue #45 stays open until these requirements and their acceptance checks are complete.
+The remaining overview and quiz-focus requirements are implemented. Final merge and deployment
+are gated on the PR's CI and hosted checks. The acceptance evidence below covers the full redesign;
+account/profile work and login/signup redesign remain outside spec #45.
 
 ## Generation tasks and file uploads
 
@@ -157,3 +156,50 @@ using the existing migration workflow. Source attribution is retained in `docs/l
 Rollback can remove the history UI/API without removing attempts. The optional read index may
 remain safely in place; existing grading, recent scoreboards, and study-plan contracts are
 unchanged. The implementation does not perform a rescore or backfill fabricated results.
+
+
+## Saved-work overview and focused play
+
+Overview reads saved metadata through the private, no-store
+`/api/study-sets/[setId]/overview` endpoint. Every query is constrained to the account and selected
+study set. The primary action resumes the newest-started unfinished ward by its exact attempt ID,
+then prioritizes due vocabulary, a ready quiz, quiz creation, or adding material. Saved responses
+and pinned revision are shown without answers, grades, or case feedback. Due counts exclude new,
+future, suspended, and locally buried cards, using the owner's saved review timezone.
+
+Study-plan rows remain recommendations; viewing them never completes a task. Due vocabulary
+appears once, separate from quiz grades. Recent work lists up to five saved sources, completed
+quizzes, and vocabulary decks by creation date, with real links to their existing private pages.
+Loading, unavailable, empty, and retry states do not substitute sample records.
+
+Solo, published, and sample quizzes now use a scoped presentation context during active play.
+Site browsing recedes to an explicit exit and motion settings. Public quiz metadata, comments,
+and leaderboard remain mounted but hidden until results, preserving comment drafts. The full
+footer recedes to compact Help & policies access. Mute remains visible, with optional ticking and
+volume under Sound options. Existing sound, timer, question, and attempt components stay mounted;
+opening controls performs no grade, reward, or attempt mutation. Results restore full navigation.
+Exiting a saved ward returns to its map; existing saved-attempt and pause semantics are retained.
+
+Rollback may remove the overview read endpoint and presentation context without touching stored
+attempts, source data, review schedules, or grades. No database migration is needed for this slice.
+
+## Acceptance evidence
+
+- The owner reviewed the isolated preview and merged PR #46 before production rollout.
+- Playwright covers desktop, tablet, and phone navigation, study-set context, deep links,
+  keyboard focus, menus, drawers, empty/error recovery, and responsive layouts. Overview and
+  focused quiz screenshots were also visually inspected.
+- Overview database checks cover ownership, exact attempt identity, bounded recent work,
+  ready-quiz fallbacks, local-day due eligibility, withheld marks, and read-only behavior.
+- Upload tests cover 4 MB and 7 MB decks, slide references, invalid/oversize files, interruption,
+  retained-file retry, source selection, replacement, and rename.
+- Regression coverage includes job status/recovery/actions, NumberFlow restore and interruption,
+  patient-case disclosure, scoring, partial credit, saved timers, audio preferences, public
+  leaderboards, and complete-window history with comparable cohorts and accessible tables.
+- Vocabulary tests preserve flip/reveal/preview behavior, metadata and secondary deck tools,
+  exactly-once ratings, schedules, due counts, coverage, and exports.
+- Auth/session refresh, Google sign-in, revocation cleanup, source/privacy boundaries, metadata,
+  moderator access, and approved trust copy remain under the regression suite.
+- Automated axe, keyboard, overflow, type, repository-quality, production-build, database,
+  and dependency-audit checks support this delivery. These do not constitute spoken screen-reader
+  or physical-device certification. Hosted checks and final counts are recorded in the PR.

@@ -1,5 +1,7 @@
 'use client';
 
+import { useQuizFocus } from '@/app/components/quiz-focus';
+
 import { Trophy } from 'lucide-react';
 import { QuizCompletion } from '@/app/components/quiz-completion';
 import { useRef, useState } from 'react';
@@ -26,6 +28,7 @@ function SampleRound() {
   const [replay, setReplay] = useState(0);
   const results = useRef<HTMLHeadingElement>(null);
   const question = sampleQuestions[cursor];
+  useQuizFocus(Boolean(question));
   const savedAnswers = answers.map(({ questionId, choiceIds, response, score }) => ({
     questionId, choiceIds, response, score,
   }));

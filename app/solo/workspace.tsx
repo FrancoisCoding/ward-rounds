@@ -1,5 +1,7 @@
 'use client';
 
+import { useQuizFocus } from '@/app/components/quiz-focus';
+
 import { z } from 'zod';
 
 import { StudyNumber } from '@/app/components/study-number';
@@ -348,6 +350,7 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
     },
     onError: () => client.invalidateQueries({ queryKey: key }),
   });
+  useQuizFocus(!attempt.isError && !attempt.data?.completedAt);
   if (attempt.isPending) return <HeartbeatLoading />;
   if (attempt.isError) return <p role="alert">{attempt.error.message}</p>;
   const saved = attempt.data;
@@ -357,7 +360,6 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
       <p className="eyebrow">{saved.isPreviousLayout ? 'Previous attempt'
         : `Ward ${saved.wardIndex + 1}`}</p>
       <h1>{saved.title}</h1>
-      {!saved.completedAt && <Link href={soloUrl(quizId)} className="toplink">Ward map</Link>}
       {update.error && <p role="alert">{update.error.message}</p>}
       {!saved.completedAt && saved.totalPoints !== null && <ScoreTotals attempt={saved} />}
       {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} isFresh={isJustCompleted} /> : (
