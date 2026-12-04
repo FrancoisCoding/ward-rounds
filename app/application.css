@@ -417,3 +417,27 @@ body:has([data-quiz-focus='true']) > [data-motion] > footer {
 .game-audio-options:not([data-focused='true']) > summary {
   display: none;
 }
+
+
+.practice:has(.quiz-play-layout) {
+  max-width: 72rem;
+}
+.quiz-play-layout {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+}
+@media (min-width: 1024px) {
+  .quiz-play-layout {
+    grid-template-columns: minmax(0, 1fr) 12rem;
+    gap: 24px;
+  }
+  .quiz-play-layout > [data-quiz-points] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .quiz-play-question {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}

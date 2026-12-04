@@ -4,6 +4,7 @@ import { QuizSecondary, useQuizFocus } from '@/app/components/quiz-focus';
 
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
+import { QuizPlayLayout, QuizPoints } from '@/app/components/quiz-points';
 import { WardQuestion } from '@/app/components/ward-question';
 import { GameAudioProvider, useGameAudio, useGameRun } from '@/app/components/game-audio';
 import { AnswerReview } from '@/app/components/answer-review';
@@ -66,18 +67,21 @@ function PublicRound({ quizId, title }: { quizId: string; title: string }) {
       {error === 'This quiz is no longer public.' ? null : isLoading ? <p role="status">Checking saved progress…</p> : (
         <>
           {attempt && !isComplete ? (
-            <WardQuestion key={attempt.id + attempt.question.id} attempt={attempt} isSaving={isSaving} isSample
-              onAnswer={(choiceIds, response) => void mutate({
-                action: 'answer', questionId: attempt.question.id, choiceIds, response,
-              })}
-              onNext={() => void mutate({ action: 'advance', questionId: attempt.question.id })} />
+            <QuizPlayLayout key={attempt.id} points={attempt.totalPoints}
+              scoredQuestionCount={attempt.scoredQuestionCount}>
+              <WardQuestion key={attempt.id + attempt.question.id} attempt={attempt} isSaving={isSaving} isSample
+                onAnswer={(choiceIds, response) => void mutate({
+                  action: 'answer', questionId: attempt.question.id, choiceIds, response,
+                })}
+                onNext={() => void mutate({ action: 'advance', questionId: attempt.question.id })} />
+            </QuizPlayLayout>
           ) : (
             <div className="rounded-lg border border-ward-line bg-card p-4">
               {attempt && (
                 <>
                   <h2 ref={summary} tabIndex={-1}>Quiz results</h2>
                   <p>{attempt.score === null ? 'Self-review complete' : `${attempt.score}% accuracy`}</p>
-                  <p>{attempt.accuracyPoints} accuracy points · {attempt.speedPoints} speed points</p>
+                  <QuizPoints points={attempt.totalPoints} scoredQuestionCount={attempt.scoredQuestionCount} />
                   <QuizImprovement accuracy={attempt.score} points={attempt.totalPoints}
                     comparison={attempt.comparison} />
                   <AnswerReview items={attempt.completedReview} questionCount={attempt.questionCount}

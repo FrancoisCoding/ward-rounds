@@ -30,8 +30,7 @@ export function QuizCaseReview({
           </h4>
           <p>{question.prompt}</p>
           <p className="font-semibold">
-            {Math.round(feedback.score)} accuracy points
-            {feedback.speedPoints != null && ' · ' + feedback.speedPoints + ' speed points'}
+            {Math.round(feedback.score)}% credit
           </p>
           <ExplanationSequence question={question} feedback={feedback} />
           <p>

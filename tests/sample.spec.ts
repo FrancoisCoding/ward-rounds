@@ -74,10 +74,11 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await page.getByRole('radio', { name: /Reassess breathing/ }).check();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('heading', { name: 'Case review' })).toBeFocused();
-  await expect(page.getByText('80 accuracy points', { exact: true })).toBeVisible();
+  await expect(page.getByText('80% credit', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'See results' }).click();
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
   await expect(page.getByText('76% accuracy', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Current score' })).toHaveCount(0);
   const review = page.getByRole('region', { name: 'Answer review' });
   await expect(review).toContainText('5 of 5 questions available');
   await expect(review.locator('summary')).toHaveCount(5);

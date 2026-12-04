@@ -103,13 +103,38 @@ viewport. The original phone creation/upload/replacement flow also passed ten re
 the fix. This correction is committed separately from completed answer review. Final full-suite
 and hosted results are recorded in the PR.
 
+## One prominent Points total
+
+Saved solo and public gameplay use one shared shadcn score card labeled **Points**, with the
+existing NumberFlow value. At desktop widths the card sits beside the question; on phones and
+tablets it sits above the question in reading order. The mobile card uses a compact horizontal
+layout so the total stays large without pushing answer controls down unnecessarily. Question
+content retains its usable width, and the surrounding practice container expands only during
+scored gameplay.
+
+Completion places one saved total before answer review and retains accuracy percentage, full
+review, and score history. Separate accuracy/speed/total tiles and public completion subtotals are
+removed. Partial-credit feedback uses percentage credit and keeps its detailed explanation. The
+scoring formula, timers, speed awards, leaderboard ordering, and unlock thresholds are unchanged.
+
+Only disclosed totals are passed to the score card. It stays mounted across question changes,
+uses immediate static restore, and honors Full, Reduced, and Off through the existing shared
+number component. Pending patient-case answers cannot change its number or live announcement.
+Sample play and historical runs without totals receive no invented value; zero-scored-question
+self-review also omits the score card even if the response includes a zero total.
+
+Browser checks cover one primary value, responsive placement and question width, no horizontal
+overflow, answer saves, reloads, replay reset, completed totals, motion changes, case disclosure,
+keyboard controls, and axe. Additional cases cover unscored and historical play and completion.
+Desktop and phone screenshots are reviewed, and final local/hosted counts are recorded in the PR.
+Rollback reverts this presentation slice without migrations or changes to saved grades.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
 - Add the source-grounded paired medication question format through generation, grading,
   editing, publication, and completed review.
 - Improve reference excerpts and extracted text quality.
-- Show one large Points total beside the question on desktop and above it on phones.
 - Resolve avatar PR #21 against current main and move the working account menu to the sidebar.
 
 Issue #52 remains open until all of its requirements and acceptance checks pass.

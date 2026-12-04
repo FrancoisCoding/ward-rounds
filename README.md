@@ -103,11 +103,16 @@ Saved grades stay unchanged after later quiz edits; ungraded short responses rem
 
 ## Saved scores and counts
 
-Saved accuracy, speed, and total points use NumberFlow, along with disclosed streaks, recall
-counts, and quiz likes. Values change only from saved responses. Restored totals display
-immediately; timers stay plain and accurate. Full, Reduced, and Off control the internal number
-animations, and assistive technology receives one formatted value rather than rolling digits.
-Patient-case marks remain hidden until the required stages finish.
+Gameplay shows one large **Points** total beside the question on desktop and above it on smaller
+screens. Results retain accuracy percentage, saved points, and detailed answer review. The total
+uses the current run's scoring mode; sample play, unscored reviews, and historical runs without a
+saved total do not receive fabricated points.
+
+NumberFlow animates saved points, disclosed streaks, recall counts, and quiz likes. Values change
+only from saved responses. Restored totals display immediately; timers stay plain and accurate.
+Full, Reduced, and Off control the internal number animations, and assistive technology receives
+one formatted value rather than rolling digits. Patient-case marks remain hidden until the
+required stages finish.
 
 ## Motion and quiz feedback
 

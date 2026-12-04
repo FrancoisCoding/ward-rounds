@@ -4,7 +4,7 @@ import { useQuizFocus } from '@/app/components/quiz-focus';
 
 import { z } from 'zod';
 
-import { StudyNumber } from '@/app/components/study-number';
+import { QuizPlayLayout, QuizPoints } from '@/app/components/quiz-points';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent } from '@/app/components/ui/card';
@@ -210,32 +210,6 @@ function WardMap({ quizId }: { quizId: string }) {
   );
 }
 
-function ScoreTotals({ attempt }: { attempt: IAttemptView }) {
-  if (attempt.totalPoints === null) return null;
-  return (
-    <section className="my-4 rounded-xl bg-[#143c37] px-4 py-3 text-[#fffdfa]"
-      aria-label="Current score">
-      <p className="mb-2 inline-flex items-center gap-2 font-bold">
-        <Trophy aria-hidden="true" className="text-[#f7ce72]" /> Solo scoreboard
-      </p>
-      <dl className="m-0 grid grid-cols-3 gap-2 text-sm">
-        <div>
-          <dt className="text-[#d9ecdf]">Accuracy points</dt>
-          <dd className="m-0 text-xl font-bold tabular-nums"><StudyNumber value={attempt.accuracyPoints} /></dd>
-        </div>
-        <div>
-          <dt className="text-[#d9ecdf]">Speed points</dt>
-          <dd className="m-0 text-xl font-bold tabular-nums"><StudyNumber value={attempt.speedPoints} /></dd>
-        </div>
-        <div>
-          <dt className="text-[#f7ce72]">Total points</dt>
-          <dd className="m-0 text-xl font-bold tabular-nums"><StudyNumber value={attempt.totalPoints} /></dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
 function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   const [page, setPage] = useState(0);
   const board = useQuery({
@@ -251,7 +225,6 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   });
   return (
     <section className="mb-5" aria-labelledby="scoreboard-heading">
-      {attempt.totalPoints !== null && <ScoreTotals attempt={attempt} />}
       <h3 id="scoreboard-heading" className="mt-4">{page === 0 ? 'Recent attempts' : 'Attempt history'}</h3>
       {board.isPending && <p role="status">Loading scoreboard…</p>}
       {board.error && <p role="alert">{board.error.message}</p>}
@@ -326,6 +299,9 @@ function WardResults({ attempt, quizId }: {
         {attempt.score !== null && `${attempt.score}% accuracy · `}
         {passed ? 'Your progress is saved.' : `Reach ${WARD_PASS_SCORE}% to clear this ward.`}
       </p>
+      <div className="mb-4">
+        <QuizPoints points={attempt.totalPoints} scoredQuestionCount={attempt.scoredQuestionCount} />
+      </div>
       <AnswerReview items={attempt.completedReview} questionCount={attempt.questionCount}
         legacyItems={attempt.partialCredit} referenceMode="private" quizId={quizId} />
       <WardScoreboard attempt={attempt} />
@@ -361,16 +337,17 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
         : `Ward ${saved.wardIndex + 1}`}</p>
       <h1>{saved.title}</h1>
       {update.error && <p role="alert">{update.error.message}</p>}
-      {!saved.completedAt && saved.totalPoints !== null && <ScoreTotals attempt={saved} />}
       {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} /> : (
-        <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
-          onAnswer={(choiceIds, response) => update.mutate({
-            action: 'answer', questionId: saved.question.id, choiceIds, response,
-          })}
-          onTogglePause={() => update.mutate({
-            action: saved.isPaused ? 'resume' : 'pause', questionId: saved.question.id,
-          })}
-          onNext={() => update.mutate({ action: 'advance', questionId: saved.question.id })} />
+        <QuizPlayLayout points={saved.totalPoints} scoredQuestionCount={saved.scoredQuestionCount}>
+          <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
+            onAnswer={(choiceIds, response) => update.mutate({
+              action: 'answer', questionId: saved.question.id, choiceIds, response,
+            })}
+            onTogglePause={() => update.mutate({
+              action: saved.isPaused ? 'resume' : 'pause', questionId: saved.question.id,
+            })}
+            onNext={() => update.mutate({ action: 'advance', questionId: saved.question.id })} />
+        </QuizPlayLayout>
       )}
     </>
   );
