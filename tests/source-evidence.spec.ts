@@ -31,23 +31,23 @@ test('references disclose readable excerpts and source review preserves flagged 
   await expect(page.getByRole('button', { name: 'Generate quiz', exact: true })).toBeDisabled();
   await page.goto('/study/sources/' + damaged + '?position=1');
   await expect(page.getByRole('status').filter({ hasText: 'Text needs review.' })).toBeVisible();
-  await expect(page.getByText(garbled, { exact: true })).toBeHidden();
-  const stored = page.getByText('Show stored extracted text', { exact: true });
+  await expect(page.getByRole('main').getByText(garbled, { exact: true })).toBeHidden();
+  const stored = page.getByRole('main').getByText('Show stored extracted text', { exact: true });
   await stored.focus();
   await page.keyboard.press('Space');
-  await expect(page.getByText(garbled, { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText(garbled, { exact: true })).toBeVisible();
   await page.keyboard.press('Space');
-  await expect(page.getByText(garbled, { exact: true })).toBeHidden();
+  await expect(page.getByRole('main').getByText(garbled, { exact: true })).toBeHidden();
   const readable = 'SpO₂ ≥ 92%; μg; ↑ BP → reassess. Café, Müller, Łódź.';
   const longTitle = 'Instructor assessment notes ' + 'clinical comparisons '.repeat(6);
   const clean = await addNote(longTitle, readable);
   const recovered = await addNote('Encoding example', 'CafÃ© discussion â†’ compare findings.');
   await page.goto('/study/sources/' + recovered + '?position=1');
   await expect(
-    page.getByText('Café discussion → compare findings.', { exact: true }),
+    page.getByRole('main').getByText('Café discussion → compare findings.', { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText('Encoding artifacts repaired for display. Stored material is unchanged.'),
+    page.getByRole('main').getByText('Encoding artifacts repaired for display. Stored material is unchanged.'),
   ).toBeVisible();
   const quizId = randomUUID();
   const attemptId = randomUUID();
@@ -126,21 +126,21 @@ test('references disclose readable excerpts and source review preserves flagged 
     .getByText('Show source excerpt', { exact: false })
     .filter({ has: page.locator('span') });
   await expect(excerpts).toHaveCount(3);
-  await expect(page.getByText(readable, { exact: true })).toBeHidden();
+  await expect(page.getByRole('main').getByText(readable, { exact: true })).toBeHidden();
   await excerpts.nth(0).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText(readable, { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText(readable, { exact: true })).toBeVisible();
   await excerpts.nth(1).click();
   await expect(
-    page.getByText('This excerpt could not be read reliably.', { exact: false }),
+    page.getByRole('main').getByText('This excerpt could not be read reliably.', { exact: false }),
   ).toBeVisible();
-  await expect(page.getByText(garbled, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').getByText(garbled, { exact: true })).toHaveCount(0);
   await excerpts.nth(2).click();
   await expect(
-    page.getByText('Café discussion → compare findings.', { exact: true }),
+    page.getByRole('main').getByText('Café discussion → compare findings.', { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText('Encoding artifacts repaired for display.', { exact: true }),
+    page.getByRole('main').getByText('Encoding artifacts repaired for display.', { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Current score' }).locator('dd .sr-only'),

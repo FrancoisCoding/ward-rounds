@@ -26,10 +26,11 @@ export default async function SourcePage({ params, searchParams }: {
   if (!z.uuid().safeParse(sourceId).success) notFound();
   const supabase = await createSupabase();
   if (!supabase || !(await supabase.auth.getUser()).data.user) redirect('/study');
-  const { data: source } = await supabase.from('study_sources')
+  const { data: source, error } = await supabase.from('study_sources')
     .select('study_set_id,title,kind,object_path,study_source_sections(position,label,body,status)')
     .eq('id', sourceId).order('position', { referencedTable: 'study_source_sections' })
     .maybeSingle();
+  if (error) throw new Error('Could not load the source.');
   if (!source) notFound();
   const sections = source.study_source_sections;
   const selected = position ? sections.find(section => String(section.position) === position)

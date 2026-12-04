@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { hasReadableSourceText } from '@/lib/study-contract';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +12,6 @@ import { useEffect, useRef, type FormEvent } from 'react';
 import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Skeleton } from '@/app/components/ui/skeleton';
 import { studySetSchema, type IStudySet } from '@/lib/study-contract';
 import { studyUrl, type TStudyView } from '@/lib/study-navigation';
 import { useStudyMaterials } from './use-study-materials';
@@ -29,12 +30,7 @@ interface IStudyWorkspaceProps {
 }
 
 function LibraryLoading({ label }: { label: string }) {
-  return (
-    <div className="grid gap-3" role="status" aria-label={label}>
-      <Skeleton className="h-12 w-full motion-reduce:animate-none" />
-      <Skeleton className="h-28 w-full motion-reduce:animate-none" />
-    </div>
-  );
+  return <ContentLoading label={label} layout="list" />;
 }
 
 function StudySetOverview({ detail }: { detail: ISetDetails }) {
@@ -196,7 +192,10 @@ export default function StudyWorkspace(props: IStudyWorkspaceProps) {
     queryFn: () => send('/api/session', sessionSchema),
   });
   if (session.isPending) return <LibraryLoading label="Opening study library" />;
-  if (session.isError) return <ErrorMessage error={session.error} />;
+  if (session.isError) return <div className="min-h-[65svh]">
+    <ErrorMessage error={session.error} />
+    <Button variant="outline" onClick={() => session.refetch()}>Reload study library</Button>
+  </div>;
   if (!session.data.email)
     return (
       <SignIn isConfigured={session.data.isConfigured} hasGoogleError={props.hasGoogleError} />

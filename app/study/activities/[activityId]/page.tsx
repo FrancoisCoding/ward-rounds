@@ -26,7 +26,7 @@ export default async function ActivityPage({
         id="main"
         className="mx-auto max-w-5xl wrap-anywhere px-4 py-8 sm:px-6 [&_[data-slot=button]]:min-h-11 [&_select]:min-h-11 [&_input:not([type=checkbox]):not([type=radio])]:min-h-11"
       >
-        <ActivityProvider>
+        <ActivityProvider key={activityId}>
           <ActivityWorkspace id={activityId} />
         </ActivityProvider>
       </main>

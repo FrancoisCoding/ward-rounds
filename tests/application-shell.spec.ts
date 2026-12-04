@@ -1,3 +1,4 @@
+import { expectUnavailablePage } from './not-found-response';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -100,9 +101,9 @@ test('study destinations preserve the selected course, browser history, and priv
   await navigation.getByRole('link', { name: 'Materials', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Cardiac lecture', exact: true })).toBeChecked();
   const invalid = await page.request.get('/study?setId=invalid');
-  expect(invalid.status()).toBe(404);
+  await expectUnavailablePage(invalid);
   await page.goto('/study?view=materials&setId=' + randomUUID());
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Study set not found.' })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Cardiac lecture', exact: true })).toHaveCount(0);
   await openNavigation(page);
   await page.getByRole('button', { name: /^Account menu for / }).click();

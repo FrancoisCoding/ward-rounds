@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
@@ -55,7 +57,7 @@ function ReportReview({ reportId, onClose, onResolved }: {
     <article className="my-4 rounded-lg border border-input bg-card p-4">
       <h2 ref={heading} tabIndex={-1} className="text-2xl">Review report</h2>
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      {!report && !error && <p role="status">Loading report…</p>}
+      {!report && !error && <ContentLoading label="Loading report" layout="list" isCompact />}
       {report && <>
         <h3 className="wrap-anywhere">{report.title}</h3>
         <p><strong>{reportLabels[report.category]}</strong></p>
@@ -188,7 +190,7 @@ export function ModerationQueue() {
       {error && <div role="alert"><p>{error}</p>
         <Button type="button" variant="outline" className="min-h-11"
           onClick={() => setRefresh(value => value + 1)}>Reload reports</Button></div>}
-      {isLoading && <p role="status">Loading reports…</p>}
+      {isLoading && <ContentLoading label="Loading reports" layout="list" />}
       {selected && <ReportReview key={selected} reportId={selected} onClose={closeReview}
         onResolved={() => { closeReview(); setRefresh(value => value + 1); }} />}
       {data && !isLoading && <ul className="grid list-none gap-3 p-0">

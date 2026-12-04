@@ -39,7 +39,9 @@ handlers still persist sign-in, callback, and sign-out cookies.
 Signed-in Study library and Discovery pages show your account menu at the sidebar bottom, including
 in the collapsed sidebar and phone drawer. A validated Google image appears when available;
 initials remain available when the image is missing or fails. Use this menu to sign out. Profile
-editing and account settings remain deferred.
+editing and account settings remain deferred. Navigation uses route and content skeletons,
+including session/layout waits, with explicit retry controls after load failures. Shared controls
+use the existing paper, forest, and mint palette with keyboard focus and touch targets.
 
 Each file can be up to 50 MB. Files upload directly to private Supabase Storage in resumable
 chunks. The browser shows upload progress before processing the original file. Extracted text

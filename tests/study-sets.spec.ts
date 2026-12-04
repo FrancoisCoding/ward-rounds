@@ -1,3 +1,4 @@
+import { expectUnavailablePage } from './not-found-response';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
@@ -425,8 +426,10 @@ test('edits quiz details on a private page and preserves the draft after a stale
     const publication = await previewLink.getAttribute('href');
     expect(publication).toBeTruthy();
     const inaccessible = await request.get(publication ?? '');
-    expect(inaccessible.status()).toBe(404);
-    expect(await inaccessible.text()).not.toContain('Assessment practice');
+    expect([200, 307, 404]).toContain(inaccessible.status());
+    const privatePage = await inaccessible.text();
+    expect(privatePage).not.toContain('Assessment practice');
+    expect(privatePage).toMatch(/Sign in to Ward Rounds|NEXT_REDIRECT|Page not found/);
     await previewLink.click();
     await expect(page).toHaveTitle('Publication preview | Ward Rounds');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
@@ -461,7 +464,7 @@ test('reviews, publishes, updates, and withdraws a quiz from its public page',
     const publicationApi = privateApi + '/publication';
     const publicUrl = `/quizzes/${quizId}`;
     const slug = page.url();
-    expect((await request.get(publicUrl)).status()).toBe(404);
+    await expectUnavailablePage(await request.get(publicUrl));
     expect((await request.patch(publicationApi, { data: {} })).status()).toBe(401);
     const missingChecks = await page.request.patch(publicationApi, { data: {
       action: 'publish', publicationId: null, revision: 0, displayName: 'Nursing club',
@@ -524,15 +527,15 @@ test('reviews, publishes, updates, and withdraws a quiz from its public page',
     expect(edit.ok()).toBe(true);
     expect(await (await request.get(publicUrl)).text()).not.toContain('Revised public title');
     await page.goto(slug);
-    await expect(page.getByText('Revision 1 is currently public.')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Revision 1 is currently public.')).toBeVisible();
     await approve();
     await page.getByRole('button', { name: 'Publish update' }).click();
-    await expect(page.getByText('Revision 1 is currently public.')).toHaveCount(0);
+    await expect(page.getByRole('main').getByText('Revision 1 is currently public.')).toHaveCount(0);
     expect(await (await request.get(publicUrl)).text()).toContain('Revised public title');
 
     await page.getByRole('button', { name: 'Make private' }).click();
     await expect(publicLink).toHaveCount(0);
-    expect((await request.get(publicUrl)).status()).toBe(404);
+    await expectUnavailablePage(await request.get(publicUrl));
     expect((await page.request.get(privateApi)).ok()).toBe(true);
   });
 

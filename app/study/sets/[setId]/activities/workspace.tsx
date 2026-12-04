@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, BookOpen, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
@@ -173,7 +175,7 @@ export function ActivityLibrary({
           </Button>
         </div>
       )}
-      {list.isPending && <p role="status">Loading activities…</p>}
+      {list.isPending && <ContentLoading label="Loading activities" layout="list" isCompact />}
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
         {list.data?.items.map((item) => (
           <li key={item.id} className="min-w-0">

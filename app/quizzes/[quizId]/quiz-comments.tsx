@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -160,7 +162,7 @@ export function QuizComments({ quizId }: { quizId: string }) {
         <Button type="button" variant="ghost" className="min-h-11" disabled={isBusy}
           onClick={() => setRefresh(value => value + 1)}>Reload comments</Button>
       </div>}
-      {isLoading && <p role="status" className="mt-3 text-sm">Loading discussion…</p>}
+      {isLoading && <ContentLoading label="Loading discussion" layout="list" isCompact className="mt-3" />}
       {data && !isUnavailable && (
         <>
           {!data.enabled && <p className="mt-3 text-sm text-ward-muted">Comments are closed.</p>}

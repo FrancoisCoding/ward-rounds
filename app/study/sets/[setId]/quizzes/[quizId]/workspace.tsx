@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -56,8 +58,11 @@ function QuizDetails({ setId, quizId }: IOwnerQuizProps) {
   return (
     <>
       <Link href={`/study?setId=${setId}`} className="toplink">Back to study set</Link>
-      {details.isPending && <p role="status">Opening quiz…</p>}
-      {!details.data && details.error && <p role="alert">{details.error.message}</p>}
+      {details.isPending && <ContentLoading label="Opening quiz" />}
+      {!details.data && details.error && <div className="min-h-[65svh]">
+        <p role="alert">{details.error.message}</p>
+        <Button variant="outline" onClick={() => details.refetch()}>Reload quiz</Button>
+      </div>}
       {details.data && (
         <>
           <h1 ref={heading} tabIndex={-1} className="break-words">{details.data.quiz.title}</h1>

@@ -1,6 +1,6 @@
 # Quiz builders, medication practice, and playback reliability
 
-Status: confirmed requirements; ready for implementation.
+Status: implemented; final acceptance and deployment evidence are tracked in the validation record.
 
 Tracking issue: [Spec #52](https://github.com/FrancoisCoding/ward-rounds/issues/52).
 

@@ -1,3 +1,4 @@
+import { expectUnavailablePage } from './not-found-response';
 import AxeBuilder from '@axe-core/playwright';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -62,7 +63,8 @@ test('moderation is private and reviewers can inspect evidence and save a resolu
   expect((await page.request.post('/api/moderation/reports', { data: {
     reportId: randomUUID(), action: 'take_down', note: 'Unauthorized attempt.',
   } })).status()).toBe(403);
-  expect((await page.goto('/moderation'))?.status()).toBe(404);
+  await expectUnavailablePage(await page.goto('/moderation'));
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
   await request.put(provider + '/test/moderator', { data: { email, enabled: true } });
   const id = randomUUID();
   let isResolved = false;

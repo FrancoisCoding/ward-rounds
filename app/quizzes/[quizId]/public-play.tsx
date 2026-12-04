@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { QuizSecondary, useQuizFocus } from '@/app/components/quiz-focus';
 
 import { useEffect, useRef, useState } from 'react';
@@ -64,7 +66,7 @@ function PublicRound({ quizId, title }: { quizId: string; title: string }) {
     <section className="mt-5" aria-label="Play published quiz">
       {isFocused && <h1 className="wrap-anywhere">{title}</h1>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      {error === 'This quiz is no longer public.' ? null : isLoading ? <p role="status">Checking saved progress…</p> : (
+      {error === 'This quiz is no longer public.' ? null : isLoading ? <ContentLoading label="Checking saved progress" layout="list" isCompact /> : (
         <>
           {attempt && !isComplete ? (
             <QuizPlayLayout key={attempt.id} points={attempt.totalPoints}
