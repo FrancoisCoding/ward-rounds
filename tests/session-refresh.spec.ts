@@ -58,3 +58,33 @@ for (const isRevoked of [false, true]) {
     },
   );
 }
+
+
+test('sign-in waits for the authenticated layout before accepting study input', async ({ page }) => {
+  await page.goto('/study');
+  const refresh = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route('**/*', async route => {
+    const request = route.request();
+    if (new URL(request.url()).pathname === '/study' && request.headers().rsc === '1') {
+      refresh.resolve();
+      await release.promise;
+    }
+    await route.continue();
+  });
+  await page.getByLabel('Email').fill(`layout-${randomUUID()}@example.test`);
+  await page.getByLabel('Password').fill('student-test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  try {
+    await refresh.promise;
+    await expect(page.getByRole('button', { name: 'Signing in…', exact: true })).toBeDisabled();
+    await expect(page.getByLabel('New study set name')).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
+  await expect(page.getByLabel('New study set name')).toBeFocused();
+  await page.getByLabel('New study set name').fill('Preserved after sign-in');
+  await page.getByRole('button', { name: 'Create study set' }).click();
+  await expect(page.getByRole('radio', { name: 'Paste notes' })).toBeVisible();
+  await expect(page).toHaveURL(/view=materials/);
+});

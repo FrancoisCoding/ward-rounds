@@ -90,6 +90,19 @@ Rollback removes the additive completed-review projection and result component w
 saved answers, grades, database schemas, or quiz revisions. Source excerpt quality remains a
 separate specification requirement.
 
+## Sign-in layout readiness
+
+The first hosted review run exposed an intermittent existing study-set creation failure. Password
+sign-in had updated client session data before refreshing the account-keyed server layout, briefly
+showing a study form that could remount and erase newly typed input. Sign-in now retains its loading
+state through the refresh and exposes study input only inside the authenticated layout. The query
+cache still resets between accounts.
+
+A delayed-refresh browser regression fails against the old behavior and passes at every configured
+viewport. The original phone creation/upload/replacement flow also passed ten repeated runs after
+the fix. This correction is committed separately from completed answer review. Final full-suite
+and hosted results are recorded in the PR.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
