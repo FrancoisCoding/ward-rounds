@@ -59,7 +59,12 @@ export function QuizPreview({ quiz, quizId, sourceTitles, renderQuestionAction }
       {quiz.sourceIssues.length > 0 && (
         <section className="mb-5" aria-labelledby="source-issues-heading">
           <h3 id="source-issues-heading">Sources to review</h3>
-          <QuizCitations sourceTitles={sourceTitles} citations={quiz.sourceIssues.map(issue => issue.citation)} />
+          {quiz.sourceIssues.map((issue, index) => (
+            <div key={index}>
+              <p className="text-sm text-muted-foreground">{issue.detail}</p>
+              <QuizCitations sourceTitles={sourceTitles} citations={[issue.citation]} />
+            </div>
+          ))}
         </section>
       )}
       <h3 className="mb-2">{quiz.formatVersion === 2 ? 'Practice questions' : 'Questions in source order'}</h3>

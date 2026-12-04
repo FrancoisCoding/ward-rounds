@@ -1,5 +1,7 @@
 'use client';
 
+import { hasReadableSourceText } from '@/lib/study-contract';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
@@ -46,7 +48,7 @@ function StudySetOverview({ detail }: { detail: ISetDetails }) {
       label: 'Readable sections',
       total: detail.study_sources.reduce(
         (sum, source) =>
-          sum + source.study_source_sections.filter((section) => section.has_text).length,
+          sum + source.study_source_sections.filter(hasReadableSourceText).length,
         0,
       ),
     },

@@ -1,3 +1,6 @@
+import { extractNote } from '../lib/server/source-extraction';
+import { generateActivityBatch } from '../lib/server/activity-generation';
+import { inspectSourceText } from '../lib/source-text';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -6,7 +9,7 @@ import { extractSlideDiagram } from '../lib/server/slide-diagram';
 import type { PGlite } from '@electric-sql/pglite';
 import { testDatabase } from './database-adapter';
 import { createStudyDatabase } from './study-database-fixture.mjs';
-import { processNextQuiz } from '../lib/server/quiz-worker';
+import { loadGenerationSources, processNextQuiz } from '../lib/server/quiz-worker';
 import { generateQuiz } from '../lib/server/quiz-generation';
 import { generatedQuizSchema, type IGeneratedQuiz } from '../lib/quiz-contract';
 
@@ -452,4 +455,86 @@ test('finds a genuine raster diagram by source slide order and ignores external 
   assert.equal(diagram?.count, 1);
   assert.deepEqual(diagram && Buffer.from(diagram.bytes), image);
   assert.equal(extractSlideDiagram(deck, 2, 0), null);
+});
+
+
+test('source text recovers encoding artifacts and flags substituted glyphs without changing clinical symbols', () => {
+  const legitimate = 'SpO₂ ≥ 92%; Na⁺ 135–145 mmol/L; μg; ↑ BP → assess. Café, Müller, São, Łódź, Αθήνα, 中文.';
+  assert.deepEqual(inspectSourceText(legitimate), { text: legitimate, quality: 'readable' });
+  assert.equal(inspectSourceText('Ângela and Ãngela').quality, 'readable');
+  assert.deepEqual(inspectSourceText('CafÃ©, MÃ¼ller, 5 Âµg; assess â†’ act.'), {
+    text: 'Café, Müller, 5 µg; assess → act.', quality: 'recovered',
+  });
+  const garbled = '0ĞƐƚƌƵĐƚŝŽŶ↑ŽĨ↑ƉĂƌŝĞƚĂů↑ĐĞůůƐ↑ї↑ achlorhydria, loss of intrinsic factor, pernicious anemia';
+  assert.equal(inspectSourceText(garbled).quality, 'unreadable');
+  assert.equal(inspectSourceText('Damage \ufffd in extraction').quality, 'unreadable');
+  assert.equal(inspectSourceText('\ue001\ue002\ue003').quality, 'unreadable');
+  assert.equal(inspectSourceText('Dose \u0007 missing').quality, 'unreadable');
+  assert.equal(inspectSourceText('Clean text').text, 'Clean text');
+  const recovered = inspectSourceText('CafÃƒÂ©');
+  assert.equal(recovered.text, 'Café');
+  assert.equal(inspectSourceText(recovered.text).quality, 'readable');
+});
+
+
+test('new generation skips garbled sections, reports their locators, and leaves stored material unchanged', async context => {
+  const database = await fixture();
+  context.after(() => database.close());
+  const id = await enqueue(database);
+  await database.exec('reset role');
+  const garbled = '0ĞƐƚƌƵĐƚŝŽŶ↑ŽĨ↑ƉĂƌŝĞƚĂů↑ĐĞůůƐ↑ї↑ achlorhydria';
+  await database.query(`INSERT INTO study_source_sections
+    (source_id,owner_id,position,label,body,status) VALUES
+    ($1,$2,2,'Slide 2',$3,'ready'),($1,$2,3,'Slide 3',$4,'ready')`,
+    [source,owner,garbled,'CafÃ© discussion: assess â†’ act.']);
+  const before = (await database.query('SELECT * FROM study_source_sections ORDER BY position')).rows;
+  const prepared = await loadGenerationSources(testDatabase(database), { source_ids: [source], owner_id: owner });
+  assert.equal(prepared[0].sections[1].body, null);
+  assert.equal(prepared[0].sections[1].status, 'unreadable');
+  assert.equal(prepared[0].sections[2].body, 'Café discussion: assess → act.');
+  await runWorker(database, async (_url, init) => {
+    const prompt = String(init?.body);
+    assert.doesNotMatch(prompt, /ĞƐƚƌ|achlorhydria|CafÃ©/);
+    assert.match(prompt, /Café discussion/);
+    return stub(rawQuiz());
+  });
+  const result = (await database.query<{ quiz: IGeneratedQuiz; status: string }>(
+    'SELECT quiz,status FROM quiz_generation_jobs WHERE id=$1', [id])).rows[0];
+  assert.equal(result.status, 'completed');
+  assert.equal(result.quiz.questions.length, 2);
+  assert.ok(result.quiz.sourceIssues.some(issue => issue.citation.position === 2
+    && issue.citation.sourceId === source && /excluded/.test(issue.detail)));
+  assert.ok(result.quiz.coverageNotes?.some(note => /reliable extracted text/.test(note)));
+  assert.deepEqual((await database.query('SELECT * FROM study_source_sections ORDER BY position')).rows, before);
+  await assert.rejects(loadGenerationSources(testDatabase(database), {
+    source_ids: [source], owner_id: stranger,
+  }), /unavailable/);
+});
+
+test('unrecoverable sources stop quiz and vocabulary generation before a provider call', async context => {
+  const database = await fixture();
+  context.after(() => database.close());
+  const id = await enqueue(database);
+  await database.exec('reset role');
+  const garbled = '0ĞƐƚƌƵĐƚŝŽŶ↑ŽĨ↑ƉĂƌŝĞƚĂů↑ĐĞůůƐ';
+  await database.query('UPDATE study_source_sections SET body=$1', [garbled]);
+  await runWorker(database, async () => assert.fail('Unreadable text reached Gemini'));
+  const result = (await database.query<{ status: string; error_message: string }>(
+    'SELECT status,error_message FROM quiz_generation_jobs WHERE id=$1', [id])).rows[0];
+  assert.equal(result.status, 'failed');
+  assert.match(result.error_message, /Review flagged sections or add a transcript/);
+  const sources = [{ id: source, title: 'Damaged extraction', sections: [
+    { position: 1, label: 'Page 1', body: garbled, status: 'ready' },
+  ] }];
+  await assert.rejects(generateQuiz({ sources, difficulty: 'easy', model: 'test', apiKey: 'test',
+    fetcher: async () => assert.fail('Unreadable text reached quiz generation'),
+  }), /No readable source text/);
+  await assert.rejects(generateActivityBatch({ sources, kind: 'vocabulary', difficulty: 'easy',
+    excluded: [], target: 2, model: 'test', apiKey: 'test',
+    fetcher: async () => assert.fail('Unreadable text reached vocabulary generation'),
+  }), /No reliable source text/);
+  const extracted = extractNote(garbled).sections[0];
+  assert.equal(extracted.status, 'unreadable');
+  assert.equal(extracted.body, garbled);
+  assert.equal(extractNote('CafÃ© discussion').sections[0].body, 'CafÃ© discussion');
 });

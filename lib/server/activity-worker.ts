@@ -54,7 +54,7 @@ export async function processNextActivity(options: {
     const priorNotes = prior?.kind === 'vocabulary' ? prior.notes : [];
     const priorCases = prior?.kind === 'scenario' ? prior.cases : [];
     const maximum = activity.kind === 'vocabulary' ? 200 : 26;
-    const sections = sources.reduce((sum, source) => sum + source.sections.length, 0);
+    const sections = sources.reduce((sum, source) => sum + source.sections.filter(section => section.body?.trim()).length, 0);
     const goal =
       activity.kind === 'vocabulary'
         ? Math.min(200, Math.max(12, sections * 3))
@@ -89,7 +89,7 @@ export async function processNextActivity(options: {
               source.title +
                 ': ' +
                 unreadable +
-                ' sections had no extracted text and were not used.',
+                ' sections had no reliable extracted text and were not used. Review the original or add a transcript.',
             );
         }
       const generatedCount =
