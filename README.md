@@ -79,6 +79,18 @@ Use **Cancel generation** on queued or running work. **Delete quiz** permanently
 quiz and its saved attempts and scores.
 A single worker iteration is available with `npm run worker -- --once`.
 
+## Review source evidence
+
+References show the source name and page, slide, or notes label first. Open **Show source excerpt**
+to inspect the evidence. Recognized encoding artifacts can be repaired for display; unreadable
+excerpts show a source-review message. Source pages preserve access to stored extracted text and
+the original file.
+
+New quiz and vocabulary generation excludes sections flagged by text-quality checks. Readable
+sections still contribute, and coverage messages identify skipped material. If no reliable text
+remains, add a readable transcript before generating. These checks do not rewrite saved questions,
+answer keys, grades, uploaded files, or stored extracts.
+
 ## Play and resume wards
 
 Choose **Play wards** on a finished quiz to enter solo play. Each ward has two to five questions

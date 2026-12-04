@@ -168,7 +168,7 @@ test('counts up, resumes the score after reload, and shows recent attempts',
           .filter(animation => animation.playState === 'running')).length)).toBe(0);
     await expect(timer).toHaveText('0:12');
     await page.reload();
-    await expect(page.getByText('Lecture notes · Notes')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Lecture notes · Notes', exact: true })).toBeVisible();
     await expect(totals.locator('dd .sr-only')).toHaveText(['160']);
     await expect(totals.locator('number-flow-react')).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath('quiz-points.png'), fullPage: true });
@@ -221,7 +221,7 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await expect(review.locator('summary')).toHaveCount(2);
     await review.locator('summary').first().click();
     await expect(review.getByText('Correct answer', { exact: true })).toBeVisible();
-    await expect(review.getByText('Lecture notes · Notes')).toBeVisible();
+    await expect(review.getByRole('link', { name: 'Lecture notes · Notes', exact: true })).toBeVisible();
     await expect(review.locator('mark')).toHaveText('change from baseline');
     const reviewAccessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa']).analyze();

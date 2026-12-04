@@ -79,3 +79,11 @@ export interface ISourceSection {
   body: string | null;
   status: IStudySource['study_source_sections'][number]['status'];
 }
+
+
+/** Count extracted text only when its section has not been flagged as unreadable. */
+export function hasReadableSourceText(section: Pick<
+  IStudySource['study_source_sections'][number], 'has_text' | 'status'
+>) {
+  return section.has_text && section.status !== 'unreadable';
+}

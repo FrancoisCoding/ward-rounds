@@ -1,5 +1,7 @@
 'use client';
 
+import { hasReadableSourceText } from '@/lib/study-contract';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
@@ -54,7 +56,7 @@ function SourceList({ detail, onReplace }: {
     : source);
   const count = sources.filter(source => source.is_selected).length;
   const requiresReview = detail.study_sources.some(source =>
-    source.study_source_sections.some(section => !section.has_text),
+    source.study_source_sections.some(section => !hasReadableSourceText(section)),
   );
 
   function handleFinishRename() {
@@ -71,7 +73,7 @@ function SourceList({ detail, onReplace }: {
       )}
       {requiresReview && (
         <p className="rounded-lg bg-[#fbf1dd] px-3 py-2 text-sm text-[#684818]" role="status">
-          Some sections have no extracted text. For scans or photos, paste the text as notes
+          Some sections have missing or unreadable text. Check the original or paste a transcript
           to include it in a quiz.
         </p>
       )}
@@ -112,7 +114,7 @@ function SourceList({ detail, onReplace }: {
                 {source.study_source_sections.toSorted((a, b) => a.position - b.position)
                   .map(section => (
                     <li key={section.position}>
-                      {section.label} · {section.has_text
+                      {section.label} · {hasReadableSourceText(section)
                         ? 'Text extracted'
                         : section.status === 'unreadable' ? 'Could not read'
                         : 'No extracted text'}

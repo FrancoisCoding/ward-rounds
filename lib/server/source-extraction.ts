@@ -1,3 +1,4 @@
+import { inspectSourceText } from '../source-text';
 import { XMLParser } from 'fast-xml-parser';
 import { unzipSync } from 'fflate';
 import { getDocumentProxy } from 'unpdf';
@@ -30,7 +31,8 @@ function section(position: number, label: string, body?: string): ISourceSection
     position,
     label,
     body: text || null,
-    status: text ? 'ready' : 'needs_visual_read',
+    status: !text ? 'needs_visual_read'
+      : inspectSourceText(text).quality === 'unreadable' ? 'unreadable' : 'ready',
   };
 }
 
@@ -90,7 +92,7 @@ function extractSlides(data: Uint8Array) {
     );
     const extracted = section(index + 1, `Slide ${index + 1}`, values.join('\n'));
     return /<[\w.-]+:(?:pic|graphicFrame)\b/.test(xml)
-      ? { ...extracted, status: 'needs_visual_read' } as const
+      && extracted.status !== 'unreadable' ? { ...extracted, status: 'needs_visual_read' } as const
       : extracted;
   });
 }

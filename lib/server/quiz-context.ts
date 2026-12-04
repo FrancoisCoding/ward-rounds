@@ -1,9 +1,21 @@
+import { inspectSourceText } from '../source-text';
 import { MAX_QUIZ_QUESTIONS } from '../quiz-contract';
 import type { IGenerationSource } from './quiz-generation';
 
 const SECTIONS_PER_BATCH = 20;
 const CHARACTERS_PER_BATCH = 24_000;
 const MAX_BATCHES = 8;
+
+/** Prepare new generation context while retaining source identity and section positions. */
+export function prepareGenerationSources(sources: IGenerationSource[]): IGenerationSource[] {
+  return sources.map(source => ({ ...source, sections: source.sections.map(section => {
+    if (!section.body) return section;
+    const inspected = inspectSourceText(section.body);
+    const isUnreadable = section.status === 'unreadable' || inspected.quality === 'unreadable';
+    return { ...section, body: isUnreadable ? null : inspected.text,
+      status: isUnreadable ? 'unreadable' : section.status };
+  }) }));
+}
 
 export function batchQuizSources(sources: IGenerationSource[]) {
   const sections = sources.flatMap(source => source.sections.flatMap(section =>

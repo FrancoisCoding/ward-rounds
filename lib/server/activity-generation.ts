@@ -1,3 +1,5 @@
+import { inspectSourceText } from '../source-text';
+import { prepareGenerationSources } from './quiz-context';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -48,6 +50,8 @@ export function groundedReference(
   if (
     !source ||
     !section?.body ||
+    section.status === 'unreadable' ||
+    inspectSourceText(section.body).quality === 'unreadable' ||
     !normalize(section.body).includes(normalize(reference.evidence))
   ) {
     throw new Error('Unverified reference.');
@@ -66,7 +70,11 @@ export async function generateActivityBatch(options: {
   model: string;
   fetcher?: typeof fetch;
 }): Promise<{ title: string; payload: TActivityPayload }> {
-  const { kind, sources, target, excluded, apiKey, model, fetcher = fetch } = options;
+  const { kind, target, excluded, apiKey, model, fetcher = fetch } = options;
+  const sources = prepareGenerationSources(options.sources);
+  if (!sources.some(source => source.sections.some(section => section.body?.trim()))) {
+    throw new Error('No reliable source text. Review flagged sections or add a transcript.');
+  }
   const schema = z.object({
     title: z.string(),
     notes: z.array(rawNote).max(kind === 'vocabulary' ? target : 0),

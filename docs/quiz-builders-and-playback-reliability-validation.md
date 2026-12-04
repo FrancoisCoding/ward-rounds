@@ -129,12 +129,54 @@ keyboard controls, and axe. Additional cases cover unscored and historical play 
 Desktop and phone screenshots are reviewed, and final local/hosted counts are recorded in the PR.
 Rollback reverts this presentation slice without migrations or changes to saved grades.
 
+## Readable references and source text quality
+
+References keep the authorized source name and original section locator visible. Native keyboard
+operated disclosures reveal source excerpts on demand. Readable excerpts preserve clinical symbols,
+units, accents, and non-Latin text. Recognized encoding reversals are labeled as repaired for
+display; flagged excerpts show an actionable source-review message instead of corrupted text.
+Source-title overrides also apply to disclosure names. Source issue details are now visible in
+quiz review instead of presenting a locator without its reason.
+
+The shared inspector handles bounded, reversible UTF-8/Windows-1252 artifacts and flags replacement
+characters, invalid controls, dense unmapped glyphs, and dense substituted Latin words matching
+the reported example. The byte mapping follows the
+[Unicode CP1252 table](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT).
+This is a conservative heuristic, not a proof of semantic accuracy or a general font decoder.
+It does not guess missing clinical words or perform OCR; unrecognized defects can still require
+manual source review.
+
+New uploads retain their raw extracted body and flag affected sections as unreadable. Material
+counts and generation controls exclude flagged text even when a stored body exists. Source pages
+flag both new and historical defective extracts, show repaired display text where possible, and
+provide an explicit disclosure for the original stored text. Original file links, locators, and
+owner checks remain intact.
+
+Quiz and vocabulary workers inspect existing source text before new provider calls. Unreadable
+sections retain identity and position for coverage reporting but receive no generation body.
+Usable sections continue normally; all-unreadable inputs fail with transcript/source guidance
+without calling Gemini. Quiz source issues identify excluded locations, vocabulary coverage reports
+skipped sections, and vocabulary targets count readable sections. No historical source rows,
+quizzes, revisions, answer keys, grades, or schedules are rewritten. Existing material summaries
+with a historical ready status cannot flag a previously undetected body until source review, but
+worker inspection still excludes that text before generation.
+
+Validation includes the supplied garbled example, clinical symbols and multilingual text,
+reversible encodings, double encoding/idempotence, mixed readable/unreadable sources, no-provider
+all-unreadable failures, unchanged stored rows, and owner isolation. Browser checks use real
+owned uploads/source pages plus a synthetic saved attempt to verify builder blocking, locators,
+keyboard disclosures, hidden corruption, repaired display, long titles, axe, and responsive layout.
+Full local and hosted check counts are recorded in the PR.
+
+Rollback reverts the inspector and presentation/generation integrations. No migration or paid
+regeneration is required. Raw source text and originals remain available; reverting newly stored
+unreadable statuses, if desired, requires deliberate source review rather than automatic rewriting.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
 - Add the source-grounded paired medication question format through generation, grading,
   editing, publication, and completed review.
-- Improve reference excerpts and extracted text quality.
 - Resolve avatar PR #21 against current main and move the working account menu to the sidebar.
 
 Issue #52 remains open until all of its requirements and acceptance checks pass.

@@ -1,3 +1,4 @@
+import { prepareGenerationSources } from './quiz-context';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { IDatabaseQuery } from './database-query';
@@ -50,7 +51,7 @@ export async function loadGenerationSources(database: IDatabaseQuery,
     })),
   })).safeParse(sources);
   if (!materials.success) throw new SourceReadError('The saved source text could not be read.');
-  const rows = materials.data;
+  const rows = prepareGenerationSources(materials.data);
   if (characters > MAX_EXTRACTED_TEXT) {
     throw new SourceReadError('Select fewer sources or shorter excerpts for one quiz.');
   }
@@ -59,7 +60,7 @@ export async function loadGenerationSources(database: IDatabaseQuery,
   }
 
   if (!rows.some(source => source.sections.some(section => section.body?.trim()))) {
-    throw new SourceReadError('Select at least one source with extracted text.');
+    throw new SourceReadError('Select at least one source with readable extracted text. Review flagged sections or add a transcript.');
   }
   return rows;
 }

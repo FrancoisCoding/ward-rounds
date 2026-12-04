@@ -1,5 +1,7 @@
 'use client';
 
+import { hasReadableSourceText } from '@/lib/study-contract';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/app/components/ui/button';
@@ -70,9 +72,9 @@ export function SelectedMaterials({ setId, isDisabled = false }: ISelectedMateri
                 />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {source.title}
-                  {!source.study_source_sections.some((section) => section.has_text) && (
+                  {!source.study_source_sections.some(hasReadableSourceText) && (
                     <span className="block text-xs text-muted-foreground">
-                      No extracted text; add notes to include this material.
+                      No readable extracted text; add notes to include this material.
                     </span>
                   )}
                 </span>

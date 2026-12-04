@@ -1,5 +1,7 @@
 'use client';
 
+import { hasReadableSourceText } from '@/lib/study-contract';
+
 import {
   useIsMutating,
   useMutation,
@@ -85,7 +87,7 @@ export function useStudyMaterials(setId?: string) {
   });
   const selected = sources.data?.study_sources.filter((source) => source.is_selected) ?? [];
   const selectedTextCount = selected.filter((source) =>
-    source.study_source_sections.some((section) => section.has_text),
+    source.study_source_sections.some(hasReadableSourceText),
   ).length;
   const canGenerate =
     Boolean(sources.data) &&

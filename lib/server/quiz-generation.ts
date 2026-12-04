@@ -4,7 +4,7 @@ import {
   type IAdaptiveQuizContext, type IGeneratedQuiz, type IQuizCitation, type IQuizQuestion,
   type TDifficulty,
 } from '../quiz-contract';
-import { batchQuizSources, quizQuestionTargets } from './quiz-context';
+import { batchQuizSources, prepareGenerationSources, quizQuestionTargets } from './quiz-context';
 
 const title = z.string().trim().min(1).max(180);
 const paragraph = z.string().trim().min(1).max(2400);
@@ -421,6 +421,7 @@ async function generateQuizBatch(options: IGenerationOptions, target: number, is
 }
 
 export async function generateQuiz(options: IGenerationOptions): Promise<IGeneratedQuiz> {
+  options = { ...options, sources: prepareGenerationSources(options.sources) };
   const { sources, model } = options;
   if (!/^[a-zA-Z0-9._-]{1,80}$/.test(model)) throw new Error('Invalid Gemini model name.');
   const batches = batchQuizSources(sources);
@@ -524,7 +525,7 @@ export async function generateQuiz(options: IGenerationOptions): Promise<IGenera
   }
   const unreadable = sources.reduce((count, source) =>
     count + source.sections.filter(section => !section.body?.trim()).length, 0);
-  if (unreadable > 0) notes.add('Sections without extracted text were skipped.');
+  if (unreadable > 0) notes.add('Sections without reliable extracted text were skipped. Review the original or add a transcript.');
   const included = new Set(published.map(item => item.format));
   if (!included.has('cloze')) notes.add('No dropdown-cloze items could be verified.');
   if (!included.has('bow_tie')) notes.add('No bow-tie items could be verified.');
@@ -543,7 +544,12 @@ export async function generateQuiz(options: IGenerationOptions): Promise<IGenera
       return { ...objective, questionIds,
         status: objective.status === 'covered' && !questionIds.length ? 'gap' : objective.status };
     }),
-    sourceIssues: completed.flatMap(batch => batch.sourceIssues),
+    sourceIssues: [...completed.flatMap(batch => batch.sourceIssues),
+      ...sources.flatMap(source => source.sections.filter(section => section.status === 'unreadable')
+        .map(section => ({ citation: { sourceId: source.id, sourceTitle: source.title,
+          position: section.position, label: section.label, evidence: '' },
+          detail: 'Text needs review. This section was excluded from generation; check the original or add a transcript.',
+        })))],
     supplemental: completed.flatMap(batch => batch.supplemental),
     ...(notes.size > 0 ? { coverageNotes: [...notes] } : {}),
   };
