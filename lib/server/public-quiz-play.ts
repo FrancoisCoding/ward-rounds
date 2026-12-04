@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { completedAnswerReview } from '../answer-review';
 import { z } from 'zod';
 import { generatedQuizSchema, type IGeneratedQuiz } from '../quiz-contract';
 import { orderQuizChoices } from './quiz-choice-order';
@@ -48,6 +49,8 @@ function presentRun(run: IRun): IAttemptView {
         item.caseStudy?.id === question.caseStudy?.id && item.caseStudy?.update
           ? [item.caseStudy?.update] : []) : undefined, choices =>
         orderQuizChoices(run.id, question, choices)),
+    completedReview: run.completed_at ? completedAnswerReview(quiz.questions, answers, quiz.formatVersion)
+      .map(item => ({ ...item, feedback: { ...item.feedback, citations: [] } })) : undefined,
     partialCredit: run.completed_at ? partialCreditForWard(quiz.questions, answers, quiz.formatVersion)
       : undefined,
     feedback: answer && isDisclosed ? {

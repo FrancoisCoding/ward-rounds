@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { parseClozePrompt } from './cloze-prompt';
-import { bowTieSchema, clozeSchema, difficulties, isGroupedQuestion, quizQuestionDetailsSchema, responseGroups,
+import { bowTieSchema, clozeSchema, difficulties, isGroupedQuestion, quizQuestionDetailsSchema, responseGroups, MAX_QUIZ_QUESTIONS,
   type IQuizQuestion } from './quiz-contract';
 
 export const WARD_PASS_SCORE = 80;
@@ -189,6 +189,13 @@ export const answerFeedbackSchema = savedAnswerSchema.extend({
   breakdown: answerBreakdownSchema.optional(),
 });
 
+export const completedReviewItemSchema = z.object({
+  position: z.number().int().positive(),
+  question: attemptQuestionSchema,
+  feedback: answerFeedbackSchema,
+});
+export type TCompletedReviewItem = z.infer<typeof completedReviewItemSchema>;
+
 export const attemptViewSchema = z.object({
   id: z.string(),
   quizId: z.string(),
@@ -210,6 +217,7 @@ export const attemptViewSchema = z.object({
   comparison: comparisonSchema.optional(),
   correctStreak: z.number().int().nonnegative().optional(),
   partialCredit: partialCreditSchema.optional(),
+  completedReview: z.array(completedReviewItemSchema).max(MAX_QUIZ_QUESTIONS).optional(),
   question: attemptQuestionSchema,
   submittedAnswer: z.object({
     choiceIds: z.array(z.string()), response: z.string(), elapsedMs: z.number().nullable(),

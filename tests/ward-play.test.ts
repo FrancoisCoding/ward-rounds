@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { testDatabase } from './database-adapter';
 import { sampleQuestions } from '../app/sample/questions';
+import type { IAttemptView } from '../lib/ward-contract';
 import type { IGeneratedQuiz, IQuizQuestion } from '../lib/quiz-contract';
 import {
   changeAttempt, getAttempt, getWardMap, getWardScoreboard, startWard,
@@ -95,6 +96,7 @@ test('integrated cases withhold private and public marks until all stages are sa
       assert.equal(view.accuracyPoints, 0);
       assert.equal(view.correctStreak, 0);
       assert.equal(view.caseReview, undefined);
+      assert.equal(view.completedReview, undefined);
       assert.ok(view.submittedAnswer);
       assert.doesNotMatch(JSON.stringify(view), /correctChoiceIds|rationale|"score":100|Update 3/);
       assert.equal((await getAttempt(server, owner, id)).feedback, null);
@@ -458,6 +460,9 @@ test('public play pins revisions, grades once, resumes privately, and stops on w
     const completed = await publicQuizPlay(transactional, player, { type: 'read' });
     assert.ok(completed?.completedAt);
     assert.equal(completed.score, 100);
+    assert.equal(completed.completedReview?.length, quiz.questions.length);
+    assert.ok(completed.completedReview?.every(item => item.feedback.citations.length === 0));
+    assert.doesNotMatch(JSON.stringify(completed.completedReview), new RegExp(sourceId+'|Lecture notes'));
 
     const newRun = await publicQuizPlay(transactional, { ...player, owner, actorHash: 'account' },
       { type: 'start', timed: true });
@@ -1253,6 +1258,9 @@ test('allows a completed self-review ward to advance without an accuracy score',
   });
   assert.ok(result.completedAt);
   assert.equal(result.score, null);
+  assert.equal(result.completedReview?.length, 2);
+  assert.ok(result.completedReview?.every(item => item.feedback.isReview));
+  assert.equal(result.completedReview?.[0].feedback.response, 'Explain the symptom.');
   assert.equal((await getWardMap(server, owner, quizId)).wards[2].isUnlocked, true);
   assert.ok(await startWard(server, owner, quizId, 2, true));
 });
@@ -1279,6 +1287,9 @@ test('keeps awarded rubric grades and ward clocks for older active attempts', as
     { action: 'advance', questionId: 'question-6' });
   assert.equal(completed.score, 60);
   assert.equal(completed.totalPoints, null);
+  assert.equal(completed.completedReview?.[0].feedback.score, 60);
+  assert.equal(completed.completedReview?.[0].feedback.previousGrade?.[0].earned, 60);
+  assert.equal(completed.completedReview?.[0].feedback.isReview, false);
 });
 
 
@@ -1519,4 +1530,47 @@ test('overview resumes the exact unfinished ward without exposing marks or mutat
   await database.query('INSERT INTO study_sets(id,owner_id,title) VALUES($1,$2,$3)', [other, owner, 'Other']);
   const empty = await readStudyOverview(server, owner, other);
   assert.deepEqual(empty, { hasMaterials: false, resume: null, dueDecks: [], readyQuiz: null, recent: [] });
+});
+
+
+test('completed review includes all five saved answers, respects ownership, and preserves the pinned revision', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  await database.query(`INSERT INTO study_sources(id,study_set_id,owner_id,title,kind)
+    VALUES($1,$2,$3,'Current course notes','text')`, [sourceId,studySet,owner]);
+  const id = await startWard(server, owner, quizId, 0, false);
+  const questions = quiz.questions.slice(0, 5);
+  assert.equal((await getAttempt(server, owner, id)).completedReview, undefined);
+  let completed: IAttemptView | undefined;
+  for (const [position, question] of questions.entries()) {
+    const submitted = await changeAttempt(server, owner, id, { action: 'answer',
+      questionId: question.id, choiceIds: position === 1 ? ['choice-1'] : question.correctChoiceIds,
+      response: '' });
+    assert.equal(submitted.completedReview, undefined);
+    completed = await changeAttempt(server, owner, id, { action: 'advance', questionId: question.id });
+  }
+  assert.ok(completed?.completedAt);
+  assert.equal(completed.score, 80);
+  assert.equal(completed.completedReview?.length, 5);
+  assert.equal(completed.partialCredit?.length, 1);
+  assert.deepEqual(completed.completedReview?.map(item => item.position), [1,2,3,4,5]);
+  assert.deepEqual(completed.completedReview?.map(item => item.question.id), questions.map(item => item.id));
+  assert.deepEqual(completed.completedReview?.map(item => item.feedback.score), [100,0,100,100,100]);
+  assert.equal(completed.completedReview?.[0].feedback.rationale, base.rationale);
+  assert.equal(completed.completedReview?.[0].feedback.citations[0].sourceTitle, 'Current course notes');
+  const before = (await database.query('SELECT * FROM quiz_attempts WHERE id=$1', [id])).rows;
+  await saveQuizQuestion(server, { owner, setId: studySet, quizId, questionId: base.id, revision: 0 },
+    { ...questionEditFields(base), correctChoiceIds: ['choice-2'], rationale: 'Revised rationale for a new quiz revision.' });
+  await database.query('UPDATE study_sources SET title=$2 WHERE id=$1', [sourceId, 'Renamed course notes']);
+  const resumed = await getAttempt(server, owner, id);
+  assert.equal(resumed.score, 80);
+  assert.equal(resumed.completedReview?.[0].feedback.score, 100);
+  assert.deepEqual(resumed.completedReview?.[0].feedback.correctChoiceIds, ['choice-1']);
+  assert.equal(resumed.completedReview?.[0].feedback.rationale, base.rationale);
+  assert.equal(resumed.completedReview?.[0].feedback.citations[0].sourceTitle, 'Renamed course notes');
+  assert.deepEqual((await getAttempt(server, owner, id)).completedReview, resumed.completedReview);
+  assert.deepEqual((await database.query('SELECT * FROM quiz_attempts WHERE id=$1', [id])).rows, before);
+  await assert.rejects(getAttempt(server, stranger, id), { status: 404 });
+  await database.query('DELETE FROM study_sources WHERE id=$1', [sourceId]);
+  assert.equal((await getAttempt(server, owner, id)).completedReview?.[0].feedback.citations[0].sourceTitle, base.citations[0].sourceTitle);
 });

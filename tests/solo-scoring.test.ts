@@ -1,3 +1,4 @@
+import { completedAnswerReview } from '../lib/answer-review';
 import { publicPlayQuiz } from '../lib/public-play-quiz';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -120,4 +121,22 @@ test('public play retains structured question grading with fresh public identifi
     assert.deepEqual(question.citations, []);
   }
   assert.doesNotMatch(JSON.stringify(quiz), /Sample lesson|first-shift|"sourceId"/);
+});
+
+
+test('completed review covers every format and keeps saved outcomes without regrading or early case disclosure', () => {
+  const answers = sampleQuestions.map((question, index) => ({
+    questionId: question.id, choiceIds: question.correctChoiceIds, response: '', score: index === 0 ? 37 : 100,
+  }));
+  const before = JSON.stringify(answers);
+  const review = completedAnswerReview(sampleQuestions, answers, 2);
+  assert.equal(review.length, 5);
+  assert.deepEqual(review.map(item => item.question.format), sampleQuestions.map(item => item.format));
+  assert.equal(review[0].feedback.score, 37);
+  assert.equal(review[2].feedback.breakdown?.type, 'groups');
+  assert.equal(review[3].feedback.breakdown?.type, 'groups');
+  assert.equal(review[0].feedback.rationale, sampleQuestions[0].rationale);
+  assert.equal(JSON.stringify(answers), before);
+  assert.deepEqual(completedAnswerReview(sampleQuestions, [answers[2]], 2, { start: 2, count: 1 }), []);
+  assert.equal(completedAnswerReview(sampleQuestions, answers, 2, { start: 1, count: 2 }).length, 2);
 });

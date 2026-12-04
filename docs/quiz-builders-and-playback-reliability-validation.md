@@ -61,12 +61,41 @@ public play, motion, keyboard, axe, loading, timer, and disclosure regression ch
 Rollback can revert this run/question lifecycle separation and presentation cleanup without
 changing stored data. Final check counts and hosted validation are recorded in the PR.
 
+## Complete saved answer review
+
+Completed private wards, public quizzes, and the sample now list every available saved answer in
+question order, including correct answers. Expand a row to see the saved response, original key,
+rationale, study tip, and partial-credit detail. Private review keeps source links and rationale
+highlights; sample references remain plain text, and public review never exposes private sources.
+Patient charts and stage updates accompany linked case items.
+
+The additive completed-review response is available only after completion. It projects the pinned
+quiz revision and saved grades without regrading, starting clocks, or writing attempt data. Case
+disclosure is checked against the full quiz before selecting a ward range. Ungraded short responses
+remain self-review, and historical rubric grades retain their original details. Current source
+titles are resolved only for the owner, with the stored title retained after source deletion.
+
+Rows load annotation controls on first expansion and retain them after closing. Missing saved
+answers and older responses receive explicit availability messages; the legacy partial-credit
+subset is labeled **Items to revisit**, rather than presented as a complete review.
+
+Validation covers a five-question ward with only one legacy revisit item, all question formats,
+revision changes, reloads, unchanged database rows, ownership, public citation stripping, and
+unfinished case disclosure. Browser checks cover full sample/private/public review, restored
+public results, private highlights, keyboard play, axe, and phone/tablet/desktop layouts. Local
+validation passed 192 browser checks, 59 data tests, type and quality checks, production build,
+and the production dependency audit. Hosted checks are recorded in the implementation PR.
+
+Rollback removes the additive completed-review projection and result component without changing
+saved answers, grades, database schemas, or quiz revisions. Source excerpt quality remains a
+separate specification requirement.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
 - Add the source-grounded paired medication question format through generation, grading,
   editing, publication, and completed review.
-- Deliver complete revision-pinned answer review and improve reference excerpts/text quality.
+- Improve reference excerpts and extracted text quality.
 - Show one large Points total beside the question on desktop and above it on phones.
 - Resolve avatar PR #21 against current main and move the working account menu to the sidebar.
 

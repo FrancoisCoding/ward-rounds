@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { WardQuestion } from '@/app/components/ward-question';
 import { GameAudioProvider, useGameAudio, useGameRun } from '@/app/components/game-audio';
-import { PartialCredit } from '@/app/components/partial-credit';
+import { AnswerReview } from '@/app/components/answer-review';
 import { Button } from '@/app/components/ui/button';
 import { json, send } from '@/app/study/requests';
 import { QuizLeaderboard } from './quiz-leaderboard';
@@ -80,7 +80,8 @@ function PublicRound({ quizId, title }: { quizId: string; title: string }) {
                   <p>{attempt.accuracyPoints} accuracy points · {attempt.speedPoints} speed points</p>
                   <QuizImprovement accuracy={attempt.score} points={attempt.totalPoints}
                     comparison={attempt.comparison} />
-                  <PartialCredit items={attempt.partialCredit} />
+                  <AnswerReview items={attempt.completedReview} questionCount={attempt.questionCount}
+                    legacyItems={attempt.partialCredit} referenceMode="public" />
                 </>
               )}
               <label className="mb-3 flex min-h-11 items-center gap-2">
