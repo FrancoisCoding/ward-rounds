@@ -96,6 +96,11 @@ quizzes retain standalone items. Unsupported cases produce a source-coverage war
 fabricated stages. Legacy linked quizzes keep their saved feedback behavior. Partial credit contributes to
 accuracy, and fully correct timed answers can earn speed points. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
 
+Completed wards, public quizzes, and the sample list every available saved answer, including
+correct ones. Expand a question to review your response, its original answer key, rationale,
+study tip, and partial-credit detail. Private review includes source references and highlights.
+Saved grades stay unchanged after later quiz edits; ungraded short responses remain self-review.
+
 ## Saved scores and counts
 
 Saved accuracy, speed, and total points use NumberFlow, along with disclosed streaks, recall

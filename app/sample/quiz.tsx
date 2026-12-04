@@ -6,13 +6,13 @@ import { Trophy } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
 import { GameAudioProvider, useGameRun } from '@/app/components/game-audio';
-import { PartialCredit } from '@/app/components/partial-credit';
+import { AnswerReview } from '@/app/components/answer-review';
+import { completedAnswerReview } from '@/lib/answer-review';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { gradeWardAnswer } from '@/lib/solo-scoring';
 import {
   explainWardAnswer,
-  partialCreditForWard,
   presentWardQuestion,
   type IAttemptView,
 } from '@/lib/ward-contract';
@@ -47,7 +47,8 @@ function SampleRound() {
             Ward results
           </h2>
           <p>{Math.round((accuracyPoints / count) * 100) / 100}% accuracy</p>
-          <PartialCredit items={partialCreditForWard(sampleQuestions, answers, 2)} />
+          <AnswerReview items={completedAnswerReview(sampleQuestions, savedAnswers, 2)}
+            questionCount={count} referenceMode="sample" />
           <Button
             className="min-h-11"
             onClick={() => {

@@ -18,7 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
 import { GameAudioProvider, useGameAudio, useGameRun } from '@/app/components/game-audio';
-import { PartialCredit } from '@/app/components/partial-credit';
+import { AnswerReview } from '@/app/components/answer-review';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
 import { QuizImprovement } from '@/app/components/quiz-completion';
 import { idResponse, json, send } from '@/app/study/requests';
@@ -326,7 +326,8 @@ function WardResults({ attempt, quizId }: {
         {attempt.score !== null && `${attempt.score}% accuracy · `}
         {passed ? 'Your progress is saved.' : `Reach ${WARD_PASS_SCORE}% to clear this ward.`}
       </p>
-      <PartialCredit items={attempt.partialCredit} />
+      <AnswerReview items={attempt.completedReview} questionCount={attempt.questionCount}
+        legacyItems={attempt.partialCredit} referenceMode="private" quizId={quizId} />
       <WardScoreboard attempt={attempt} />
       {attempt.score !== null && attempt.score < 100 && <ReplayActions quizId={quizId} />}
       <Button asChild className="min-h-11"><Link href={soloUrl(quizId)}>Return to ward map</Link></Button>

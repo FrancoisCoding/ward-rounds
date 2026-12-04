@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import type { IAttemptView } from '../lib/ward-contract';
+import type { IAttemptView, TCompletedReviewItem } from '../lib/ward-contract';
 
 const quizId = '20000000-0000-4000-8000-000000000001';
 const attemptId = '20000000-0000-4000-8000-000000000002';
@@ -10,6 +10,7 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() => localStorage.setItem('ward-rounds-motion-v1', 'full'));
     let hasStarted = false;
+    const reviewItems: TCompletedReviewItem[] = [];
     const attempt: IAttemptView = {
       id: attemptId, quizId, wardIndex: 0, isPreviousLayout: false,
       title: 'Assessment', cursor: 0, questionCount: 2,
@@ -71,6 +72,8 @@ test('counts up, resumes the score after reload, and shows recent attempts',
             citations: [{ sourceId: quizId, sourceTitle: 'Lecture notes', position: 1,
               label: 'Notes', evidence: 'Assess the change from baseline.' }],
           };
+          reviewItems.push({ position: attempt.cursor + 1, question: attempt.question,
+            feedback: attempt.feedback });
           attempt.accuracyPoints += 100;
           attempt.speedPoints += 60;
           attempt.totalPoints = attempt.accuracyPoints + attempt.speedPoints;
@@ -79,6 +82,7 @@ test('counts up, resumes the score after reload, and shows recent attempts',
           attempt.question = { ...attempt.question, id: 'question-2', prompt: 'What changed?' };
           attempt.feedback = null;
         } else {
+          attempt.completedReview = reviewItems;
           attempt.score = 100;
           attempt.completedAt = new Date().toISOString();
         }
@@ -191,6 +195,16 @@ test('counts up, resumes the score after reload, and shows recent attempts',
     await page.getByRole('button', { name: 'See results' }).click();
     await expect(page.getByRole('heading', { name: 'Ward cleared' })).toBeFocused();
     await expect(page.getByText('Personal best · 320 points')).toBeVisible();
+    const review = page.getByRole('region', { name: 'Answer review' });
+    await expect(review).toContainText('2 of 2 questions available');
+    await expect(review.locator('summary')).toHaveCount(2);
+    await review.locator('summary').first().click();
+    await expect(review.getByText('Correct answer', { exact: true })).toBeVisible();
+    await expect(review.getByText('Lecture notes · Notes')).toBeVisible();
+    await expect(review.locator('mark')).toHaveText('change from baseline');
+    const reviewAccessibility = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(reviewAccessibility.violations).toEqual([]);
     await expect(page.getByRole('row', { name: /This attempt 100% 320/ })).toBeVisible();
     await page.getByRole('button', { name: 'Older attempts' }).click();
     await expect(page.getByText('Accuracy only')).toBeVisible();

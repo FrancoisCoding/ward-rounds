@@ -79,6 +79,12 @@ test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Ward results' })).toBeVisible();
   await expect(page.getByText('76% accuracy', { exact: true })).toBeVisible();
   const review = page.getByRole('region', { name: 'Answer review' });
+  await expect(review).toContainText('5 of 5 questions available');
+  await expect(review.locator('summary')).toHaveCount(5);
+  await review.locator('summary').nth(1).click();
+  await expect(review.getByText('Your answer', { exact: true })).toBeVisible();
+  await expect(review.getByText('Study tip:', { exact: true })).toBeVisible();
+  await review.locator('summary').nth(1).click();
   await review.getByText(/Identify the priority concern/).click();
   await expect(review.getByText('0 of 1 earned')).toBeVisible();
   await expect(review.getByText('Routine fatigue', { exact: true })).toBeVisible();

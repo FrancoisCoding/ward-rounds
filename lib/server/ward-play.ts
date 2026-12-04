@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseQuery } from './database-query';
 import { z } from 'zod';
+import { completedAnswerReview } from '../answer-review';
 import { generatedQuizSchema, type IGeneratedQuiz, type IQuizQuestion,
   type TDifficulty } from '../quiz-contract';
 import {
@@ -318,9 +319,11 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
       choiceIds: answer.choiceIds, response: answer.response, elapsedMs: answer.elapsedMs ?? null,
     } : undefined,
     caseReview: completedCaseReview(quiz.questions, attempt.answers, question, quiz.formatVersion),
+    completedReview: attempt.completed_at ? completedAnswerReview(quiz.questions, attempt.answers,
+      quiz.formatVersion, { start: attempt.question_start, count: attempt.question_count }) : undefined,
     partialCredit: attempt.completed_at ? partialCreditForWard(
       quiz.questions.slice(attempt.question_start, attempt.question_start + attempt.question_count),
-      attempt.answers, quiz.formatVersion,
+      disclosedAnswers(quiz.questions, attempt.answers), quiz.formatVersion,
     ) : undefined,
     feedback: answer && isDisclosed ? {
       questionId: answer.questionId, choiceIds: answer.choiceIds, response: answer.response,
@@ -346,7 +349,8 @@ async function presentAttempt(database: TDatabase, owner: string, attempt: IAtte
   }
   const view = projectAttempt(attempt, quiz);
   const references = [...(view.feedback?.citations ?? []),
-    ...(view.caseReview?.flatMap((item) => item.feedback.citations) ?? [])];
+    ...(view.caseReview?.flatMap((item) => item.feedback.citations) ?? []),
+    ...(view.completedReview?.flatMap((item) => item.feedback.citations) ?? [])];
   const sourceIds = [...new Set(references.map(citation => citation.sourceId))]
     .filter(id => citationSourceId.safeParse(id).success);
   if (!sourceIds.length) return view;
@@ -364,6 +368,11 @@ async function presentAttempt(database: TDatabase, owner: string, attempt: IAtte
         sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
       })),
     } : null,
+    completedReview: view.completedReview?.map(item => ({ ...item, feedback: {
+      ...item.feedback, citations: item.feedback.citations.map(citation => ({
+        ...citation, sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
+      })),
+    } })),
     caseReview: view.caseReview?.map((item) => ({ ...item, feedback: {
       ...item.feedback, citations: item.feedback.citations.map((citation) => ({
         ...citation, sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
