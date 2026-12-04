@@ -57,3 +57,13 @@ derived only from disclosed saved outcomes. It grants no additional points.
 
 **Explanation sequence** emphasizes authored context, a saved decision, and its source-backed
 rationale. Replaying the sequence changes presentation without creating another answer or reward.
+
+
+**Selected materials** are the owned sources currently chosen for a study set's next generation
+request. A running job keeps the sources captured when it was submitted.
+
+**Medication question** is a source-grounded paired item asking for one medication category and
+one treatment indication. Each answer group earns half of the item's accuracy credit.
+
+**Complete answer review** lists every answered item in a completed ward/run using its saved
+responses, grades, and pinned question revision, including fully correct answers.
