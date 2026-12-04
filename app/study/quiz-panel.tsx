@@ -19,6 +19,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/app/components/ui/alert-dialog';
+import { SelectedMaterials } from './selected-materials';
+import { useStudyMaterials } from './use-study-materials';
 import { QuizTask, type TQuizTaskAction } from './quiz-task';
 import { idResponse, json, send } from './requests';
 
@@ -32,15 +34,8 @@ function isActive(job: IQuizJob) {
   return job.status === 'queued' || job.status === 'processing';
 }
 
-export default function QuizPanel({
-  setId,
-  selectedCount,
-  selectedTextCount,
-}: {
-  setId: string;
-  selectedCount: number;
-  selectedTextCount: number;
-}) {
+export default function QuizPanel({ setId }: { setId: string }) {
+  const materials = useStudyMaterials(setId);
   const [difficulty, setDifficulty] = useState<TDifficulty>('easy');
   const requestId = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -60,6 +55,7 @@ export default function QuizPanel({
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 3500 : false),
   });
   const generate = useMutation({
+    mutationKey: ['study-generation', setId],
     mutationFn: (requestId: string) =>
       send(endpoint, idResponse, json('POST', { difficulty, requestId })),
     onSuccess: () => {
@@ -89,8 +85,7 @@ export default function QuizPanel({
   const isRetrying = manageQuiz.isPending && manageQuiz.variables?.action === 'retry';
   const isGenerating = generate.isPending || isRetrying || Boolean(activeJob && !recoveryError);
   const canGenerate =
-    selectedTextCount > 0 &&
-    selectedCount <= 24 &&
+    materials.canGenerate &&
     !generate.isPending &&
     !activeJob &&
     !manageQuiz.isPending;
@@ -172,6 +167,7 @@ export default function QuizPanel({
           </div>
         </CardHeader>
         <CardContent className="grid gap-3 px-4 sm:px-6">
+          <SelectedMaterials setId={setId} isDisabled={generate.isPending} />
           <form
             className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
             onSubmit={(event) => {
@@ -216,11 +212,6 @@ export default function QuizPanel({
                 ? 'Quiz queued. You can come back later.'
                 : 'Generating your quiz…'}
             </div>
-          )}
-          {(selectedTextCount === 0 || selectedCount > 24) && (
-            <p className="m-0 text-sm text-muted-foreground">
-              Select up to 24 sources, including at least one with extracted text.
-            </p>
           )}
           {generate.error && (
             <p role="alert" className="text-sm text-destructive">

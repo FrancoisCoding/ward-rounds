@@ -12,7 +12,9 @@ import { Badge } from '@/app/components/ui/badge';
 import { json, send } from '@/app/study/requests';
 import { activityListSchema } from '@/lib/study-activity-views';
 import { cardKinds, type TActivityAction } from '@/lib/study-activities';
-import { setDetailsSchema } from '@/lib/study-contract';
+import { SelectedMaterials } from '@/app/study/selected-materials';
+import { useStudyMaterials } from '@/app/study/use-study-materials';
+import { studyUrl } from '@/lib/study-navigation';
 
 /** Generate source-based activities and manage their private generation lifecycle. */
 export function ActivityLibrary({
@@ -41,12 +43,10 @@ export function ActivityLibrary({
         ? 2000
         : false,
   });
-  const sources = useQuery({
-    queryKey: ['activity-sources', setId],
-    queryFn: () => send('/api/study-sets/' + setId, setDetailsSchema),
-  });
-  const selected = sources.data?.study_sources.filter((source) => source.is_selected).length ?? 0;
+  const materials = useStudyMaterials(setId);
+  const sources = materials.sources;
   const generate = useMutation({
+    mutationKey: ['study-generation', setId],
     mutationFn: () => {
       const key = JSON.stringify({ kind, difficulty, variants });
       if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
@@ -77,7 +77,7 @@ export function ActivityLibrary({
       client.invalidateQueries({ queryKey: ['study-activities', setId] });
     },
   });
-  const error = generate.error ?? manage.error ?? list.error ?? sources.error;
+  const error = generate.error ?? manage.error ?? list.error;
   return (
     <div className="grid gap-5">
       <header>
@@ -91,7 +91,7 @@ export function ActivityLibrary({
       </header>
       <nav aria-label="Study activities" className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
-          <Link href={'/study?setId=' + setId}>Quizzes</Link>
+          <Link href={studyUrl('quizzes', setId)}>Quizzes</Link>
         </Button>
         {(['scenario', 'vocabulary'] as const).map((value) => (
           <Button
@@ -114,9 +114,7 @@ export function ActivityLibrary({
             <h2 className="m-0 text-xl">Build vocabulary cards</h2>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <p className="m-0 text-sm text-muted-foreground">
-              {selected} selected materials. Change your selection in the study library.
-            </p>
+            <SelectedMaterials setId={setId} isDisabled={generate.isPending} />
             {
               <fieldset className="flex flex-wrap gap-4">
                 <legend className="mb-2 text-sm font-semibold">Card types</legend>
@@ -145,9 +143,9 @@ export function ActivityLibrary({
             <Button
               className="min-h-11 justify-self-start"
               disabled={
-                generate.isPending || !selected || (kind === 'vocabulary' && !variants.length)
+                generate.isPending || !materials.canGenerate || (kind === 'vocabulary' && !variants.length)
               }
-              onClick={() => generate.mutate()}
+              onClick={() => { if (materials.canGenerate) generate.mutate(); }}
             >
               {generate.isPending && (
                 <LoaderCircle

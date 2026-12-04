@@ -24,10 +24,10 @@ import { Textarea } from '@/app/components/ui/textarea';
 import {
   MAX_NOTE_LENGTH,
   MAX_SOURCE_TITLE_LENGTH,
-  sourceSelectionSchema,
   sourceUploadTicketSchema,
   type IStudySource,
 } from '@/lib/study-contract';
+import { useStudyMaterials } from './use-study-materials';
 import { FileUploadField } from './file-upload-field';
 import { uploadChunks } from './chunked-upload';
 import { idResponse, json, send } from './requests';
@@ -47,17 +47,10 @@ function SourceList({ detail, onReplace }: {
 }) {
   const [renameId, setRenameId] = useState<string | null>(null);
   const renameTrigger = useRef<HTMLButtonElement>(null);
-  const client = useQueryClient();
-  const selection = useMutation({
-    mutationFn: (source: IStudySource) => send(`/api/study-sets/${detail.id}`, sourceSelectionSchema, json('PATCH', {
-      id: source.id,
-      is_selected: !source.is_selected,
-    })),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['study-set', detail.id] }),
-  });
-  const pendingSource = selection.isPending ? selection.variables : undefined;
+  const materials = useStudyMaterials(detail.id);
+  const pendingSource = materials.pendingSelection;
   const sources = detail.study_sources.map(source => source.id === pendingSource?.id
-    ? { ...source, is_selected: !pendingSource.is_selected }
+    ? { ...source, is_selected: pendingSource.is_selected }
     : source);
   const count = sources.filter(source => source.is_selected).length;
   const requiresReview = detail.study_sources.some(source =>
@@ -82,7 +75,8 @@ function SourceList({ detail, onReplace }: {
           to include it in a quiz.
         </p>
       )}
-      <ErrorMessage error={selection.error} />
+      <ErrorMessage error={materials.selectionError} />
+      {materials.selectionError && <Button variant="outline" onClick={materials.handleRetrySelection}>Retry selection</Button>}
       {sources.length > 0 && <ul className="m-0 grid list-none divide-y divide-border p-0">
         {sources.map(source => {
           const { Icon, label, tone } = sourceTypes[source.kind];
@@ -92,10 +86,10 @@ function SourceList({ detail, onReplace }: {
             <div className="flex items-start justify-between gap-2">
               <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2">
                 <input type="checkbox" checked={source.is_selected}
-                  aria-disabled={selection.isPending}
+                  disabled={materials.isSelectionPending || materials.isGenerationSubmitting}
                   className="size-4 shrink-0 accent-ward-teal"
                   onChange={() => {
-                    if (!selection.isPending) selection.mutate(source);
+                    if (!materials.isSelectionPending) materials.handleSelection(source.id, !source.is_selected);
                   }} />
                 <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}>
                   <Icon aria-hidden="true" className="size-[18px]" />

@@ -11,6 +11,7 @@ interface IActionDialogProps {
   trigger: string;
   children: ReactNode;
   isOpen: boolean;
+  closeLabel?: string;
   onOpenChange: (isOpen: boolean) => void;
 }
 
@@ -21,6 +22,7 @@ export function ActionDialog({
   trigger,
   children,
   isOpen,
+  closeLabel = 'Close deck options',
   onOpenChange,
 }: IActionDialogProps) {
   return (
@@ -44,7 +46,7 @@ export function ActionDialog({
             </div>
             <DialogPrimitive.Close
               render={<Button variant="ghost" size="icon" className="size-11 shrink-0" />}
-              aria-label="Close deck options"
+              aria-label={closeLabel}
             >
               <X aria-hidden="true" />
             </DialogPrimitive.Close>
