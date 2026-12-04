@@ -1,3 +1,4 @@
+import { accountSession } from '@/lib/server/account-session';
 import { type ReactNode } from 'react';
 import { readPageSession } from '@/lib/server/page-session';
 import { ApplicationShell } from '@/app/components/application-shell';
@@ -11,7 +12,10 @@ export default async function StudyLayout({ children }: { children: ReactNode })
   return (
     <StudyProvider key={user?.id ?? 'signed-out'}>
       {user?.email ? (
-        <ApplicationShell email={user.email} isModerator={moderator?.data === true}>
+        <ApplicationShell
+          account={{ ...accountSession(user, Boolean(supabase)), email: user.email }}
+          isModerator={moderator?.data === true}
+        >
           {children}
         </ApplicationShell>
       ) : (

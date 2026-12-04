@@ -10,7 +10,6 @@ import {
   Layers3,
   LayoutDashboard,
   LineChart,
-  LogOut,
   Plus,
   ShieldCheck,
   X,
@@ -19,6 +18,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
+import type { IAccountSession } from '@/lib/account-profile';
+import { PfpDropdown } from './pfp';
 import { studySetSchema } from '@/lib/study-contract';
 import { studyUrl, studyViewSchema, type TStudyView } from '@/lib/study-navigation';
 import { copyrightOwner, trustPages } from '@/lib/trust-content';
@@ -80,17 +81,18 @@ export function StudyScope({ setId, view }: IStudyScope) {
 
 interface IApplicationShellProps {
   children: ReactNode;
-  email: string;
+  account: IAccountSession & { email: string };
   isModerator: boolean;
 }
 
 function CourseNavigation({
-  email,
+  account,
   isModerator,
   scope,
 }: Omit<IApplicationShellProps, 'children'> & {
   scope: IStudyScope | null;
 }) {
+  const { email } = account;
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
@@ -248,7 +250,7 @@ function CourseNavigation({
           </Button>
         </div>
       </SidebarContent>
-      <SidebarFooter className="gap-2 border-t border-border p-3">
+      <SidebarFooter className="gap-2 border-t border-border p-3 group-data-[collapsible=icon]:px-2">
         {isModerator && (
           <Button variant="ghost" asChild className="application-context justify-start">
             <Link href="/moderation">
@@ -257,17 +259,8 @@ function CourseNavigation({
             </Link>
           </Button>
         )}
-        <Button
-          variant="ghost"
-          className="justify-start"
-          disabled={signOut.isPending}
-          onClick={() => signOut.mutate()}
-        >
-          <LogOut aria-hidden="true" />
-          <span className="application-context">
-            {signOut.isPending ? 'Signing out…' : 'Sign out'}
-          </span>
-        </Button>
+        <PfpDropdown account={account} isSigningOut={signOut.isPending}
+          onSignOut={() => signOut.mutate()} />
         {signOut.error && (
           <p role="alert" className="text-xs text-destructive">
             {signOut.error.message}
@@ -279,7 +272,7 @@ function CourseNavigation({
 }
 
 /** Keep study navigation and private query data within one verified account layout. */
-export function ApplicationShell({ children, email, isModerator }: IApplicationShellProps) {
+export function ApplicationShell({ children, account, isModerator }: IApplicationShellProps) {
   const [scope, setScope] = useState<IStudyScope | null>(null);
   const pathname = usePathname();
   const params = useSearchParams();
@@ -291,7 +284,7 @@ export function ApplicationShell({ children, email, isModerator }: IApplicationS
     <StudyNavigation.Provider value={{ setScope }}>
       <TooltipProvider>
         <SidebarProvider data-application-shell>
-          <CourseNavigation email={email} isModerator={isModerator} scope={scope} />
+          <CourseNavigation account={account} isModerator={isModerator} scope={scope} />
           <div className="flex min-w-0 flex-1 flex-col">
             <header className="application-header">
               <div className="flex items-center gap-3">

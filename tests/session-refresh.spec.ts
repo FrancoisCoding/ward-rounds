@@ -45,7 +45,11 @@ for (const isRevoked of [false, true]) {
         }),
       ).toBeVisible();
       const persisted = (await page.context().cookies()).find((item) => item.name === cookie.name);
-      if (isRevoked) expect(persisted).toBeUndefined();
+      if (isRevoked) {
+        expect(persisted).toBeUndefined();
+        await expect(page.getByRole('button', { name: /^Account menu for /, includeHidden: true }))
+          .toHaveCount(0);
+      }
       else {
         expect(persisted?.httpOnly).toBe(true);
         expect(persisted?.value).not.toBe(expiredValue);

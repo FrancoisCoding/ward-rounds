@@ -1,3 +1,4 @@
+import { accountSession } from '@/lib/server/account-session';
 import type { ReactNode } from 'react';
 import { ApplicationShell } from '@/app/components/application-shell';
 import { SiteHeader } from '@/app/components/site-header';
@@ -17,7 +18,10 @@ export default async function DiscoveryLayout({ children }: { children: ReactNod
   const moderator = supabase ? await supabase.rpc('is_quiz_moderator') : null;
   return (
     <StudyProvider key={user.id}>
-      <ApplicationShell email={user.email} isModerator={moderator?.data === true}>
+      <ApplicationShell
+          account={{ ...accountSession(user, Boolean(supabase)), email: user.email }}
+          isModerator={moderator?.data === true}
+        >
         {children}
       </ApplicationShell>
     </StudyProvider>

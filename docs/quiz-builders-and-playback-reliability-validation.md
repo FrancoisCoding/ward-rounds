@@ -172,11 +172,36 @@ Rollback reverts the inspector and presentation/generation integrations. No migr
 regeneration is required. Raw source text and originals remain available; reverting newly stored
 unreadable statuses, if desired, requires deliberate source review rather than automatic rewriting.
 
+## Sidebar account menu and PR #21 reconciliation
+
+The existing contribution branch is merged with current main, preserving both contributor commits.
+Current shared primitives, design tokens, layouts, fonts, build configuration, and dependency
+versions are retained. The avatar wrappers use the existing Base UI package, and the contribution's
+menu is adapted to the current dropdown and sidebar primitives. No new production dependency or
+public-header account lookup is introduced.
+
+Authenticated Study and Discovery layouts project the existing validated account contract from
+verified server identity. The sidebar-bottom trigger shows a trusted Google image or the existing
+initials fallback, including failed or blocked image loads. Image requests retain no-referrer
+policy. A 44-pixel minimum target, accessible account name, native menu keyboard behavior, Escape,
+and return focus remain available in expanded/collapsed desktop navigation and the mobile drawer.
+
+The menu contains only working sign-out. It uses the existing session DELETE, query-cache cleanup,
+and layout refresh, with pending and retryable error feedback. The duplicate standalone sign-out
+button and nonfunctional Profile, Billing, and Settings entries are omitted. No profile editing,
+avatar uploads, settings screen, or billing work is included.
+
+Validation covers URL validation and initials, Google sign-in/image display, absent/failed/blocked
+images, no-referrer requests, signed-out/public-header absence, Study/Discovery consistency,
+collapsed/mobile sizing, keyboard focus, axe, screenshots, delayed and failed sign-out, retry,
+account switching, browser history, and revoked sessions. Full local/hosted counts are recorded
+in PR #21. Rollback reverts the sidebar integration and restores the standalone sign-out action;
+no database migration or stored-account change is required.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
 - Add the source-grounded paired medication question format through generation, grading,
   editing, publication, and completed review.
-- Resolve avatar PR #21 against current main and move the working account menu to the sidebar.
 
 Issue #52 remains open until all of its requirements and acceptance checks pass.

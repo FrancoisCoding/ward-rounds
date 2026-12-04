@@ -105,7 +105,8 @@ test('study destinations preserve the selected course, browser history, and priv
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Cardiac lecture', exact: true })).toHaveCount(0);
   await openNavigation(page);
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('button', { name: /^Account menu for / }).click();
+  await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in to Ward Rounds' })).toBeVisible();
   await page.getByLabel('Email').fill(`fresh-${randomUUID()}@example.test`);
   await page.getByLabel('Password').fill('student-test-password');

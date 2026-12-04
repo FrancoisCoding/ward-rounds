@@ -49,7 +49,7 @@
     "quality": "node scripts/check-quality.mjs",
     "start": "next start",
     "test": "playwright test",
-    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts tests/study-activities.test.ts",
+    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts tests/study-activities.test.ts tests/account-profile.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "worker": "tsx scripts/quiz-worker.ts"
   },

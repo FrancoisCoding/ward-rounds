@@ -154,6 +154,13 @@ async function handleRequest(request, response) {
     }
     return send(response, 200, account);
   }
+  if (url.pathname === '/test/account-metadata' && request.method === 'PUT') {
+    const input = JSON.parse(await body(request));
+    const account = accounts.get(input.email);
+    if (!account) return send(response, 404, { message: 'Account not found.' });
+    account.user.user_metadata = input.metadata;
+    return send(response, 200, null);
+  }
   if (url.pathname === '/test/moderator' && request.method === 'PUT') {
     const input = JSON.parse(await body(request));
     if (input.enabled) moderators.add(input.email);
