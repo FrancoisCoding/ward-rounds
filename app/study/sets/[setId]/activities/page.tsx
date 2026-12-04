@@ -1,0 +1,42 @@
+import Link from 'next/link';
+import { redirect, notFound } from 'next/navigation';
+import { z } from 'zod';
+import { createSupabase } from '@/lib/server/supabase';
+import { privateMetadata } from '@/app/site-metadata';
+import { ActivityLibrary } from './workspace';
+
+export const metadata = privateMetadata(
+  'Vocabulary and study history',
+  'Build source-grounded vocabulary and revisit earlier patient scenarios.',
+);
+
+/** Open the private study activity library for a selected course. */
+export default async function ActivitiesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ setId: string }>;
+  searchParams: Promise<{ kind?: string }>;
+}) {
+  const { setId } = await params;
+  const { kind } = await searchParams;
+  if (!z.uuid().safeParse(setId).success) notFound();
+  const supabase = await createSupabase();
+  if (!supabase || !(await supabase.auth.getUser()).data.user) redirect('/study');
+  return (
+    <>
+      <main
+        id="main"
+        className="mx-auto max-w-5xl wrap-anywhere px-4 py-8 sm:px-6 [&_[data-slot=button]]:min-h-11 [&_select]:min-h-11 [&_input:not([type=checkbox]):not([type=radio])]:min-h-11"
+      >
+        <Link href={'/study?setId=' + setId} className="toplink">
+          Back to study library
+        </Link>
+        <ActivityLibrary
+          setId={setId}
+          initialKind={kind === 'scenario' ? 'scenario' : 'vocabulary'}
+        />
+      </main>
+    </>
+  );
+}

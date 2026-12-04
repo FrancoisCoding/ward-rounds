@@ -35,7 +35,20 @@ export async function createStudyDatabase(includeQuiz = false, includeSavedPlay 
   if (includeQuiz) scripts.push('202611300009_retry_quiz_generation.sql');
   if (includeSavedPlay) scripts.push('202612010001_review_and_plan.sql');
   if (includeQuiz) scripts.push('202612010002_adaptive_rematches.sql');
-  scripts.push('202612010003_private_slide_diagrams.sql');
+  scripts.push('202612010003_private_slide_diagrams.sql', '202612010004_study_source_rename.sql');
+  if (includeQuiz) scripts.push('202612010005_quiz_revisions.sql');
+  if (includeSavedPlay) scripts.push('202612010006_pin_quiz_attempt_revisions.sql');
+  if (includeQuiz) scripts.push('202612010007_quiz_publications.sql', '202612010008_quiz_discovery.sql');
+  if (includeQuiz) scripts.push('202612010009_public_quiz_play.sql');
+  if (includeQuiz) scripts.push('202612010010_quiz_creator_metadata.sql');
+  if (includeQuiz) scripts.push('202612010011_public_quiz_likes.sql');
+  if (includeQuiz) scripts.push('202612010012_public_quiz_comments.sql');
+  if (includeQuiz) scripts.push('202612020001_public_leaderboards.sql');
+  if (includeQuiz) scripts.push('202612020002_featured_quizzes.sql');
+  if (includeQuiz) scripts.push('202612020003_quiz_moderation.sql');
+  if (includeQuiz) scripts.push('202612020004_study_activities.sql');
+  if (includeQuiz) scripts.push('202612030001_discovery_like_totals.sql');
+  if (includeSavedPlay) scripts.push('202612030002_progress_history_index.sql');
   for (const script of scripts) {
     await database.exec(await readFile(new URL(script, migrations), 'utf8'));
   }

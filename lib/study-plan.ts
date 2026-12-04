@@ -4,6 +4,7 @@ const studyProgressRowSchema = z.object({
   label: z.string(),
   practiced: z.number(),
   correct: z.number(),
+  partiallyCorrect: z.number().int().positive().optional(),
 });
 export type IStudyProgressRow = z.infer<typeof studyProgressRowSchema>;
 
@@ -11,6 +12,7 @@ const studyTaskSchema = z.object({
   title: z.string(),
   description: z.string(),
   quizId: z.string().nullable(),
+  activityId: z.string().optional(),
   date: z.string().nullable(),
 });
 export type IStudyTask = z.infer<typeof studyTaskSchema>;

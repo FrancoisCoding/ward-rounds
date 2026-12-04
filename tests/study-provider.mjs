@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const accounts = new Map();
+const moderators = new Set();
 const sets = new Map();
 const uploads = new Set();
 const uploadTickets = new Map();
@@ -9,6 +10,10 @@ const signatures = new Map();
 const resumableUploads = new Map();
 const storedFiles = new Map();
 const jobs = new Map();
+const publications = new Map();
+const quizLikes = new Map();
+const comments = new Map();
+const closedComments = new Set();
 const googleCodes = new Map();
 
 function send(response, status, body) {
@@ -29,7 +34,7 @@ function session(user) {
     .toString('base64url');
   return {
     access_token: `${header}.${payload}.test-signature`,
-    refresh_token: 'test-refresh-token',
+    refresh_token: 'test-refresh-token-' + user.id,
     token_type: 'bearer',
     expires_in: 3600,
     expires_at: expiresAt,
@@ -122,6 +127,15 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/auth/v1/token' && request.method === 'POST') {
     const input = JSON.parse(await body(request));
+    if (url.searchParams.get('grant_type') === 'refresh_token') {
+      const account = [...accounts.values()].find(item => item.refresh_token === input.refresh_token);
+      if (!account) return send(response, 400, {
+        code: 'refresh_token_not_found', message: 'Refresh token is invalid.',
+      });
+      const refreshed = session(account.user);
+      accounts.set(account.user.email, refreshed);
+      return send(response, 200, refreshed);
+    }
     const isGoogle = url.searchParams.get('grant_type') === 'pkce';
     if (isGoogle) {
       const challenge = googleCodes.get(input.auth_code);
@@ -140,11 +154,146 @@ async function handleRequest(request, response) {
     }
     return send(response, 200, account);
   }
+  if (url.pathname === '/test/account-metadata' && request.method === 'PUT') {
+    const input = JSON.parse(await body(request));
+    const account = accounts.get(input.email);
+    if (!account) return send(response, 404, { message: 'Account not found.' });
+    account.user.user_metadata = input.metadata;
+    return send(response, 200, null);
+  }
+  if (url.pathname === '/test/moderator' && request.method === 'PUT') {
+    const input = JSON.parse(await body(request));
+    if (input.enabled) moderators.add(input.email);
+    else moderators.delete(input.email);
+    return send(response, 200, null);
+  }
+  if (url.pathname === '/test/publication' && request.method === 'PUT') {
+    const input = JSON.parse(await body(request));
+    if (input.publication) publications.set(input.quizId, input.publication);
+    else publications.delete(input.quizId);
+    return send(response, 200, null);
+  }
+  if (url.pathname === '/rest/v1/rpc/read_featured_quizzes') {
+    const input = JSON.parse(await body(request));
+    const items = [...publications].filter(([, publication]) =>
+      input.window_days === 30 ? publication.monthPlayers > 0 : publication.weekPlayers > 0)
+      .map(([id, publication]) => ({ id, ...publication.listing,
+        players: input.window_days === 30 ? publication.monthPlayers : publication.weekPlayers,
+        likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0,
+        windowLikes: publication.recentLikes ?? 0,
+      })).sort((left, right) => right.players - left.players || right.windowLikes - left.windowLikes
+        || left.id.localeCompare(right.id)).slice(0, 6);
+    return send(response, 200, items);
+  }
+  if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
+    const input = JSON.parse(await body(request));
+    const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing,
+      likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0 }))
+      .filter(quiz => (!input.search_text || quiz.title.toLowerCase()
+        .includes(input.search_text.toLowerCase()))
+        && (!input.difficulty_filter || quiz.difficulty === input.difficulty_filter)
+        && (!input.topic_filter || quiz.topic.toLowerCase() === input.topic_filter.toLowerCase()));
+    const start = (input.page_number - 1) * 12;
+    return send(response, 200, { total: items.length, items: items.slice(start, start + 12) });
+  }
+  if (url.pathname === '/rest/v1/rpc/read_public_quiz') {
+    const input = JSON.parse(await body(request));
+    return send(response, 200, publications.get(input.target_quiz)?.listing ?? null);
+  }
+  if (url.pathname === '/rest/v1/rpc/read_quiz_comments') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const account = [...accounts.values()].find(value =>
+      request.headers.authorization === `Bearer ${value.access_token}`);
+    const enabled = !closedComments.has(input.target_quiz);
+    const rows = [...comments.values()].filter(comment => comment.quizId === input.target_quiz)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt)
+        || right.id.localeCompare(left.id))
+      .filter(comment => !input.before_time || comment.createdAt < input.before_time
+        || comment.createdAt === input.before_time && comment.id < input.before_id);
+    const items = rows.slice(0, 12).map(comment => ({
+      id: comment.id, body: comment.body, displayName: comment.displayName, version: comment.version,
+      createdAt: comment.createdAt, isEdited: comment.version > 0,
+      canEdit: comment.owner === account?.user.id, publicationRevision: 1,
+    }));
+    return send(response, 200, {
+      enabled, canPost: Boolean(account) && enabled, isSignedIn: Boolean(account),
+      canManage: Boolean(account && jobs.get(input.target_quiz)?.owner === account.user.id),
+      items, nextCursor: rows.length > 12
+        ? { id: items.at(-1).id, createdAt: items.at(-1).createdAt } : null,
+    });
+  }
+  if (url.pathname === '/rest/v1/rpc/read_public_leaderboard') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const account = [...accounts.values()].find(value =>
+      request.headers.authorization === `Bearer ${value.access_token}`);
+    return send(response, 200, {
+      entries: [], hasMore: false, sharedName: null, isSignedIn: Boolean(account),
+    });
+  }
+  if (url.pathname === '/rest/v1/rpc/read_quiz_likes') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const account = [...accounts.values()].find(value =>
+      request.headers.authorization === `Bearer ${value.access_token}`);
+    const likes = quizLikes.get(input.target_quiz) ?? new Set();
+    return send(response, 200, { count: likes.size, canLike: Boolean(account),
+      hasLiked: Boolean(account && likes.has(account.user.id)) });
+  }
   const account = [...accounts.values()].find(value =>
     request.headers.authorization === `Bearer ${value.access_token}`,
   );
   if (!account) return send(response, 401, { code: 'invalid_token', message: 'Sign in first.' });
+  if (url.pathname === '/rest/v1/rpc/is_quiz_moderator') {
+    return send(response, 200, moderators.has(account.user.email));
+  }
+  if (url.pathname.startsWith('/rest/v1/rpc/read_moderation_')
+    || url.pathname === '/rest/v1/rpc/resolve_quiz_report') {
+    return send(response, 403, { code: '42501', message: 'Moderator access required.' });
+  }
   const owner = account.user.id;
+  if (url.pathname === '/rest/v1/rpc/change_quiz_comment') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    if (['open', 'close'].includes(input.change_action)) {
+      if (jobs.get(input.target_quiz)?.owner !== owner) {
+        return send(response, 403, { code: '42501' });
+      }
+      if (input.change_action === 'close') closedComments.add(input.target_quiz);
+      else closedComments.delete(input.target_quiz);
+      return send(response, 200, null);
+    }
+    const saved = comments.get(input.comment_id);
+    if (saved && saved.owner !== owner) return send(response, 404, { code: 'P0002' });
+    if (input.change_action === 'delete') comments.delete(input.comment_id);
+    else if (closedComments.has(input.target_quiz)) {
+      return send(response, 409, { code: 'PT409', message: 'Comments are closed.' });
+    } else if (input.change_action === 'create') {
+      if (!saved) comments.set(input.comment_id, {
+        id: input.comment_id, quizId: input.target_quiz, owner, body: input.new_body,
+        displayName: input.new_display_name, version: 0, createdAt: new Date().toISOString(),
+      });
+    } else {
+      if (!saved) return send(response, 404, { code: 'P0002' });
+      if (saved.version !== input.expected_version) {
+        return send(response, 409, { code: 'PT409', message: 'Comment changed.' });
+      }
+      saved.body = input.new_body;
+      saved.displayName = input.new_display_name;
+      saved.version += 1;
+    }
+    return send(response, 200, null);
+  }
+  if (url.pathname === '/rest/v1/rpc/set_quiz_like') {
+    const input = JSON.parse(await body(request));
+    if (!publications.has(input.target_quiz)) return send(response, 404, { code: 'P0002' });
+    const likes = quizLikes.get(input.target_quiz) ?? new Set();
+    if (input.should_like) likes.add(owner);
+    else likes.delete(owner);
+    quizLikes.set(input.target_quiz, likes);
+    return send(response, 200, { count: likes.size, canLike: true, hasLiked: likes.has(owner) });
+  }
   if (url.pathname === '/auth/v1/user') return send(response, 200, account.user);
   if (url.pathname === '/auth/v1/logout') return send(response, 200, {});
   if (url.pathname === '/rest/v1/study_sets') {
@@ -235,6 +384,10 @@ async function handleRequest(request, response) {
     const source = entry?.owner === owner ? entry.sources.find(item => item.id === id) : null;
     if (!source) return send(response, 200, []);
     const update = JSON.parse(await body(request));
+    if (typeof update.title === 'string') {
+      source.title = update.title;
+      return send(response, 200, [{ id, title: source.title }]);
+    }
     source.is_selected = update.is_selected;
     return send(response, 200, [{ id, is_selected: source.is_selected }]);
   }
@@ -245,7 +398,8 @@ async function handleRequest(request, response) {
     const sources = candidates.filter(set => set.owner === owner)
       .flatMap(set => set.sources.filter(source => id ? source.id === id : source.is_selected));
     return send(response, 200, sources.map(source => ({
-      id: source.id, title: source.title, kind: source.kind, object_path: source.object_path,
+      id: source.id, study_set_id: candidates.find(set => set.sources.some(item => item.id === source.id))?.set.id,
+      title: source.title, kind: source.kind, object_path: source.object_path,
       study_source_sections: source.study_source_sections,
     })));
   }
@@ -288,6 +442,44 @@ async function handleRequest(request, response) {
     const job = jobs.get(id);
     return send(response, 200, job?.owner === owner && job.setId === setId ? [{ job_id: id }] : []);
   }
+  if (url.pathname === '/rest/v1/rpc/read_own_quiz_publication') {
+    const input = JSON.parse(await body(request));
+    const job = jobs.get(input.target_quiz);
+    const isOwner = job?.owner === owner && job.setId === input.target_set;
+    return send(response, 200, isOwner ? publications.get(job.id)?.status ?? null : null);
+  }
+  if (['/rest/v1/rpc/save_quiz_details', '/rest/v1/rpc/save_quiz_creator_details']
+    .includes(url.pathname)) {
+    const input = JSON.parse(await body(request));
+    const job = jobs.get(input.target_quiz);
+    if (job?.owner !== owner || job.setId !== input.target_set) {
+      return send(response, 404, { code: 'P0002' });
+    }
+    if ((job.revision ?? 0) !== input.expected_revision
+      || (input.expected_metadata_version != null
+        && (job.metadataVersion ?? 0) !== input.expected_metadata_version)) {
+      return send(response, 409, { code: 'PT409' });
+    }
+    const old = job.details ?? { title: 'Clinical cues practice', topic: '', tags: [] };
+    if (old.title !== input.new_title || old.topic !== input.new_topic
+      || JSON.stringify(old.tags) !== JSON.stringify(input.new_tags)) {
+      job.revision = (job.revision ?? 0) + 1;
+    }
+    job.metadataVersion = (job.metadataVersion ?? 0) + 1;
+    job.details = { ...job.details, title: input.new_title, description: input.new_description,
+      topic: input.new_topic, tags: input.new_tags,
+      ...(input.new_author != null ? { author: input.new_author } : {}) };
+    const publication = publications.get(job.id);
+    if (publication) {
+      publication.listing.description = input.new_description;
+      if (input.new_author) {
+        publication.listing.displayName = input.new_author;
+        publication.status.displayName = input.new_author;
+      }
+    }
+    return send(response, 200, { revision: job.revision ?? 0,
+      metadataVersion: job.metadataVersion });
+  }
   if (url.pathname === '/rest/v1/quiz_generation_jobs') {
     const setId = url.searchParams.get('study_set_id')?.slice(3);
     const id = url.searchParams.get('id')?.slice(3);
@@ -301,8 +493,8 @@ async function handleRequest(request, response) {
         id: job.id, difficulty: job.difficulty,
         status: job.status ?? (job.reads > 1 ? 'completed' : 'queued'),
         created_at: time, updated_at: time, error_message: null,
-        ...(id ? { quiz: {
-          title: 'Clinical cues practice', model: 'browser-test-fixture',
+        ...(id ? { current_revision: job.revision ?? 0, metadata_version: job.metadataVersion ?? 0, quiz: {
+          title: 'Clinical cues practice', model: 'browser-test-fixture', ...job.details,
           objectives: [{ title: 'Recognize changes', status: 'covered',
             detail: 'Reviews changes from baseline.', questionIds: ['question-1'] }],
           sourceIssues: [],
@@ -314,7 +506,8 @@ async function handleRequest(request, response) {
             rubric: [], topic: 'Clinical cues', skill: 'Assessment',
             rationale: 'Compare the finding with the previous assessment.',
             tip: 'Find what changed.',
-            citations: [{ sourceId: setId, sourceTitle: 'Lecture objectives',
+            citations: [{ sourceId: sets.get(setId)?.sources[0]?.id ?? setId,
+              sourceTitle: 'Lecture objectives',
               position: 1, label: 'Notes', evidence: 'Compare findings with baseline.' }],
           }],
         } } : {}),

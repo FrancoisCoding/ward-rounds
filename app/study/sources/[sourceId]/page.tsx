@@ -1,8 +1,10 @@
+import { inspectSourceText } from '@/lib/source-text';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
-import { SiteHeader } from '@/app/components/site-header';
+import { StudyScope } from '@/app/components/application-shell';
+import { studyUrl } from '@/lib/study-navigation';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { createSupabase } from '@/lib/server/supabase';
@@ -10,7 +12,10 @@ import { STUDY_MATERIALS_BUCKET } from '@/lib/study-contract';
 
 import { SlideDiagrams } from './slide-diagrams';
 
-export const metadata = { title: 'Source review | Ward Rounds', robots: { index: false } };
+import { privateMetadata } from '@/app/site-metadata';
+
+export const metadata = privateMetadata('Source review',
+  'Review a study source and its referenced pages, slides, or notes.');
 
 export default async function SourcePage({ params, searchParams }: {
   params: Promise<{ sourceId: string }>;
@@ -22,7 +27,7 @@ export default async function SourcePage({ params, searchParams }: {
   const supabase = await createSupabase();
   if (!supabase || !(await supabase.auth.getUser()).data.user) redirect('/study');
   const { data: source } = await supabase.from('study_sources')
-    .select('title,kind,object_path,study_source_sections(position,label,body)')
+    .select('study_set_id,title,kind,object_path,study_source_sections(position,label,body,status)')
     .eq('id', sourceId).order('position', { referencedTable: 'study_source_sections' })
     .maybeSingle();
   if (!source) notFound();
@@ -30,6 +35,8 @@ export default async function SourcePage({ params, searchParams }: {
   const selected = position ? sections.find(section => String(section.position) === position)
     : sections[0];
   if (!selected) notFound();
+  const extracted = inspectSourceText(selected.body ?? '');
+  const isUnreadable = selected.status === 'unreadable' || extracted.quality === 'unreadable';
   const index = sections.indexOf(selected);
   const original = source.object_path ? await supabase.storage.from(STUDY_MATERIALS_BUCKET)
     .createSignedUrl(source.object_path, 300, source.kind === 'pptx' ? { download: true } : undefined)
@@ -38,9 +45,9 @@ export default async function SourcePage({ params, searchParams }: {
 
   return (
     <>
-      <SiteHeader current="study" />
+      <StudyScope setId={source.study_set_id} view="materials" />
       <main id="main" className="practice">
-        <Link href="/study" className="toplink">Study library</Link>
+        <Link href={studyUrl('materials', source.study_set_id)} className="toplink">Study library</Link>
         <h1 className="break-words">{source.title}</h1>
         <Card>
           <CardHeader>
@@ -54,7 +61,28 @@ export default async function SourcePage({ params, searchParams }: {
                   alt={source.title} />
               </a>
             )}
-            {selected.body && <p className="m-0 whitespace-pre-wrap break-words">{selected.body}</p>}
+            {selected.body && !isUnreadable && (
+              <p className="m-0 whitespace-pre-wrap break-words">{extracted.text}</p>
+            )}
+            {isUnreadable && (
+              <p role="status" className="m-0 text-sm text-muted-foreground">
+                Text needs review. This section is excluded from new quiz and vocabulary generation.
+                Check the original or add a readable transcript as notes.
+              </p>
+            )}
+            {extracted.quality === 'recovered' && !isUnreadable && (
+              <p className="m-0 text-sm text-muted-foreground">
+                Encoding artifacts repaired for display. Stored material is unchanged.
+              </p>
+            )}
+            {selected.body && (isUnreadable || extracted.quality === 'recovered') && (
+              <details className="rounded-lg border border-border p-3">
+                <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-primary">
+                  Show stored extracted text
+                </summary>
+                <p className="m-0 whitespace-pre-wrap wrap-anywhere">{selected.body}</p>
+              </details>
+            )}
             {!selected.body && source.kind !== 'image' && <p>No extracted text for this section.</p>}
             {url && source.kind === 'pdf' && (
               <Button asChild variant="outline" className="min-h-11 justify-self-start">

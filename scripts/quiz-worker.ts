@@ -1,6 +1,7 @@
 import { loadEnvFile } from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 import { Pool } from 'pg';
+import { processNextActivity } from '../lib/server/activity-worker';
 import { processNextQuiz } from '../lib/server/quiz-worker';
 import { databaseOptions } from '../lib/server/database-options';
 
@@ -30,8 +31,10 @@ async function run() {
   try {
     do {
       try {
-        const processed = await processNextQuiz({ database, apiKey, model });
-        if (once) console.info(processed ? 'Processed one quiz job.' : 'No queued jobs.');
+        const processedQuiz = await processNextQuiz({ database, apiKey, model });
+        const processedActivity = await processNextActivity({ database, apiKey, model });
+        const processed = processedQuiz || processedActivity;
+        if (once) console.info(processed ? 'Processed study work.' : 'No queued jobs.');
         if (didReportFailure) console.info('Quiz worker reconnected.');
         didReportFailure = false;
         if (!processed && !once && !isStopping) await setTimeout(3500);

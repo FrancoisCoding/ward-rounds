@@ -1,25 +1,32 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
+import { SiteFooter } from './components/site-footer';
+import { siteUrl } from './site-metadata';
+import '@fontsource-variable/manrope';
 import './styles.css';
-import { Figtree } from "next/font/google";
-import { cn } from "@/lib/utils";
-
-
-const figtree = Figtree({subsets:['latin'],variable:'--font-sans'});
+import './product.css';
+import './application.css';
+import { MotionProvider } from './components/motion-provider';
 
 export const metadata: Metadata = {
-  title: 'Ward Rounds',
+  metadataBase: siteUrl,
+  title: { default: 'Ward Rounds', template: '%s | Ward Rounds' },
   description: 'Turn your class materials into patient-centered exam practice.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={cn("font-sans", figtree.variable)}>
+    <html lang="en">
       <body>
-        <a className="skip-link" href="#main">Skip to content</a>
-        {children}
-        <Toaster position="bottom-right" richColors />
+        <MotionProvider>
+          <a className="skip-link" href="#main">
+            Skip to content
+          </a>
+          {children}
+          <SiteFooter />
+          <Toaster className="ward-toaster" position="bottom-right" richColors />
+        </MotionProvider>
       </body>
     </html>
   );

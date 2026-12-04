@@ -1,6 +1,6 @@
-import type { Pool } from 'pg';
+import type { IDatabaseQuery } from './database-query';
 
-type TDatabase = Pick<Pool, 'query'>;
+type TDatabase = IDatabaseQuery;
 
 export interface IStudyEvidence {
   quiz_id: string;
@@ -8,6 +8,7 @@ export interface IStudyEvidence {
   topic: string;
   skill: string;
   is_correct: boolean;
+  accuracy: number;
 }
 
 export async function readStudyEvidence(database: TDatabase, owner: string, setId: string,
@@ -28,12 +29,15 @@ export async function readStudyEvidence(database: TDatabase, owner: string, setI
       ) attempt.quiz_id,
         answer->>'questionId' AS question_id, question->>'topic' AS topic,
         question->>'skill' AS skill, (answer->>'score')::numeric = 100 AS is_correct,
+        (answer->>'score')::double precision AS accuracy,
         attempt.completed_at
       FROM recent_attempts AS attempt
       CROSS JOIN LATERAL jsonb_array_elements(attempt.answers) AS answer
       JOIN LATERAL jsonb_array_elements(attempt.quiz->'questions') AS question
         ON question->>'id' = answer->>'questionId'
-      WHERE question->>'format' <> 'short_response' AND answer ? 'score'
+      WHERE (question->>'format' <> 'short_response'
+        OR CASE WHEN jsonb_typeof(answer->'rubric') = 'array'
+          THEN jsonb_array_length(answer->'rubric') > 0 ELSE false END) AND answer ? 'score'
       ORDER BY coalesce(attempt.quiz->>'progressOriginQuizId', attempt.quiz_id::text),
         answer->>'questionId', attempt.completed_at DESC, attempt.id
     )

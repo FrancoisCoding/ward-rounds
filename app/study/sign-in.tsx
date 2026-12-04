@@ -2,14 +2,15 @@
 
 import { z } from 'zod';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { LibraryBig, LogIn } from 'lucide-react';
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useTransition, type FormEvent } from 'react';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { json, send } from './requests';
-import { ErrorMessage, field, sessionKey, sessionSchema } from './study-ui';
+import { ErrorMessage, field, sessionSchema } from './study-ui';
 
 const googleSignInSchema = z.object({ url: z.url({ protocol: /^https?$/ }) });
 
@@ -18,11 +19,12 @@ export function SignIn({ isConfigured, hasGoogleError }: {
   hasGoogleError: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const client = useQueryClient();
+  const [isRefreshing, startRefresh] = useTransition();
+  const router = useRouter();
   const signIn = useMutation({
     mutationFn: (data: { email: string; password: string }) =>
       send('/api/session', sessionSchema, json('POST', data)),
-    onSuccess: (session) => client.setQueryData(sessionKey, session),
+    onSuccess: () => startRefresh(() => router.refresh()),
   });
   const googleSignIn = useMutation({
     mutationFn: () => send('/api/session/google', googleSignInSchema, { method: 'POST' }),
@@ -69,9 +71,9 @@ export function SignIn({ isConfigured, hasGoogleError }: {
             autoComplete="current-password" required maxLength={256} />
         </label>
         <ErrorMessage error={signIn.error} />
-        <Button className="min-h-11" disabled={!isConfigured || signIn.isPending}>
+        <Button className="min-h-11" disabled={!isConfigured || signIn.isPending || isRefreshing}>
           <LogIn aria-hidden="true" />
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
+          {signIn.isPending || isRefreshing ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
       </CardContent>

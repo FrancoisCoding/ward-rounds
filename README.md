@@ -1,7 +1,8 @@
 # Ward Rounds
 
-Ward Rounds is a nursing exam practice game set in a fictional hospital. Play the sample ward
-or sign in to the private pilot to organize exam materials in your study library.
+Ward Rounds turns nursing and medical course material into replayable quizzes and vocabulary
+flashcards. Play the sample ward or sign in to organize exam materials, track progress, and
+plan your study. Explore shared quizzes in Discovery.
 
 ## Run locally
 
@@ -30,10 +31,30 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
    fixed public origin, set `WARD_ROUNDS_SITE_URL` to that origin.
 4. Open **Study library**, create a set for an exam, and add files or paste notes.
 
+Session refresh runs in `proxy.ts` before Supabase-backed pages render. Refreshed cookies
+are passed to both the page and browser with private, non-cacheable responses. Expired valid
+sessions stay signed in; revoked sessions return to sign-in without a server error. Route
+handlers still persist sign-in, callback, and sign-out cookies.
+
+Signed-in Study library and Discovery pages show your account menu at the sidebar bottom, including
+in the collapsed sidebar and phone drawer. A validated Google image appears when available;
+initials remain available when the image is missing or fails. Use this menu to sign out. Profile
+editing and account settings remain deferred.
+
 Each file can be up to 50 MB. Files upload directly to private Supabase Storage in resumable
 chunks. The browser shows upload progress before processing the original file. Extracted text
 keeps slide or page references. For scans, photos, and handwritten material, paste a transcript
 as notes to include that content in a quiz. The database password is for administrative access.
+
+## Upload material and manage generation
+
+Choose or drop one study file at a time, up to 50 MB. The selected file stays available after an
+error; **Retry upload** reuses the same request and resumes the transfer or processes the stored
+file. Upload percentages reflect actual transfer progress. Source processing remains indeterminate.
+
+Quiz history shows saved generation states and expandable request details. Use each row's action
+menu to retry, cancel, or delete a quiz. Deletion requires confirmation. Retry retains the original
+sources and difficulty, and generation status recovers after reloading or returning later.
 
 ## Generate quizzes
 
@@ -63,6 +84,18 @@ Use **Cancel generation** on queued or running work. **Delete quiz** permanently
 quiz and its saved attempts and scores.
 A single worker iteration is available with `npm run worker -- --once`.
 
+## Review source evidence
+
+References show the source name and page, slide, or notes label first. Open **Show source excerpt**
+to inspect the evidence. Recognized encoding artifacts can be repaired for display; unreadable
+excerpts show a source-review message. Source pages preserve access to stored extracted text and
+the original file.
+
+New quiz and vocabulary generation excludes sections flagged by text-quality checks. Readable
+sections still contribute, and coverage messages identify skipped material. If no reliable text
+remains, add a readable transcript before generating. These checks do not rewrite saved questions,
+answer keys, grades, uploaded files, or stored extracts.
+
 ## Play and resume wards
 
 Choose **Play wards** on a finished quiz to enter solo play. Each ward has two to five questions
@@ -72,10 +105,73 @@ unlock the next ward. The count-up timer and answers persist across devices. Cor
 earn up to 100 speed points in addition to 100 accuracy points. Review the scoreboard after a ward
 to compare total points with past attempts. Short responses use an unscored rubric review.
 Saved play uses a server-side database connection and scores answers locally. Gemini generates
-quizzes. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
+quizzes. New quizzes mix multiple choice, select-all, dropdown cloze, and bow tie at every
+reasoning level. New medium and hard quizzes include complete three-stage patient cases when
+sources support them: priority action, diagnosis, and continued care. Chart updates appear in
+order; case marks, explanations, and result sounds wait until all three responses are saved. Easy
+quizzes retain standalone items. Unsupported cases produce a source-coverage warning rather than
+fabricated stages. Legacy linked quizzes keep their saved feedback behavior. Partial credit contributes to
+accuracy, and fully correct timed answers can earn speed points. See [solo scoring and future multiplayer](docs/solo-scoreboard-and-multiplayer.md).
+
+Completed wards, public quizzes, and the sample list every available saved answer, including
+correct ones. Expand a question to review your response, its original answer key, rationale,
+study tip, and partial-credit detail. Private review includes source references and highlights.
+Saved grades stay unchanged after later quiz edits; ungraded short responses remain self-review.
+
+## Saved scores and counts
+
+Gameplay shows one large **Points** total beside the question on desktop and above it on smaller
+screens. Results retain accuracy percentage, saved points, and detailed answer review. The total
+uses the current run's scoring mode; sample play, unscored reviews, and historical runs without a
+saved total do not receive fabricated points.
+
+NumberFlow animates saved points, disclosed streaks, recall counts, and quiz likes. Values change
+only from saved responses. Restored totals display immediately; timers stay plain and accurate.
+Full, Reduced, and Off control the internal number animations, and assistive technology receives
+one formatted value rather than rolling digits. Patient-case marks remain hidden until the
+required stages finish.
+
+## Motion and quiz feedback
+
+Use **Motion** in navigation or gameplay to choose **Full**, **Reduced**, or **Off**. The initial
+mode follows your device preference; an explicit choice is remembered on this device. **Use
+device preference** restores automatic selection. Audio mute, volume, and ticking remain separate.
+
+Full motion includes bounded entrance/loading traces, saved-result point accents, and
+explanation emphasis. Answer feedback and results do not use heartbeat decorations. Reduced and Off keep all questions, explanations, and controls available.
+Questions remain immediately answerable; decoration never delays the server timer or progression.
+Patient-case rewards and streak changes appear only after the complete case is submitted.
+
+Feedback connects authored patient context, the saved decision and partial-credit breakdown,
+and the source-backed rationale. **Replay explanation** repeats visual emphasis without changing
+scores, timers, audio, or highlight drafts. Personal improvement is shown only when an earlier
+matching scoring revision and timing mode is available. See [medical motion](docs/medical-motion.md).
+
+## Study navigation
+
+The signed-in sidebar separates Overview, Materials, Quizzes, Vocabulary, Progress, and Discovery.
+Choose a study set once and keep that context across destinations. Materials and Quizzes have
+addressable `view` URLs; older `/study?setId=...` bookmarks still open that set's materials.
+The navigation collapses on desktop and opens as a keyboard-accessible drawer on smaller screens.
+Overview shows real study-plan recommendations, and unavailable courses show an error rather
+than silently switching to another course. Discovery remains available without signing in.
+
+## Comparable practice history
+
+Open **Progress** to inspect 7-, 30-, or 90-day histories for a saved quiz and ward. The charts
+separate accuracy from game points and keep quiz revisions, question ranges, timing, and scoring
+rules apart. The default is the current revision with Timed explicitly selected; switch to
+Untimed or a historical revision to inspect those results separately. URL filters survive reloads.
+
+History includes the full requested window, not just recent scoreboard pages. Only completed,
+scored attempts appear. Missing days are not zeroes, one result is not a trend, and earlier
+accuracy-only attempts show no invented game points. Use keyboard/touch inspection or **View
+results table** for exact values and completion times in your local timezone. Vocabulary recall
+ratings remain separate. Apply the progress-history index through the existing migration command.
 
 ## Review and plan your study
 
+Use **Rename** in Study materials to change a source title and keep its existing citations.
 Open a citation to review that page, slide, or note. Source review can open the original PDF at
 the cited page, enlarge uploaded images, and show supported pictures embedded in PowerPoint slides.
 The first diagram request indexes the source deck in the private database. Later requests read
@@ -90,9 +186,83 @@ an adaptive rematch with new cases grounded in the same sources.
 Open **Progress & study plan** from a study set to see recent results by topic and skill. Add an
 exam date to schedule review tasks. The plan updates as you complete more wards.
 
+## Patient scenarios and vocabulary
+
+Open **Vocabulary** from a study set to generate a private deck from the selected materials.
+Apply the database migrations before deploying. Generation saves each verified source batch;
+interrupted work can resume, and failed batches are disclosed in **Source coverage and gaps**.
+The default Gemini alias retries with the lightweight fallback model when necessary.
+
+Patient cases now generate inside medium and hard quizzes. Existing standalone scenario
+collections remain available under **Study history → Earlier patient scenarios**, including
+resume, replay, and recovery of existing queued work. New standalone scenario generation is
+retired; no saved collections or attempts are converted or deleted.
+
+Vocabulary supports term-to-definition, reverse recall, and fill-in-the-blank cards. Click, tap,
+or use Enter/Space on the large card to reveal its answer, then rate it **Again**, **Hard**, **Good**, or **Easy**. The pinned FSRS scheduler runs on
+the server; Gemini is not used for review or grading. Daily preferences default to 20 new cards
+across decks, with due reviews still available. Related card variants are spaced until the next
+study day. The saved timezone defines daily boundaries, and progress is shared across devices.
+
+The entire prompt list is visible beneath the review card. Select a prompt for an ungraded
+preview, then return to the preserved scheduled review. Previewing does not change due dates,
+reveal tokens, daily allowances, sibling spacing, or review events. Answers load only on reveal.
+Compact counts beneath the card retain due, new-available, and reviewed-today meanings.
+
+Use **Deck options** for export, continuation generation, coverage, preferences, metadata, and
+**Manage cards** to edit, suspend, or delete vocabulary content. Correcting tested content resets
+its cards to new while preserving versioned review events. Tags and deck metadata retain
+schedules. **Generate remaining concepts** starts another deck from the original materials
+without replacing existing edits. Self-ratings remain separate from objective quiz accuracy.
+
+**Export for Anki** downloads Basic and Cloze UTF-8 text files and an import guide in a ZIP.
+Reverse cards use independent Basic prompts. Anki schedules and Ward Rounds schedules do not
+synchronize. Identical reimports can update notes; changing a prompt may create another note.
+The export was verified with Anki 26.9.5's import engine, including Unicode and cloze handling.
+See the [activity specification](docs/patient-scenarios-and-vocabulary-spec.md) for historical
+contracts and [issue #35](https://github.com/FrancoisCoding/ward-rounds/issues/35) for the current
+integrated-case and flashcard experience.
+
+The activity tables deny direct anonymous and authenticated database access. Server operations
+scope every request to the authenticated owner. A schema rollback is provided separately in
+`supabase/rollbacks`; it removes activity data and must only be used with a compatible application
+rollback and a database backup. It does not remove ordinary quizzes or their history.
+
+## Game audio
+
+Saved wards, public quizzes, and the sample include quiet original music and answer feedback
+sounds. Use the labeled mute button, volume slider, and optional **Timer ticking** control to
+adjust playback. Preferences stay on the current device. Audio starts after a play gesture,
+stops when you leave, and never blocks answering when playback is unavailable.
+See [game audio](docs/game-audio.md) for asset provenance and verification limits.
+
+## Report and moderate public content
+
+Use **Report quiz** or **Report comment** to send a private report. Choose a reason and describe
+what needs review. Failed submissions preserve your draft. Reports are limited to 20 per account
+or anonymous browser session per hour.
+
+Assigned moderators can open **Moderation queue** from Study library, or visit `/moderation`.
+Privacy and private-material reports appear first. Review the reported publication, record a
+moderation note, and dismiss the report, remove the comment, or take the quiz down. Takedowns
+end public access and public runs, and hold republishing until a moderator releases the hold.
+Releasing a hold allows its creator to publish again; it does not restore public access itself.
+Apply the database migrations before deploying. Assign moderator membership only through the
+private `quiz_moderators` database table after verifying the account's identity.
+
+## Trust Center
+
+The shared footer links to `/trust` and the Privacy Policy, Terms and Conditions, Cookies and
+Device Storage, Contact Us, Acceptable Use, and Inclusion and Accessibility pages. The public
+sitemap includes these resources. Copyright uses the current year and FrancoisCoding.
+Support and private reporting contact: `francoiscoding@yahoo.com`.
+The [policy review document](docs/trust-center-policy-draft.md) records the approved copy.
+Changes to policy wording require owner approval before publication.
+
 ## Verify
 
 ```bash
+npm run quality
 npm run typecheck
 npm run build
 npx playwright install chromium
@@ -106,3 +276,31 @@ migration in isolated PostgreSQL and verifies owner access. See [the pilot speci
 for the full scope and build order.
 
 [ca]: https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
+
+## Discovery cards and like totals
+
+Search results and Featured cards are single links to quiz details and show total active likes,
+including zero. Like and unlike controls stay on details. Weekly/monthly Featured ranking still
+uses qualifying completions and same-window likes; displayed totals do not change ranking.
+The additive `202612030001_discovery_like_totals.sql` migration updates public listing functions
+without exposing liker identities. Its rollback restores prior functions and must accompany an
+application rollback because the current listing contract requires totals.
+
+## Product design review
+
+The isolated [product design preview](docs/product-design-preview.md) is available at
+`/design-preview`, with the proposed dashboard at `/design-preview?screen=workspace`.
+Its study sets, tasks, and history are explicitly example data. The owner approved this design
+before the production rollout described in
+[spec #45](https://github.com/FrancoisCoding/ward-rounds/issues/45).
+The application now includes sidebar navigation, a saved-work overview, resumable task rows,
+animated saved numbers, comparable practice history, and focused quiz navigation. Overview
+resumes an exact saved attempt or recommends due vocabulary before creating new work. Active
+quizzes keep exit, motion, mute, and sound options reachable; results restore browsing controls.
+These presentation changes preserve saved study records and review schedules.
+
+
+Quiz and Vocabulary builders show selected material titles and let you change sources directly.
+The selection is shared with Materials. Generation waits for pending or failed selection changes
+to be resolved; a queued job retains its original sources. See the
+[delivery record](docs/quiz-builders-and-playback-reliability-validation.md) for scope and validation.

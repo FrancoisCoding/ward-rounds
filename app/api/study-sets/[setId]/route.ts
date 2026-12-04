@@ -3,11 +3,16 @@ import { z } from 'zod';
 import { fail, isSameOrigin, readBody, readJson, reply } from '@/lib/server/http';
 import { extractFile, extractNote } from '@/lib/server/source-extraction';
 import { createSupabase } from '@/lib/server/supabase';
-import { INLINE_SOURCE_BYTES, MAX_NOTE_LENGTH, STUDY_MATERIALS_BUCKET } from '@/lib/study-contract';
+import {
+  INLINE_SOURCE_BYTES, MAX_NOTE_LENGTH, STUDY_MATERIALS_BUCKET,
+  sourceRenameSchema, sourceSelectionSchema, sourceTitleSchema,
+} from '@/lib/study-contract';
 
 const sourceFields = 'id,title,kind,is_selected,study_source_sections(position,label,status,has_text)';
-const sourceSelection = z.object({ id: z.uuid(), is_selected: z.boolean() });
-const sourceTitle = z.string().trim().min(1).max(200).refine(value => !value.includes('\0'));
+const sourceUpdate = z.union([
+  sourceRenameSchema,
+  sourceSelectionSchema.extend({ id: z.uuid() }).strict(),
+]);
 const noteText = z.string().trim().min(1).max(MAX_NOTE_LENGTH)
   .refine(value => !value.includes('\0'));
 
@@ -50,7 +55,7 @@ export async function POST(request: Request, context: RouteContext<'/api/study-s
     return fail('Use the chunked upload for files above 6 MB. Empty files are unsupported.', 413);
   }
   const requestedTitle = form.get('title');
-  const title = sourceTitle.safeParse(
+  const title = sourceTitleSchema.safeParse(
     typeof requestedTitle === 'string' ? requestedTitle.trim() || file?.name : file?.name,
   );
   const note = noteText.safeParse(form.get('text'));
@@ -103,15 +108,19 @@ export async function POST(request: Request, context: RouteContext<'/api/study-s
 export async function PATCH(request: Request, context: RouteContext<'/api/study-sets/[setId]'>) {
   if (!isSameOrigin(request)) return fail('Request origin is not allowed.', 403);
   const supabase = await createSupabase();
-  if (!supabase || !(await supabase.auth.getUser()).data.user) return fail('Sign in first.', 401);
+  const user = supabase && (await supabase.auth.getUser()).data.user;
+  if (!supabase || !user) return fail('Sign in first.', 401);
   const { setId } = await context.params;
   if (!z.uuid().safeParse(setId).success) return fail('Study set not found.', 404);
-  const input = sourceSelection.safeParse(await readJson(request));
-  if (!input.success) return fail('Choose a source and its selection state.', 400);
+  const input = sourceUpdate.safeParse(await readJson(request));
+  if (!input.success) return fail('Choose a source and enter a valid title or selection.', 400);
 
+  const update = input.data;
   const { data, error } = await supabase.from('study_sources')
-    .update({ is_selected: input.data.is_selected }).eq('study_set_id', setId)
-    .eq('id', input.data.id).select('id,is_selected').maybeSingle();
-  if (error) return fail('Could not save the selection.', 503);
+    .update('title' in update ? { title: update.title } : { is_selected: update.is_selected })
+    .eq('study_set_id', setId).eq('owner_id', user.id).eq('id', update.id)
+    .select('title' in update ? 'id,title' : 'id,is_selected').maybeSingle();
+  if (error) return fail('title' in update ? 'Could not save the title. Try again.'
+    : 'Could not save the selection.', 503);
   return data ? reply(data) : fail('Source not found.', 404);
 }

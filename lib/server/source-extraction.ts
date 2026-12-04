@@ -1,6 +1,8 @@
+import { inspectSourceText } from '../source-text';
 import { XMLParser } from 'fast-xml-parser';
 import { unzipSync } from 'fflate';
 import { getDocumentProxy } from 'unpdf';
+import { z } from 'zod';
 import {
   MAX_NOTE_LENGTH, sourceMimeType, type ISourceSection, type IStudySource,
 } from '@/lib/study-contract';
@@ -29,7 +31,8 @@ function section(position: number, label: string, body?: string): ISourceSection
     position,
     label,
     body: text || null,
-    status: text ? 'ready' : 'needs_visual_read',
+    status: !text ? 'needs_visual_read'
+      : inspectSourceText(text).quality === 'unreadable' ? 'unreadable' : 'ready',
   };
 }
 
@@ -54,21 +57,28 @@ function extractSlides(data: Uint8Array) {
     },
   });
 
-  const presentation = parser.parse(decoder.decode(files['ppt/presentation.xml']));
-  const relationships = parser.parse(decoder.decode(files['ppt/_rels/presentation.xml.rels']));
-  const slideIds = presentation.presentation?.sldIdLst?.sldId;
-  const relationEntries = relationships.Relationships?.Relationship;
-  if (!slideIds || !relationEntries) throw new Error('Presentation has no readable slide list.');
-  const orderedSlides = [slideIds].flat();
-  if (orderedSlides.length > 250) throw new Error('Choose an excerpt with fewer slides.');
-  const relations = new Map(
-    [relationEntries].flat().map(entry => [entry['@_Id'], entry['@_Target']]),
-  );
+  const attributes = z.record(z.string(), z.json());
+  const manifest = z.object({
+    presentation: z.object({
+      sldIdLst: z.object({ sldId: z.union([attributes, z.array(attributes).max(250)]) }),
+    }),
+  }).safeParse(parser.parse(decoder.decode(files['ppt/presentation.xml'])));
+  const links = z.object({
+    Relationships: z.object({ Relationship: z.union([attributes, z.array(attributes)]) }),
+  }).safeParse(parser.parse(decoder.decode(files['ppt/_rels/presentation.xml.rels'])));
+  if (!manifest.success || !links.success) throw new Error('Presentation has no readable slide list.');
+  const orderedSlides = [manifest.data.presentation.sldIdLst.sldId].flat();
+  const relations = new Map([links.data.Relationships.Relationship].flat().flatMap(entry => {
+    const id = entry['@_Id'];
+    const target = entry['@_Target'];
+    return typeof id === 'string' && typeof target === 'string'
+      && entry['@_TargetMode'] !== 'External' ? [[id, target] as const] : [];
+  }));
 
   return orderedSlides.map((slide, index) => {
     const relationshipId = Object.entries(slide)
       .find(([attribute]) => /^@_[\w.-]+:id$/.test(attribute))?.[1];
-    const target = relations.get(relationshipId);
+    const target = typeof relationshipId === 'string' ? relations.get(relationshipId) : null;
     const path = typeof target === 'string'
       ? target.startsWith('/') ? target.slice(1) : `ppt/${target}`
       : '';
@@ -82,7 +92,7 @@ function extractSlides(data: Uint8Array) {
     );
     const extracted = section(index + 1, `Slide ${index + 1}`, values.join('\n'));
     return /<[\w.-]+:(?:pic|graphicFrame)\b/.test(xml)
-      ? { ...extracted, status: 'needs_visual_read' } as const
+      && extracted.status !== 'unreadable' ? { ...extracted, status: 'needs_visual_read' } as const
       : extracted;
   });
 }

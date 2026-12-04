@@ -1,6 +1,8 @@
+import { prepareGenerationSources } from './quiz-context';
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
-import type { IAdaptiveQuizContext, TDifficulty } from '../quiz-contract';
+import { z } from 'zod';
+import type { IDatabaseQuery } from './database-query';
+import { adaptiveQuizContextSchema, type IAdaptiveQuizContext, type TDifficulty } from '../quiz-contract';
 import {
   GeminiRequestError, QuizQualityError, generateQuiz, isTemporaryGeminiError,
   type IGenerationSource,
@@ -16,9 +18,10 @@ interface IClaim {
   adaptive_context: IAdaptiveQuizContext | null;
 }
 
-class SourceReadError extends Error {}
+export class SourceReadError extends Error {}
 
-async function loadSources(database: Pick<Pool, 'query'>, claim: IClaim) {
+export async function loadGenerationSources(database: IDatabaseQuery,
+  claim: Pick<IClaim, 'source_ids' | 'owner_id'>) {
   const result = await database.query<{ characters: number; sources: IGenerationSource[] }>(`
     with budget as materialized (
       select coalesce(sum(length(body)), 0)::integer as characters
@@ -40,7 +43,15 @@ async function loadSources(database: Pick<Pool, 'query'>, claim: IClaim) {
       (select jsonb_agg(to_jsonb(materials) - 'ordering' order by ordering) from materials), '[]'
     ) as sources from budget
   `, [claim.source_ids, claim.owner_id, MAX_EXTRACTED_TEXT]);
-  const { characters, sources: rows } = result.rows[0];
+  const { characters, sources } = result.rows[0];
+  const materials = z.array(z.object({
+    id: z.uuid(), title: z.string(), sections: z.array(z.object({
+      position: z.number().int().positive(), label: z.string(),
+      body: z.string().nullable(), status: z.string(),
+    })),
+  })).safeParse(sources);
+  if (!materials.success) throw new SourceReadError('The saved source text could not be read.');
+  const rows = prepareGenerationSources(materials.data);
   if (characters > MAX_EXTRACTED_TEXT) {
     throw new SourceReadError('Select fewer sources or shorter excerpts for one quiz.');
   }
@@ -49,13 +60,13 @@ async function loadSources(database: Pick<Pool, 'query'>, claim: IClaim) {
   }
 
   if (!rows.some(source => source.sections.some(section => section.body?.trim()))) {
-    throw new SourceReadError('Select at least one source with extracted text.');
+    throw new SourceReadError('Select at least one source with readable extracted text. Review flagged sections or add a transcript.');
   }
   return rows;
 }
 
 export async function processNextQuiz(options: {
-  database: Pick<Pool, 'query'>;
+  database: IDatabaseQuery;
   apiKey: string;
   model: string;
   fetcher?: typeof fetch;
@@ -89,8 +100,10 @@ export async function processNextQuiz(options: {
   `, [lease, ...scope])).rows[0];
   if (!claim) return false;
   try {
-    const sources = await loadSources(database, claim);
-    const adaptive = claim.adaptive_context;
+    const sources = await loadGenerationSources(database, claim);
+    const adaptiveResult = adaptiveQuizContextSchema.nullable().safeParse(claim.adaptive_context);
+    if (!adaptiveResult.success) throw new SourceReadError('The saved rematch context is invalid.');
+    const adaptive = adaptiveResult.data;
     const material = adaptive ? sources.map(source => ({
       ...source, sections: source.sections.filter(section =>
         adaptive.sourceSections.some(reference => reference.sourceId === source.id
@@ -109,7 +122,7 @@ export async function processNextQuiz(options: {
       where id = $1 and lease_id = $2 and status = 'processing'
     `, [claim.id, lease, JSON.stringify(quiz)]);
   } catch (error) {
-    const transient = isTemporaryGeminiError(error);
+    const transient = error instanceof Error && isTemporaryGeminiError(error);
     const quality = error instanceof QuizQualityError;
     const retry = (transient || quality) && claim.attempts < 3;
     const message = error instanceof SourceReadError ? error.message : transient

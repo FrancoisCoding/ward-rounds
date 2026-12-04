@@ -5,6 +5,7 @@ export const INLINE_SOURCE_BYTES = 6 * 1024 * 1024;
 export const UPLOAD_CHUNK_BYTES = 6 * 1024 * 1024;
 export const STUDY_MATERIALS_BUCKET = 'study-materials';
 export const MAX_NOTE_LENGTH = 30000;
+export const MAX_SOURCE_TITLE_LENGTH = 200;
 export const SUPPORTED_FILES = '.pdf,.pptx,.jpg,.jpeg,.png,.webp,.txt';
 
 const sourceMimeTypes: Record<string, string> = {
@@ -48,6 +49,14 @@ export const sourceSelectionSchema = z.object({
   is_selected: z.boolean(),
 });
 
+export const sourceTitleSchema = z.string().trim().min(1).max(MAX_SOURCE_TITLE_LENGTH)
+  .refine(value => !value.includes('\0'));
+
+export const sourceRenameSchema = z.object({
+  id: z.uuid(),
+  title: sourceTitleSchema,
+}).strict();
+
 const studySourceSchema = sourceSelectionSchema.extend({
   title: z.string(),
   kind: z.enum(['text', 'pdf', 'pptx', 'image']),
@@ -69,4 +78,12 @@ export interface ISourceSection {
   label: string;
   body: string | null;
   status: IStudySource['study_source_sections'][number]['status'];
+}
+
+
+/** Count extracted text only when its section has not been flagged as unreadable. */
+export function hasReadableSourceText(section: Pick<
+  IStudySource['study_source_sections'][number], 'has_text' | 'status'
+>) {
+  return section.has_text && section.status !== 'unreadable';
 }

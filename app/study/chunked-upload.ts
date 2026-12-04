@@ -30,7 +30,7 @@ export async function uploadChunks(file: File, ticket: Extract<TSourceUploadTick
       },
       onError: () => {
         signal.removeEventListener('abort', abort);
-        reject(new Error('The upload was interrupted. Select Add source to retry.'));
+        reject(new Error('The upload was interrupted. Try again with the same file to resume.'));
       },
     });
     function abort() {

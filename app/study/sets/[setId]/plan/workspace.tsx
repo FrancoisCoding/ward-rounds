@@ -10,6 +10,7 @@ import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Progress } from '@/app/components/ui/progress';
+import { ProgressHistory } from '@/app/study/progress-history';
 import { json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
 import { examDateSchema, studyPlanSchema, type IStudyProgressRow } from '@/lib/study-plan';
@@ -28,9 +29,12 @@ function ProgressList({ title, rows }: { title: string; rows: IStudyProgressRow[
             {rows.map(row => <li key={row.label}>
               <div className="flex flex-wrap justify-between gap-2">
                 <strong>{row.label}</strong>
-                <span>{row.correct} of {row.practiced} correct</span>
+                <span>{Math.round(100 * row.correct / row.practiced)}% across {row.practiced} questions</span>
               </div>
-              <Progress aria-label={row.label + ' correct'} max={row.practiced}
+              {row.partiallyCorrect && <p className="mb-1 text-sm text-ward-muted">
+                {row.partiallyCorrect} question{row.partiallyCorrect === 1 ? '' : 's'} with partial credit
+              </p>}
+              <Progress aria-label={row.label + ' accuracy'} max={row.practiced}
                 value={row.correct} />
             </li>)}
           </ul>}
@@ -78,9 +82,10 @@ function PlanContent({ setId }: { setId: string }) {
               <h3 className="mb-1 text-base">{task.title}</h3>
               <p className="text-sm">{task.description}</p>
               <Button asChild variant="outline" className="min-h-11">
-                <Link href={task.quizId ? soloUrl(task.quizId) : '/study?setId=' + setId}
+                <Link href={task.activityId ? '/study/activities/' + task.activityId
+                  : task.quizId ? soloUrl(task.quizId) : '/study?setId=' + setId}
                   aria-label={task.quizId ? 'Open practice for ' + task.title : undefined}>
-                  {task.quizId ? 'Open practice' : 'Open study library'}
+                  {task.activityId ? 'Open study activity' : task.quizId ? 'Open practice' : 'Open study library'}
                 </Link>
               </Button>
             </li>)}
@@ -120,5 +125,5 @@ export function StudyPlan({ setId }: { setId: string }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { retry: false } },
   }));
-  return <QueryClientProvider client={client}><PlanContent setId={setId} /></QueryClientProvider>;
+  return <QueryClientProvider client={client}><ProgressHistory setId={setId} /><PlanContent setId={setId} /></QueryClientProvider>;
 }

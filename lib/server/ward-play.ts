@@ -1,18 +1,24 @@
-import { createHash, randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
-import type { IGeneratedQuiz, IQuizQuestion, TDifficulty } from '../quiz-contract';
+import { randomUUID } from 'node:crypto';
+import type { IDatabaseQuery } from './database-query';
+import { z } from 'zod';
+import { completedAnswerReview } from '../answer-review';
+import { generatedQuizSchema, type IGeneratedQuiz, type IQuizQuestion,
+  type TDifficulty } from '../quiz-contract';
 import {
-  MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, type IAttemptView, type ISavedAnswer,
+  MAX_WARD_QUESTIONS, MIN_WARD_QUESTIONS, WARD_PASS_SCORE, presentWardQuestion, explainWardAnswer, partialCreditForWard, savedAnswerSchema, type IAttemptView, type ISavedAnswer,
   type IWardMap, type IWardScoreboard, type TAttemptAction,
 } from '../ward-contract';
 import { readStudyEvidence } from './study-evidence';
-import { scoreSelectedAnswer } from '../solo-scoring';
+import { orderQuizChoices } from './quiz-choice-order';
+import { gradeWardAnswer } from '../solo-scoring';
+import { completedCaseReview, disclosedAnswers, disclosedCorrectStreak } from '../quiz-case-feedback';
 
-type TDatabase = Pick<Pool, 'query'>;
+type TDatabase = IDatabaseQuery;
 
 interface IAttemptRow {
   id: string;
   quiz_id: string;
+  quiz_revision: number;
   ward_index: number;
   question_start: number;
   question_count: number;
@@ -34,7 +40,9 @@ export class WardPlayError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-const attemptFields = 'id,quiz_id,ward_index,question_start,question_count,cursor,timed,shuffle_choices,started_at,'
+const citationSourceId = z.uuid();
+
+const attemptFields = 'id,quiz_id,quiz_revision,ward_index,question_start,question_count,cursor,timed,shuffle_choices,started_at,'
   + 'answers,question_started_at,question_paused_at,completed_at,score,scoring_version,points_total,'
   + 'clock_timestamp() as read_at';
 
@@ -58,7 +66,10 @@ function groupWards(questions: IQuizQuestion[]) {
     for (let count = Math.min(MAX_WARD_QUESTIONS, questions.length - start);
       count >= MIN_WARD_QUESTIONS; count -= 1) {
       const remainder = plans[start + count];
-      if (!remainder) continue;
+      const finalCase = questions[start + count - 1].caseStudy?.id;
+      if (!remainder || (finalCase && finalCase === questions[start + count]?.caseStudy?.id)) {
+        continue;
+      }
       const group = questions.slice(start, start + count);
       const isMixed = group.some(question => question.topic !== group[0].topic);
       const mixedWards = remainder.mixedWards + Number(isMixed);
@@ -86,13 +97,21 @@ function rangeKey(start: number, count: number) {
   return `${start}:${count}`;
 }
 
-async function loadQuiz(database: TDatabase, owner: string, id: string) {
-  const result = await database.query<{ quiz: IGeneratedQuiz; difficulty: TDifficulty; study_set_id: string }>(`
-    select quiz, difficulty, study_set_id from public.quiz_generation_jobs
-    where owner_id = $1 and id = $2 and status = 'completed'
-  `, [owner, id]);
-  if (!result.rows[0]?.quiz) throw new WardPlayError('Quiz not found.', 404);
-  return result.rows[0];
+async function loadQuiz(database: TDatabase, owner: string, id: string, revision?: number) {
+  const result = await database.query<{
+    quiz: IGeneratedQuiz; difficulty: TDifficulty; study_set_id: string;
+  }>(`
+    SELECT CASE WHEN $3::int IS NULL OR job.current_revision = $3 THEN job.quiz ELSE saved.quiz END
+      AS quiz, job.difficulty, job.study_set_id
+    FROM public.quiz_generation_jobs AS job
+    LEFT JOIN public.quiz_revisions AS saved ON saved.quiz_id = job.id AND saved.revision = $3
+    WHERE job.owner_id = $1 AND job.id = $2 AND job.status = 'completed'
+  `, [owner, id, revision ?? null]);
+  const row = result.rows[0];
+  if (!row?.quiz) throw new WardPlayError('Quiz not found.', 404);
+  const quiz = generatedQuizSchema.safeParse(row.quiz);
+  if (!quiz.success) throw new WardPlayError('This quiz has invalid saved questions.', 409);
+  return { ...row, quiz: quiz.data };
 }
 
 export async function getWardMap(database: TDatabase, owner: string,
@@ -146,11 +165,16 @@ export async function getWardMap(database: TDatabase, owner: string,
 export async function getWardScoreboard(database: TDatabase, owner: string, quizId: string,
   wardIndex: number, page = 0, attemptId?: string): Promise<IWardScoreboard> {
   const { quiz } = await loadQuiz(database, owner, quizId);
-  const attempt = attemptId ? await readAttempt(database, owner, attemptId) : null;
-  if (attempt && attempt.quiz_id !== quizId) throw new WardPlayError('Ward not found.', 404);
+  const attempt = attemptId ? (await database.query<{
+    question_start: number; question_count: number; quiz_revision: number;
+    timed: boolean; scoring_version: number; completed_at: Date | null;
+  }>(`
+    SELECT question_start, question_count, quiz_revision, timed, scoring_version, completed_at FROM public.quiz_attempts
+    WHERE id = $1 AND owner_id = $2 AND quiz_id = $3
+  `, [attemptId, owner, quizId])).rows[0] : null;
   const ward = attempt
     ? { start: attempt.question_start, count: attempt.question_count }
-    : groupWards(quiz.questions)[wardIndex];
+    : attemptId ? null : groupWards(quiz.questions)[wardIndex];
   if (!ward) throw new WardPlayError('Ward not found.', 404);
   const { rows } = await database.query<{
     id: string; score: number | null; points_total: number | null; completed_at: Date;
@@ -163,7 +187,18 @@ export async function getWardScoreboard(database: TDatabase, owner: string, quiz
     order by completed_at desc, id
     limit 6 offset $5
   `, [owner, quizId, ward.start, ward.count, page * 5]);
+  const comparison = attempt?.completed_at && attemptId ? (await database.query<{
+    accuracy: number | null; points: number | null;
+  }>(`
+    SELECT max(score)::float AS accuracy, max(points_total)::float AS points
+    FROM public.quiz_attempts
+    WHERE owner_id=$1 AND quiz_id=$2 AND question_start=$3 AND question_count=$4
+      AND quiz_revision=$5 AND timed=$6 AND scoring_version=$7
+      AND id<>$8 AND completed_at<$9
+  `, [owner, quizId, ward.start, ward.count, attempt.quiz_revision, attempt.timed,
+    attempt.scoring_version, attemptId, attempt.completed_at])).rows[0] : undefined;
   return {
+    comparison,
     bestPoints: rows[0]?.best_points ?? null,
     hasOlderAttempts: rows.length > 5,
     recentAttempts: rows.slice(0, 5).map(row => ({
@@ -202,8 +237,11 @@ async function readAttempt(database: TDatabase, owner: string, id: string) {
   const { rows } = await database.query<IAttemptRow>(`
     select ${attemptFields} from public.quiz_attempts where owner_id = $1 and id = $2
   `, [owner, id]);
-  if (!rows[0]) throw new WardPlayError('Saved attempt not found.', 404);
-  return rows[0];
+  const row = rows[0];
+  if (!row) throw new WardPlayError('Saved attempt not found.', 404);
+  const answers = z.array(savedAnswerSchema).safeParse(row.answers);
+  if (!answers.success) throw new WardPlayError('This attempt has invalid saved answers.', 409);
+  return { ...row, answers: answers.data };
 }
 
 function currentQuestion(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
@@ -212,11 +250,12 @@ function currentQuestion(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
   return question;
 }
 
-function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
+function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz, onlyDisclosed = false) {
   const totals = { scoredQuestionCount: 0, accuracyPoints: 0, speedPoints: 0 };
+  const visible = onlyDisclosed ? disclosedAnswers(quiz.questions, attempt.answers) : attempt.answers;
   for (let index = 0; index < attempt.question_count; index += 1) {
     const question = quiz.questions[attempt.question_start + index];
-    const answer = attempt.answers[index];
+    const answer = visible.find((item) => item.questionId === question?.id);
     const previouslyGraded = attempt.scoring_version === 0 && answer?.rubric?.length;
     if (!question || (question.format === 'short_response' && !previouslyGraded)) continue;
     totals.scoredQuestionCount += 1;
@@ -226,23 +265,18 @@ function wardTotals(attempt: IAttemptRow, quiz: IGeneratedQuiz) {
   return totals;
 }
 
-function choiceOrder(attempt: IAttemptRow, question: IQuizQuestion) {
-  const positionDependent = /\b(?:above|below|first|last) (?:choice|answer|option)s?\b|\b(?:all|none|both|neither) of (?:the )?(?:above|below|these|them)\b|\b(?:options? [a-g]|[a-g] and [a-g])\b/i;
-  if (!attempt.shuffle_choices || positionDependent.test(question.prompt)
-    || question.choices.some(choice =>
-    positionDependent.test(choice.text))) return question.choices;
-
-  return question.choices.map(choice => ({
-    choice,
-    order: createHash('sha256').update(`${attempt.id}:${question.id}:${choice.id}`).digest('hex'),
-  })).sort((left, right) => left.order.localeCompare(right.order)).map(item => item.choice);
+function choiceOrder(attempt: IAttemptRow, question: IQuizQuestion,
+  choices = question.choices) {
+  return attempt.shuffle_choices ? orderQuizChoices(attempt.id, question, choices) : choices;
 }
 
 function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptView {
   const question = currentQuestion(attempt, quiz);
-  const { id, prompt, topic, format, correctChoiceIds, rationale, tip, citations, rubric } = question;
+  const { topic, format, correctChoiceIds, rationale, tip, citations, rubric } = question;
   const answer = attempt.answers[attempt.cursor];
-  const totals = wardTotals(attempt, quiz);
+  const totals = wardTotals(attempt, quiz, true);
+  const isDisclosed = disclosedAnswers(quiz.questions, attempt.answers)
+    .some((item) => item.questionId === question.id);
   const wards = groupWards(quiz.questions);
   const wardIndex = wards.findIndex(ward =>
     ward.start === attempt.question_start && ward.count === attempt.question_count,
@@ -252,6 +286,13 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     ? attempt.question_started_at ?? (usesSpeedPoints ? null : attempt.started_at) : null;
   const previousGrade = !usesSpeedPoints && format === 'short_response' && answer?.rubric?.length
     ? answer.rubric : undefined;
+  const caseStudy = question.caseStudy;
+  const caseUpdates = caseStudy && quiz.questions
+    .slice(0, attempt.question_start + attempt.cursor + 1)
+    .flatMap(item => item.caseStudy?.id === caseStudy.id && item.caseStudy.update
+      ? [item.caseStudy.update] : []);
+  const displayQuestion = presentWardQuestion(question, caseUpdates,
+    choices => choiceOrder(attempt, question, choices));
   return {
     id: attempt.id,
     quizId: attempt.quiz_id,
@@ -268,15 +309,28 @@ function projectAttempt(attempt: IAttemptRow, quiz: IGeneratedQuiz): IAttemptVie
     completedAt: attempt.completed_at ? new Date(attempt.completed_at).toISOString() : null,
     score: attempt.score,
     ...totals,
+    accuracyPoints: Math.round(totals.accuracyPoints * 100) / 100,
     usesSpeedPoints,
+    correctStreak: disclosedCorrectStreak(quiz.questions, attempt.answers),
     totalPoints: usesSpeedPoints && totals.scoredQuestionCount > 0
-      ? (attempt.points_total ?? totals.accuracyPoints + totals.speedPoints) : null,
-    question: { id, prompt, topic, choices: choiceOrder(attempt, question), format },
-    feedback: answer ? {
+      ? (attempt.points_total ?? Math.round(totals.accuracyPoints + totals.speedPoints)) : null,
+    question: displayQuestion,
+    submittedAnswer: answer && !isDisclosed ? {
+      choiceIds: answer.choiceIds, response: answer.response, elapsedMs: answer.elapsedMs ?? null,
+    } : undefined,
+    caseReview: completedCaseReview(quiz.questions, attempt.answers, question, quiz.formatVersion),
+    completedReview: attempt.completed_at ? completedAnswerReview(quiz.questions, attempt.answers,
+      quiz.formatVersion, { start: attempt.question_start, count: attempt.question_count }) : undefined,
+    partialCredit: attempt.completed_at ? partialCreditForWard(
+      quiz.questions.slice(attempt.question_start, attempt.question_start + attempt.question_count),
+      disclosedAnswers(quiz.questions, attempt.answers), quiz.formatVersion,
+    ) : undefined,
+    feedback: answer && isDisclosed ? {
       questionId: answer.questionId, choiceIds: answer.choiceIds, response: answer.response,
       score: answer.score,
       speedPoints: answer.speedPoints, elapsedMs: answer.elapsedMs,
       correctChoiceIds, rationale, tip, citations, rubric, previousGrade,
+      breakdown: explainWardAnswer(question, answer, quiz.formatVersion),
     } : null,
   };
 }
@@ -291,9 +345,40 @@ async function presentAttempt(database: TDatabase, owner: string, attempt: IAtte
         and question_started_at is null and jsonb_array_length(answers) = cursor
       returning ${attemptFields}
     `, [owner, attempt.id, attempt.cursor]);
-    return projectAttempt(rows[0] ?? await readAttempt(database, owner, attempt.id), quiz);
+    attempt = rows[0] ?? await readAttempt(database, owner, attempt.id);
   }
-  return projectAttempt(attempt, quiz);
+  const view = projectAttempt(attempt, quiz);
+  const references = [...(view.feedback?.citations ?? []),
+    ...(view.caseReview?.flatMap((item) => item.feedback.citations) ?? []),
+    ...(view.completedReview?.flatMap((item) => item.feedback.citations) ?? [])];
+  const sourceIds = [...new Set(references.map(citation => citation.sourceId))]
+    .filter(id => citationSourceId.safeParse(id).success);
+  if (!sourceIds.length) return view;
+  const { rows } = await database.query<{ id: string; title: string }>(
+    'SELECT id, title FROM public.study_sources WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+    [owner, sourceIds],
+  );
+  const titles = new Map(rows.map(source => [source.id, source.title]));
+  return {
+    ...view,
+    feedback: view.feedback ? {
+      ...view.feedback,
+      citations: view.feedback.citations.map(citation => ({
+        ...citation,
+        sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
+      })),
+    } : null,
+    completedReview: view.completedReview?.map(item => ({ ...item, feedback: {
+      ...item.feedback, citations: item.feedback.citations.map(citation => ({
+        ...citation, sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
+      })),
+    } })),
+    caseReview: view.caseReview?.map((item) => ({ ...item, feedback: {
+      ...item.feedback, citations: item.feedback.citations.map((citation) => ({
+        ...citation, sourceTitle: titles.get(citation.sourceId) ?? citation.sourceTitle,
+      })),
+    } })),
+  };
 }
 
 export async function getAttempt(database: TDatabase, owner: string, id: string,
@@ -302,7 +387,7 @@ export async function getAttempt(database: TDatabase, owner: string, id: string,
   if (expectedQuizId && attempt.quiz_id !== expectedQuizId) {
     throw new WardPlayError('This attempt belongs to another quiz.', 404);
   }
-  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id);
+  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id, attempt.quiz_revision);
   return presentAttempt(database, owner, attempt, quiz);
 }
 
@@ -311,9 +396,9 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
   submittedAt?: Date,
 ) {
   const attempt = await readAttempt(database, owner, id);
-  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id);
+  const { quiz } = await loadQuiz(database, owner, attempt.quiz_id, attempt.quiz_revision);
   const question = currentQuestion(attempt, quiz);
-  if (attempt.completed_at) return projectAttempt(attempt, quiz);
+  if (attempt.completed_at) return presentAttempt(database, owner, attempt, quiz);
   if (question.id !== input.questionId) {
     if (input.action === 'advance' && attempt.answers.some(answer =>
       answer.questionId === input.questionId)) return presentAttempt(database, owner, attempt, quiz);
@@ -351,7 +436,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
     const score = scoredQuestionCount > 0 ? Math.floor(accuracyPoints / scoredQuestionCount * 100
       + 1e-7) / 100 : null;
     const points = attempt.scoring_version === 1 && attempt.timed && score !== null
-      ? accuracyPoints + speedPoints : null;
+      ? Math.round(accuracyPoints + speedPoints) : null;
     await database.query(`
       update public.quiz_attempts set cursor = case when $4 then cursor else cursor + 1 end,
         score = case when $4 then $5::double precision else null end,
@@ -370,12 +455,7 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
         throw new WardPlayError('Enter a short response.', 400);
       }
     } else {
-      const choices = new Set(input.choiceIds);
-      if (input.response || choices.size === 0 || choices.size !== input.choiceIds.length
-        || (question.format === 'multiple_choice' && choices.size !== 1)
-        || input.choiceIds.some(choice => !question.choices.some(item => item.id === choice))) {
-        throw new WardPlayError('Choose a valid answer.', 400);
-      }
+      if (input.response) throw new WardPlayError('Choose a valid answer.', 400);
       if (attempt.scoring_version === 1 && attempt.timed) {
         if (!attempt.question_started_at) {
           throw new WardPlayError('Open the question before submitting an answer.', 409);
@@ -384,8 +464,8 @@ export async function changeAttempt(database: TDatabase, owner: string, id: stri
           - new Date(attempt.question_started_at).getTime();
         if (elapsedMs < 0) throw new WardPlayError('Open the question and try again.', 409);
       }
-      const points = scoreSelectedAnswer(question.format, input.choiceIds,
-        question.correctChoiceIds, elapsedMs);
+      const points = gradeWardAnswer(question, input.choiceIds, elapsedMs, quiz.formatVersion);
+      if (!points) throw new WardPlayError('Choose the required answers for each group.', 400);
       score = points.accuracyPoints;
       speedPoints = points.speedPoints;
     }

@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { difficulties, quizQuestionSchema } from './quiz-contract';
+import { parseClozePrompt } from './cloze-prompt';
+import { bowTieSchema, clozeSchema, difficulties, isGroupedQuestion, quizQuestionDetailsSchema, responseGroups, MAX_QUIZ_QUESTIONS,
+  type IQuizQuestion } from './quiz-contract';
 
 export const WARD_PASS_SCORE = 80;
 export const MAX_WARD_QUESTIONS = 5;
@@ -30,7 +32,13 @@ export const wardMapSchema = z.object({
 });
 export type IWardMap = z.infer<typeof wardMapSchema>;
 
+/** An owner-only best from completed runs with matching scoring and timing. */
+export const comparisonSchema = z.object({
+  accuracy: z.number().nullable(), points: z.number().nullable(),
+});
+
 export const wardScoreboardSchema = z.object({
+  comparison: comparisonSchema.optional(),
   bestPoints: z.number().nullable(),
   hasOlderAttempts: z.boolean(),
   recentAttempts: z.array(z.object({
@@ -48,7 +56,7 @@ const gradedRubricSchema = z.array(z.object({
   earned: z.number(),
   explanation: z.string(),
 }));
-const savedAnswerSchema = z.object({
+export const savedAnswerSchema = z.object({
   questionId: z.string(),
   choiceIds: z.array(z.string()),
   response: z.string(),
@@ -60,10 +68,133 @@ const savedAnswerSchema = z.object({
 });
 export type ISavedAnswer = z.infer<typeof savedAnswerSchema>;
 
-const attemptQuestionSchema = quizQuestionSchema.pick({
-  id: true, prompt: true, format: true, topic: true, choices: true,
-});
+const attemptQuestionDetails = quizQuestionDetailsSchema.pick({
+  id: true, prompt: true, topic: true, choices: true, caseStudy: true,
+}).extend({ caseUpdates: z.array(z.string()).optional() });
+export const attemptQuestionSchema = z.discriminatedUnion('format', [
+  attemptQuestionDetails.extend({ format: z.enum(['multiple_choice', 'select_all', 'short_response']) }),
+  attemptQuestionDetails.extend({ format: z.literal('cloze'), blanks: clozeSchema }),
+  attemptQuestionDetails.extend({ format: z.literal('bow_tie'), bowTie: bowTieSchema }),
+]);
 export type TAttemptQuestion = z.infer<typeof attemptQuestionSchema>;
+
+/** Project a playable question without its answer key or rationale. */
+export function presentWardQuestion(question: IQuizQuestion, caseUpdates: string[] | undefined,
+  order: (choices: IQuizQuestion['choices']) => IQuizQuestion['choices']): TAttemptQuestion {
+  const { id, prompt, topic, caseStudy } = question;
+  const details = { id, prompt, topic, choices: order(question.choices), caseStudy, caseUpdates };
+  switch (question.format) {
+    case 'cloze':
+      return { ...details, format: 'cloze', blanks: question.blanks.map(group => ({
+        ...group, choices: order(group.choices),
+      })) };
+    case 'bow_tie': {
+      const { condition, interventions, evaluations } = question.bowTie;
+      return { ...details, format: 'bow_tie', bowTie: {
+        ...question.bowTie,
+        condition: { ...condition, choices: order(condition.choices) },
+        interventions: { ...interventions, choices: order(interventions.choices) },
+        evaluations: { ...evaluations, choices: order(evaluations.choices) },
+      } };
+    }
+    case 'multiple_choice':
+    case 'select_all':
+    case 'short_response':
+      return { ...details, format: question.format };
+  }
+}
+
+export const answerBreakdownSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('groups'),
+    groups: z.array(z.object({
+      id: z.string(), label: z.string(), submitted: z.array(z.string()),
+      correct: z.array(z.string()), earned: z.number(), possible: z.number(),
+    })),
+  }),
+  z.object({
+    type: z.literal('select_all'),
+    correct: z.array(z.string()), incorrect: z.array(z.string()), missed: z.array(z.string()),
+    deductions: z.number(), earned: z.number(), possible: z.number(), isAllOrNothing: z.boolean(),
+  }),
+]);
+export type TAnswerBreakdown = z.infer<typeof answerBreakdownSchema>;
+
+const partialCreditSchema = z.array(z.object({
+  id: z.string(), prompt: z.string(), score: z.number(), breakdown: answerBreakdownSchema.optional(),
+}));
+
+/** Explain saved marks using the question and format version pinned to the answer. */
+export function explainWardAnswer(
+  question: IQuizQuestion, answer: Pick<ISavedAnswer, 'choiceIds' | 'score'>, formatVersion?: 2,
+): TAnswerBreakdown | undefined {
+  const selected = new Set(answer.choiceIds);
+  const key = new Set(question.correctChoiceIds);
+  if (isGroupedQuestion(question)) {
+    return {
+      type: 'groups',
+      groups: responseGroups(question).map((group, index) => {
+        const correct = group.choices.filter(choice => key.has(choice.id));
+        return {
+          id: group.id,
+          label: question.format === 'cloze' ? `Blank ${index + 1}` : group.label,
+          submitted: group.choices.filter(choice => selected.has(choice.id)).map(choice => choice.text),
+          correct: correct.map(choice => choice.text),
+          earned: correct.filter(choice => selected.has(choice.id)).length,
+          possible: group.selectionCount,
+        };
+      }),
+    };
+  }
+  if (question.format !== 'select_all') return undefined;
+
+  const correct = question.choices.filter(choice => key.has(choice.id) && selected.has(choice.id));
+  const incorrect = question.choices.filter(choice => !key.has(choice.id) && selected.has(choice.id));
+  const missed = question.choices.filter(choice => key.has(choice.id) && !selected.has(choice.id));
+  const isAllOrNothing = formatVersion !== 2;
+  return {
+    type: 'select_all',
+    correct: correct.map(choice => choice.text),
+    incorrect: incorrect.map(choice => choice.text),
+    missed: missed.map(choice => choice.text),
+    deductions: isAllOrNothing ? 0 : incorrect.length,
+    earned: isAllOrNothing ? Number(answer.score === 100)
+      : Math.max(0, correct.length - incorrect.length),
+    possible: isAllOrNothing ? 1 : key.size,
+    isAllOrNothing,
+  };
+}
+
+/** List structured items that lost credit at the end of a ward. */
+export function partialCreditForWard(questions: IQuizQuestion[],
+  answers: Pick<ISavedAnswer, 'choiceIds' | 'questionId' | 'score'>[], formatVersion?: 2) {
+  return questions.flatMap(question => {
+    const answer = answers.find(item => item.questionId === question.id);
+    if (!answer || answer.score >= 100) return [];
+    const breakdown = explainWardAnswer(question, answer, formatVersion);
+    if (!breakdown) return [];
+    const prompt = question.format === 'cloze'
+      ? parseClozePrompt(question.prompt, question.blanks).parts.map(part =>
+        part.type === 'text' ? part.text : `Blank ${part.index + 1}`).join('')
+      : question.prompt;
+    return [{ id: question.id, prompt, score: answer.score, breakdown }];
+  });
+}
+
+export const answerFeedbackSchema = savedAnswerSchema.extend({
+  ...quizQuestionDetailsSchema.pick({
+    correctChoiceIds: true, rationale: true, tip: true, citations: true, rubric: true,
+  }).shape,
+  previousGrade: gradedRubricSchema.optional(),
+  breakdown: answerBreakdownSchema.optional(),
+});
+
+export const completedReviewItemSchema = z.object({
+  position: z.number().int().positive(),
+  question: attemptQuestionSchema,
+  feedback: answerFeedbackSchema,
+});
+export type TCompletedReviewItem = z.infer<typeof completedReviewItemSchema>;
 
 export const attemptViewSchema = z.object({
   id: z.string(),
@@ -83,13 +214,18 @@ export const attemptViewSchema = z.object({
   speedPoints: z.number(),
   totalPoints: z.number().nullable(),
   usesSpeedPoints: z.boolean(),
+  comparison: comparisonSchema.optional(),
+  correctStreak: z.number().int().nonnegative().optional(),
+  partialCredit: partialCreditSchema.optional(),
+  completedReview: z.array(completedReviewItemSchema).max(MAX_QUIZ_QUESTIONS).optional(),
   question: attemptQuestionSchema,
-  feedback: savedAnswerSchema.extend({
-    ...quizQuestionSchema.pick({
-      correctChoiceIds: true, rationale: true, tip: true, citations: true, rubric: true,
-    }).shape,
-    previousGrade: gradedRubricSchema.optional(),
-  }).nullable(),
+  submittedAnswer: z.object({
+    choiceIds: z.array(z.string()), response: z.string(), elapsedMs: z.number().nullable(),
+  }).optional(),
+  caseReview: z.array(z.object({
+    question: attemptQuestionSchema, feedback: answerFeedbackSchema,
+  })).optional(),
+  feedback: answerFeedbackSchema.nullable(),
 });
 
 export type IAttemptView = z.infer<typeof attemptViewSchema>;

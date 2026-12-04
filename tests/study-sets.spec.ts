@@ -2,6 +2,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { randomUUID } from 'node:crypto';
+import { sampleQuestions } from '../app/sample/questions';
+import { quizPublicationActionSchema } from '../lib/quiz-publication';
+import { ownerQuizSchema } from '../lib/quiz-detail';
+import { applyQuestionEdit, saveQuizQuestionSchema } from '../lib/quiz-question-edit';
 
 test('the study library requires sign-in', async ({ page, request }) => {
   const response = await request.get('/api/study-sets');
@@ -61,26 +65,28 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
     multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
   });
   expect(added.status()).toBe(201);
-  await page.goto('/study');
+  await page.goto('/study?view=quizzes');
   const generate = page.getByRole('button', { name: 'Generate quiz', exact: true });
   const recovery = page.waitForRequest(request => request.method() === 'PATCH'
     && request.url().endsWith(`/api/study-sets/${id}/quizzes`)
     && request.postDataJSON().action === 'resume');
   await generate.click();
   await recovery;
-  await page.getByRole('button', { name: 'Cancel generation', exact: true }).click();
+  const actions = page.getByRole('button', { name: 'Quiz actions for easy quiz' });
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Cancel generation', exact: true }).click();
   await expect(page.getByText('Easy · Cancelled')).toBeVisible();
   const notifications = page.getByRole('region', { name: /Notifications/ });
   await expect(notifications.getByText('Quiz generation cancelled.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Build a practice quiz' })).toBeFocused();
-  const deleteQuiz = page.getByRole('list', { name: 'Quiz history' })
-    .getByRole('button', { name: 'Delete quiz', exact: true });
-  const confirmDelete = page.getByRole('dialog', { name: 'Delete quiz?' });
+  const deleteQuiz = page.getByRole('menuitem', { name: 'Delete quiz', exact: true });
+  const confirmDelete = page.getByRole('alertdialog', { name: 'Delete quiz?' });
+  await actions.click();
   await deleteQuiz.click();
   await expect(confirmDelete.getByRole('button', { name: 'Keep quiz' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(confirmDelete).toBeHidden();
-  await expect(deleteQuiz).toBeVisible();
+  await expect(actions).toBeFocused();
   const endpoint = `**/api/study-sets/${id}/quizzes`;
   await page.route(endpoint, async route => {
     if (route.request().method() === 'PATCH' && route.request().postDataJSON().action === 'delete') {
@@ -89,15 +95,17 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
       await route.continue();
     }
   });
+  await actions.click();
   await deleteQuiz.click();
   await confirmDelete.getByRole('button', { name: 'Delete quiz' }).click();
   await expect(notifications.getByText('Could not update this quiz.')).toBeVisible();
-  await expect(deleteQuiz).toBeEnabled();
+  await expect(actions).toBeEnabled();
   await page.unroute(endpoint);
+  await actions.click();
   await deleteQuiz.click();
   await confirmDelete.getByRole('button', { name: 'Delete quiz' }).click();
   await expect(notifications.getByText('Quiz deleted.')).toBeVisible();
-  await expect(deleteQuiz).toHaveCount(0);
+  await expect(actions).toHaveCount(0);
   await page.reload();
   await expect(generate).toBeEnabled();
   await expect(page.getByRole('list', { name: 'Quiz history' })).toHaveCount(0);
@@ -130,11 +138,12 @@ test('retries a failed quiz from history using the same job', async ({ page }) =
   } });
   expect(started.status()).toBe(202);
   const quiz = await started.json();
-  await page.goto('/study');
+  await page.goto('/study?view=quizzes');
   await expect(page.getByText('Medium · Generation failed')).toBeVisible();
   const response = page.waitForResponse(result => result.url().endsWith(endpoint)
     && result.request().method() === 'PATCH');
-  await page.getByRole('button', { name: 'Retry generation', exact: true }).click();
+  await page.getByRole('button', { name: 'Quiz actions for medium quiz' }).click();
+  await page.getByRole('menuitem', { name: 'Retry generation', exact: true }).click();
   const retried = await response;
   expect(retried.status()).toBe(202);
   expect(await retried.json()).toEqual(quiz);
@@ -155,7 +164,7 @@ test('creates a study set and persists source selection and replacement', async 
   await page.getByLabel('Email').fill(`student-${randomUUID()}@example.test`);
   await page.getByLabel('Password').fill('student-test-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Study library' })).toBeFocused();
+  await expect(page.getByLabel('New study set name')).toBeFocused();
   expect((await page.context().cookies()).some(cookie =>
     cookie.name.includes('auth-token') && cookie.httpOnly,
   )).toBe(true);
@@ -268,7 +277,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   });
   expect(added.status()).toBe(201);
 
-  await page.goto('/study');
+  await page.goto('/study?view=quizzes');
   await page.getByLabel('Difficulty').selectOption('medium');
   const queueGate = Promise.withResolvers<void>();
   await page.route(`**/api/study-sets/${id}/quizzes`, async route => {
@@ -286,19 +295,326 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   await expect(page.getByRole('status').filter({ hasText: 'Quiz queued' }).locator('svg'))
     .toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Open quiz' }).click();
+  await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeFocused();
   await expect(page.getByRole('status').filter({ hasText: /Generating your quiz|Quiz queued/ }))
     .toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Objective coverage' })).toBeVisible();
   await page.getByText('What signals a change from baseline?', { exact: true }).click();
-  await expect(page.getByText('Lecture objectives · Notes')).toBeVisible();
+  const citation = page.getByRole('link', { name: 'Lecture objectives · Notes' });
+  await expect(citation).toBeVisible();
+  const originalHref = await citation.getAttribute('href');
+  await page.getByRole('link', { name: 'Back to study set' }).click();
+  const rename = page.getByRole('button', { name: 'Rename source Lecture objectives' });
+  await rename.click();
+  const title = page.getByRole('textbox', { name: 'Source title', exact: true });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('Lecture objectives');
+  await title.fill('Unsaved title');
+  await page.keyboard.press('Escape');
+  await expect(rename).toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Lecture objectives' })).toBeChecked();
+
+  await rename.click();
+  await title.fill('   ');
+  await page.getByRole('button', { name: 'Save title' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'between 1 and 200 characters' }))
+    .toBeVisible();
+  await expect(title).toBeFocused();
+
+  const setEndpoint = `**/api/study-sets/${id}`;
+  await page.route(setEndpoint, route => route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 503, json: { error: 'Could not save the title. Try again.' } })
+    : route.continue());
+  await title.fill('  Week one objectives  ');
+  await page.getByRole('button', { name: 'Save title' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not save the title.' }))
+    .toBeVisible();
+  await expect(title).toHaveValue('  Week one objectives  ');
+  await page.unroute(setEndpoint);
+  await page.getByRole('button', { name: 'Save title' }).click();
+
+  await expect(page.getByRole('button', { name: 'Rename source Week one objectives' }))
+    .toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Week one objectives' })).toBeChecked();
+  await expect(page.getByRole('region', { name: /Notifications/ }).getByText('Source renamed.'))
+    .toBeVisible();
+  await page.getByRole('link', { name: 'Build a quiz', exact: true }).click();
+  await page.getByRole('link', { name: 'Open quiz' }).click();
+  await page.getByText('What signals a change from baseline?', { exact: true }).click();
+  const renamedCitation = page.getByRole('link', { name: 'Week one objectives · Notes' });
+  expect(await renamedCitation.getAttribute('href')).toBe(originalHref);
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(accessibility.violations).toEqual([]);
+  await renamedCitation.click();
+  await expect(page.getByRole('heading', { name: 'Week one objectives' })).toBeVisible();
+  await expect(page.getByText('Compare findings with baseline.', { exact: true })).toBeVisible();
 });
 
+test('edits quiz details on a private page and preserves the draft after a stale save',
+  async ({ page, request }) => {
+    const signedIn = await page.request.post('/api/session', { data: {
+      email: `owner-${randomUUID()}@example.test`, password: 'student-test-password',
+    } });
+    expect(signedIn.ok()).toBe(true);
+    const set = await page.request.post('/api/study-sets', { data: { title: 'Editable quizzes' } });
+    const { id: setId } = await set.json();
+    const note = await page.request.post(`/api/study-sets/${setId}`, {
+      multipart: { title: 'Lecture objectives', text: 'Compare findings with baseline.' },
+    });
+    expect(note.ok()).toBe(true);
+    await page.goto(`/study?view=quizzes&setId=${setId}`);
+    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('link', { name: 'Open quiz' }).click();
+    await expect(page).toHaveURL(/\/study\/sets\/.+\/quizzes\/.+/);
+    await expect(page).toHaveTitle('Quiz details | Ward Rounds');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.getByRole('heading', { name: 'Clinical cues practice', exact: true }))
+      .toBeFocused();
+
+    const quizId = new URL(page.url()).pathname.split('/').at(-1);
+    const endpoint = `/api/study-sets/${setId}/quizzes/${quizId}`;
+    expect((await request.get(endpoint)).status()).toBe(401);
+    const other = await request.post('/api/session', { data: {
+      email: `other-${randomUUID()}@example.test`, password: 'student-test-password',
+    } });
+    expect(other.ok()).toBe(true);
+    const metadata = { title: 'Update from another tab', description: '', topic: '', tags: [] };
+    expect((await request.get(endpoint)).status()).toBe(404);
+    expect((await request.patch(endpoint, { data: { ...metadata, revision: 0 } })).status())
+      .toBe(404);
+
+    const edit = page.getByRole('button', { name: 'Edit quiz details' });
+    await edit.click();
+    const title = page.getByRole('textbox', { name: 'Quiz title' });
+    await expect(title).toBeFocused();
+    await title.fill('Assessment practice');
+    await page.getByRole('textbox', { name: 'Description' }).fill('Practice comparing findings.');
+    await page.getByRole('textbox', { name: 'Topic' }).fill('Clinical assessment');
+    await page.getByRole('textbox', { name: 'Tags' }).fill('baseline, assessment');
+    const otherTab = await page.request.patch(endpoint, { data: { ...metadata, revision: 0 } });
+    expect(otherTab.ok()).toBe(true);
+
+    const save = page.getByRole('button', { name: 'Save quiz details' });
+    await save.click();
+    const staleSaveAlert = page.getByRole('alert').filter({ hasText: 'This quiz changed' });
+    await expect(staleSaveAlert).toBeVisible();
+    await expect(title).toHaveValue('Assessment practice');
+    await page.getByRole('button', { name: 'Load latest revision' }).click();
+    await expect(page.getByRole('heading', { name: 'Update from another tab' })).toBeVisible();
+    await expect(title).toHaveValue('Assessment practice');
+    await save.click();
+    await expect(page.getByRole('heading', { name: 'Assessment practice' })).toBeVisible();
+    await expect(edit).toBeFocused();
+    await page.reload();
+    await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
+    await expect(page.getByText('Practice comparing findings.')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Quiz tags' })).toContainText('baseline');
+    await edit.click();
+    await page.getByRole('textbox', { name: 'Author', exact: true }).fill('Student author');
+    await page.getByRole('textbox', { name: 'Description' }).fill('Updated quiz description.');
+    await save.click();
+    await expect(page.getByText('By Student author', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
+    await expect(page.getByText('Updated quiz description.', { exact: true })).toBeVisible();
+
+    const previewLink = page.getByRole('link', { name: 'Preview for publication' });
+    const publication = await previewLink.getAttribute('href');
+    expect(publication).toBeTruthy();
+    const inaccessible = await request.get(publication ?? '');
+    expect(inaccessible.status()).toBe(404);
+    expect(await inaccessible.text()).not.toContain('Assessment practice');
+    await previewLink.click();
+    await expect(page).toHaveTitle('Publication preview | Ward Rounds');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.getByRole('heading', { name: 'Assessment practice' })).toBeVisible();
+    await page.getByText('What signals a change from baseline?', { exact: true }).click();
+    await expect(page.getByText('A new symptom', { exact: false })).toContainText('Correct');
+    await expect(page.getByText('Lecture objectives')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Edit saved quiz' }).click();
+    await expect(page.getByRole('button', { name: 'Edit quiz details' })).toBeVisible();
+  });
+
+test('reviews, publishes, updates, and withdraws a quiz from its public page',
+  async ({ page, request }) => {
+    const signedIn = await page.request.post('/api/session', { data: {
+      email: `publisher-${randomUUID()}@example.test`, password: 'student-test-password',
+    } });
+    expect(signedIn.ok()).toBe(true);
+    const set = await page.request.post('/api/study-sets', { data: { title: 'Quiz to publish' } });
+    const { id: setId } = await set.json();
+    const note = await page.request.post(`/api/study-sets/${setId}`, {
+      multipart: { title: 'Private lecture', text: 'Compare findings with baseline.' },
+    });
+    expect(note.ok()).toBe(true);
+    await page.goto(`/study?view=quizzes&setId=${setId}`);
+    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('link', { name: 'Open quiz' }).click();
+    await page.getByRole('link', { name: 'Preview for publication' }).click();
+    await expect(page.getByRole('heading', { name: 'Publication preview' })).toBeVisible();
+
+    const quizId = new URL(page.url()).pathname.split('/').at(-2);
+    const privateApi = `/api/study-sets/${setId}/quizzes/${quizId}`;
+    const publicationApi = privateApi + '/publication';
+    const publicUrl = `/quizzes/${quizId}`;
+    const slug = page.url();
+    expect((await request.get(publicUrl)).status()).toBe(404);
+    expect((await request.patch(publicationApi, { data: {} })).status()).toBe(401);
+    const missingChecks = await page.request.patch(publicationApi, { data: {
+      action: 'publish', publicationId: null, revision: 0, displayName: 'Nursing club',
+    } });
+    expect(missingChecks.status()).toBe(400);
+
+    let publicationId = 0;
+    let expectedId: number | null = null;
+    await page.route('**' + publicationApi, async route => {
+      const payload = quizPublicationActionSchema.parse(route.request().postDataJSON());
+      expect(payload.publicationId).toBe(expectedId);
+      const saved = ownerQuizSchema.parse(await (await page.request.get(privateApi)).json());
+      let publication = null;
+      if (payload.action === 'publish') {
+        expect(payload.revision).toBe(saved.revision);
+        expectedId = ++publicationId;
+        publication = {
+          status: { id: expectedId, privateRevision: saved.revision, displayName: payload.displayName },
+          listing: { title: saved.quiz.title, description: saved.quiz.description ?? '',
+            topic: saved.quiz.topic ?? '', tags: saved.quiz.tags ?? [],
+            questionCount: saved.quiz.questions.length, difficulty: saved.difficulty,
+            displayName: payload.displayName },
+        };
+      } else {
+        expectedId = null;
+      }
+      const seed = await request.put('http://127.0.0.1:3139/test/publication', {
+        data: { quizId, publication },
+      });
+      expect(seed.ok()).toBe(true);
+      await route.fulfill({ json: { publication: publication?.status ?? null } });
+    });
+
+    async function approve() {
+      await page.getByRole('checkbox', { name: /permission to share/ }).check();
+      await page.getByRole('checkbox', { name: /identify a patient/ }).check();
+    }
+
+    const publish = page.getByRole('button', { name: 'Publish quiz' });
+    await expect(publish).toBeDisabled();
+    await page.getByRole('textbox', { name: 'Public display name' }).fill('Nursing club');
+    await expect(publish).toBeDisabled();
+    await approve();
+    await publish.click();
+    const publicLink = page.getByRole('link', { name: 'Open public page' });
+    await expect(publicLink).toHaveAttribute('href', publicUrl);
+    const visitor = await request.get(publicUrl);
+    expect(visitor.status()).toBe(200);
+    expect(visitor.headers()['cache-control']).toContain('no-store');
+    const html = await visitor.text();
+    expect(html).toContain('Nursing club');
+    expect(html).toContain('noindex');
+    expect(html).not.toContain('Compare the finding with the previous assessment.');
+    expect(html).not.toContain('Private lecture');
+    expect((await request.get(privateApi)).status()).toBe(401);
+
+    const edit = await page.request.patch(privateApi, { data: {
+      title: 'Revised public title', description: '', topic: '', tags: [], revision: 0,
+    } });
+    expect(edit.ok()).toBe(true);
+    expect(await (await request.get(publicUrl)).text()).not.toContain('Revised public title');
+    await page.goto(slug);
+    await expect(page.getByText('Revision 1 is currently public.')).toBeVisible();
+    await approve();
+    await page.getByRole('button', { name: 'Publish update' }).click();
+    await expect(page.getByText('Revision 1 is currently public.')).toHaveCount(0);
+    expect(await (await request.get(publicUrl)).text()).toContain('Revised public title');
+
+    await page.getByRole('button', { name: 'Make private' }).click();
+    await expect(publicLink).toHaveCount(0);
+    expect((await request.get(publicUrl)).status()).toBe(404);
+    expect((await page.request.get(privateApi)).ok()).toBe(true);
+  });
+
+test('edits bow-tie answers and recovers the draft after a stale save', async ({ page, request }) => {
+  const signedIn = await page.request.post('/api/session', { data: {
+    email: `editor-${randomUUID()}@example.test`, password: 'student-test-password',
+  } });
+  expect(signedIn.ok()).toBe(true);
+  const set = await page.request.post('/api/study-sets', { data: { title: 'Question editor' } });
+  const { id: setId } = await set.json();
+  const note = await page.request.post(`/api/study-sets/${setId}`, {
+    multipart: { title: 'Lecture notes', text: 'Compare findings with baseline.' },
+  });
+  expect(note.ok()).toBe(true);
+  await page.goto(`/study?view=quizzes&setId=${setId}`);
+  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('link', { name: 'Open quiz' }).click();
+  await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();
+
+  const quizId = new URL(page.url()).pathname.split('/').at(-1);
+  const endpoint = `/api/study-sets/${setId}/quizzes/${quizId}`;
+  const bowTie = sampleQuestions[3];
+  const saveUrl = endpoint + '/questions/' + bowTie.id;
+  expect((await request.patch(saveUrl, { data: {} })).status()).toBe(401);
+  expect((await page.request.patch(saveUrl, { data: {} })).status()).toBe(400);
+  expect((await page.request.patch(saveUrl, {
+    headers: { origin: 'https://example.test' }, data: {},
+  })).status()).toBe(403);
+
+  const original = ownerQuizSchema.parse(await (await page.request.get(endpoint)).json());
+  let saved = { ...original, quiz: { ...original.quiz, formatVersion: 2 as const,
+    questions: sampleQuestions } };
+  await page.route('**' + endpoint, route => route.fulfill({ json: saved }));
+  await page.route('**' + saveUrl, async route => {
+    const input = saveQuizQuestionSchema.parse(route.request().postDataJSON());
+    if (input.revision !== saved.revision) {
+      return route.fulfill({ status: 409, json: { error: 'This quiz changed in another tab.' } });
+    }
+    const current = saved.quiz.questions.find(question => question.id === bowTie.id);
+    const question = current && applyQuestionEdit(current, input.question);
+    if (!question) return route.fulfill({ status: 400, json: { error: 'Invalid answer key.' } });
+    saved = { ...saved, revision: saved.revision + 1, quiz: { ...saved.quiz,
+      questions: saved.quiz.questions.map(item => item.id === question.id ? question : item),
+    } };
+    await route.fulfill({ json: { revision: saved.revision, question } });
+  });
+  await page.reload();
+
+  await page.getByText(bowTie.prompt, { exact: true }).click();
+  const edit = page.getByRole('button', { name: 'Edit question', exact: true });
+  await edit.click();
+  const editor = page.getByRole('form', { name: 'Edit question' });
+  await expect(editor.getByRole('textbox', { name: 'Question prompt' })).toBeFocused();
+  await editor.getByRole('textbox', { name: 'Nurse notes' }).fill('Updated practice notes.');
+  await editor.getByRole('radio', { name: 'Correct option 2' }).check();
+  const interventions = editor.getByRole('group', { name: 'Interventions', exact: true });
+  await interventions.getByRole('checkbox', { name: 'Correct option 2' }).uncheck();
+  const save = editor.getByRole('button', { name: 'Save question' });
+  await save.click();
+  await expect(editor.getByRole('alert')).toHaveText(
+    'Check the required number of correct answers in each group.',
+  );
+  await interventions.getByRole('checkbox', { name: 'Correct option 3' }).check();
+  const newerTip = 'A newer saved tip from another tab.';
+  saved = { ...saved, revision: 1, quiz: { ...saved.quiz, questions: sampleQuestions.map(item =>
+    item.id === bowTie.id ? { ...item, tip: newerTip } : item),
+  } };
+  await save.click();
+  await expect(editor.getByRole('alert')).toContainText('This quiz changed');
+  await editor.getByRole('button', { name: 'Load latest question revision' }).click();
+  await expect(editor.getByRole('textbox', { name: 'Nurse notes' }))
+    .toHaveValue('Updated practice notes.');
+  await expect(editor.getByRole('textbox', { name: 'Test-taking tip' })).toHaveValue(newerTip);
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await save.click();
+  await expect(edit).toBeFocused();
+  await expect(page.getByText('Revision 3', { exact: true })).toBeVisible();
+  await expect(page.getByText('Updated practice notes.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Routine fatigue', { exact: false })).toContainText('Correct');
+});
 
 test('opens a study plan and saves or clears the optional exam date', async ({ page }) => {
   const session = await page.request.post('/api/session', { data: {
@@ -322,9 +638,9 @@ test('opens a study plan and saves or clears the optional exam date', async ({ p
     } });
   });
   await page.goto('/study');
-  await page.getByRole('link', { name: 'Progress & study plan' }).click();
+  await page.getByRole('link', { name: 'Open study plan' }).click();
   await expect(page.getByRole('heading', { name: 'Practice Assessment' })).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Assessment correct' }))
+  await expect(page.getByRole('progressbar', { name: 'Assessment accuracy' }))
     .toHaveAttribute('aria-valuenow', '4');
   await page.getByLabel('Exam date (optional)').fill('2026-12-10');
   await page.getByRole('button', { name: 'Save date' }).click();

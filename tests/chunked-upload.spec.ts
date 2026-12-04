@@ -55,7 +55,7 @@ for (const size of [4_000_000, 7_000_000]) {
         offsets.push(Number(request.headers()['upload-offset']));
       }
     });
-    await page.goto('/study');
+    await page.goto('/study?view=materials');
     await expect(page.getByText('Up to 50 MB per file.', { exact: false })).toBeVisible();
     await page.locator('input[type="file"]').setInputFiles({
       name: 'Large lecture.pptx',
@@ -69,7 +69,16 @@ for (const size of [4_000_000, 7_000_000]) {
     await page.getByText('1 source section', { exact: true }).click();
     await expect(page.getByText('Slide 1 · Text extracted')).toBeVisible();
     if (size > chunkBytes) {
-      await page.getByRole('link', { name: 'Open source' }).click();
+      const openSource = page.getByRole('link', { name: 'Open source' });
+      const originalHref = await openSource.getAttribute('href');
+      await page.getByRole('button', { name: 'Rename source Large lecture.pptx' }).click();
+      await page.getByRole('textbox', { name: 'Source title', exact: true })
+        .fill('Renamed lecture');
+      await page.getByRole('button', { name: 'Save title' }).click();
+      await expect(page.getByRole('checkbox', { name: 'Renamed lecture' })).toBeChecked();
+      expect(await openSource.getAttribute('href')).toBe(originalHref);
+      await openSource.click();
+      await expect(page.getByRole('heading', { name: 'Renamed lecture' })).toBeVisible();
       await page.getByRole('button', { name: 'Show slide images' }).click();
       const image = page.getByRole('img', { name: 'Image 1 from slide 1' });
       await expect(image).toHaveJSProperty('naturalWidth', 1);
@@ -84,6 +93,10 @@ for (const size of [4_000_000, 7_000_000]) {
       });
       expect(other.ok()).toBe(true);
       expect((await request.get(diagramPath)).status()).toBe(404);
+      const rejected = await request.patch(`/api/study-sets/${id}`, {
+        data: { id: source, title: 'Other account title' },
+      });
+      expect(rejected.status()).toBe(404);
 
       const pending = Promise.withResolvers<void>();
       await page.route('**/diagram?position=1&index=1', async route => {
