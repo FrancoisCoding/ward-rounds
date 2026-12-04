@@ -41,6 +41,7 @@ test('plays a published quiz, restores feedback, and replays', async ({ page, re
         savedAnswers.push({ questionId: question.id, choiceIds: input.choiceIds,
           response: '', score: grade?.accuracyPoints ?? 0 });
         attempt = { ...attempt, accuracyPoints: attempt.accuracyPoints + (grade?.accuracyPoints ?? 0),
+          totalPoints: (attempt.totalPoints ?? 0) + (grade?.accuracyPoints ?? 0),
           feedback: { questionId: question.id, choiceIds: input.choiceIds, response: '',
             score: grade?.accuracyPoints ?? 0, correctChoiceIds: question.correctChoiceIds,
             rationale: question.rationale, tip: question.tip, citations: [], rubric: [],
@@ -64,9 +65,13 @@ test('plays a published quiz, restores feedback, and replays', async ({ page, re
     await expect(page.getByRole('link', { name: 'Exit quiz', exact: true })).toHaveAttribute('href', '/discover');
     await expect(page.getByText('By Nursing club', { exact: true })).toBeHidden();
     await expect(page.getByRole('heading', { name: quiz.title, exact: true })).toBeVisible();
+    const points = page.getByRole('region', { name: 'Current score', exact: true });
+    await expect(points.locator('dd .sr-only')).toHaveText(['0']);
+    await expect(points.getByText('Points', { exact: true })).toBeVisible();
     await page.getByRole('radio', { name: /Assess breathing/ }).check();
     await page.getByRole('button', { name: 'Check answer' }).click();
     await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
+    await expect(points.locator('dd .sr-only')).toHaveText(['100']);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Next question' }).click();
@@ -76,6 +81,9 @@ test('plays a published quiz, restores feedback, and replays', async ({ page, re
     await page.getByRole('button', { name: 'See results' }).click();
     await expect(page.getByRole('heading', { name: 'Quiz results' })).toBeFocused();
     await expect(page.getByText('100% accuracy', { exact: true })).toBeVisible();
+    await expect(points.locator('dd .sr-only')).toHaveText(['200']);
+    await expect(points.locator('number-flow-react')).toHaveCount(1);
+    await expect(page.getByText('200 accuracy points · 0 speed points')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
     await expect(page.getByText('By Nursing club', { exact: true })).toBeVisible();
     const review = page.getByRole('region', { name: 'Answer review' });
@@ -92,6 +100,7 @@ test('plays a published quiz, restores feedback, and replays', async ({ page, re
     expect(accessibility.violations).toEqual([]);
     await page.getByRole('button', { name: 'Play again' }).click();
     await expect(page.getByRole('button', { name: 'Check answer' })).toBeDisabled();
+    await expect(points.locator('dd .sr-only')).toHaveText(['0']);
   } finally {
     await request.put(provider, { data: { quizId: id, publication: null } });
   }

@@ -282,11 +282,8 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
             {isShort ? <p>Use the rationale and rubric to check your own work.</p> : (
               <p>{feedback.score === 100 ? 'Clinical radar online.' : 'Every shift is practice.'}</p>
             )}
-            {!isShort && (attempt.usesSpeedPoints || (feedback.score > 0 && feedback.score < 100)) && (
-              <p className="font-bold">
-                +{feedback.score} accuracy points
-                {attempt.usesSpeedPoints && ` · +${feedback.speedPoints ?? 0} speed points`}
-              </p>
+            {!isShort && feedback.score > 0 && feedback.score < 100 && (
+              <p className="font-bold">{feedback.score}% credit</p>
             )}
             {isShort ? (isSample ? <p>{feedback.rationale}</p> : (
               <RationaleHighlights text={feedback.rationale} quizId={attempt.quizId}

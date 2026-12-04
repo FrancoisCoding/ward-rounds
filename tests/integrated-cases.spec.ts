@@ -100,7 +100,7 @@ test('a quiz case saves each response without revealing marks until its final st
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     if (position < 2) {
       await expect(page.getByRole('region', { name: 'Current score' }).locator('dd .sr-only'))
-        .toHaveText(['0', '0', '0']);
+        .toHaveText(['0']);
       await expect(
         page.getByRole('heading', { name: 'Response saved', exact: true }),
       ).toBeFocused();
@@ -116,7 +116,7 @@ test('a quiz case saves each response without revealing marks until its final st
   }
   await expect(page.getByRole('heading', { name: 'Case review', exact: true })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Current score' }).locator('dd .sr-only'))
-    .toHaveText(['200', '0', '200']);
+    .toHaveText(['200']);
   await expect(page.getByRole('heading', { name: 'Priority action', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Diagnosis', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Continued care', exact: true })).toBeVisible();
