@@ -239,8 +239,63 @@ Rollback reverts the format integrations. No migration or historical rewrite is 
 quizzes already generated with medication items require this compatible reader to remain
 playable; retain support or deliberately restrict rollback rather than silently changing keys.
 
-## Remaining specification work
+## Consistent controls and loading coverage
 
-- Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
+Shared shadcn inputs, textareas, native selects/options, outline buttons, and selected tabs use
+paper surfaces with the existing forest text/actions and mint interaction states. Buttons, fields,
+and tabs retain visible keyboard focus and 44-pixel minimum touch targets. The legacy self-review
+textarea now uses the shared Textarea. Semantic error colors and disabled states remain intact.
+Native option menus still follow platform and forced-color accessibility behavior where the OS
+controls their rendering; the site does not replace their keyboard semantics.
 
-Issue #52 remains open until all of its requirements and acceptance checks pass.
+A root loading boundary covers server rendering below the root layout, including Study and
+Discovery session/moderator waits. Nested route boundaries retain an already verified shell and
+reserve useful content space for the requested page. Placeholder shapes are hidden from assistive
+technology, and a textual status identifies the wait without displaying invented scores or cards.
+The shared Skeleton respects reduced motion and the existing site motion setting.
+
+| Surface | Server boundary | Client loading and recovery |
+| ------- | --------------- | --------------------------- |
+| Study entry/builders | Root and Study | Session, course and material skeletons; reload controls |
+| Discovery | Root and Discovery | Grid skeleton during server search/filter waits |
+| Source review | Source detail | Image skeleton; source failures reach the retry boundary |
+| Quiz details/editing | Quiz detail | Detail skeleton and Reload quiz; save controls retain drafts |
+| Publication preview | Publication | Question-list skeleton; route retry for server failure |
+| Vocabulary library | Activity library | Deck-list skeleton and existing retry controls |
+| Vocabulary/scenario activity | Activity detail | Large card skeleton, immediate explicit load retry |
+| Progress and study plan | Plan | Existing history/chart skeletons plus plan skeleton/retry |
+| Public quiz | Public detail | Saved-progress, comment and leaderboard skeleton regions |
+| Saved quiz play | Existing heartbeat | Existing heartbeat, plus scoreboard skeleton |
+| Moderation | Moderation | Queue and selected-report skeletons with existing recovery |
+
+Activity providers and quiz detail workspaces are keyed by their requested identity; placeholder
+activity data is retained only for the same activity. Existing verified-session layout keys,
+query ownership, cache cleanup, source selection, and private/public API checks remain intact.
+Root and Study error boundaries use this installed Next.js version's retry callback and safe copy
+rather than exposing server diagnostics. No schema, migration, dependency, paid generation, or
+interaction listener is added.
+
+The bundled Next.js loading/not-found documentation specifies that once a loading response has
+started streaming, unavailable pages can return HTTP 200 with not-found UI and an injected noindex
+meta tag. Acceptance checks now verify that state instead of requiring a pre-stream 404. A late
+sign-in redirect can similarly be delivered inside the streamed response. Private pages still
+withhold their content; API 401/403/404 behavior remains unchanged and tested. Authentication cookie
+refresh remains in the proxy before rendering begins; on internal navigation the existing page is
+retained during that phase. Loading boundaries cannot send HTML before the proxy completes.
+
+New Playwright checks deliberately hold layout authorization, source, search and public-quiz
+server requests, as well as private quiz, plan, deck and activity client requests. They verify
+skeleton height, no footer-dominated empty main, absent account details during layout waits,
+keyboard/axe, no overflow, source link navigation, safe error messages and working retries on
+phone/tablet/desktop. Existing source-text assertions scope to the active main landmark so hidden
+streaming segments do not count as visible source content. Screenshot and full regression results
+are recorded in the final PR.
+
+Rollback reverts loading/error boundaries and the shared control class changes. Saved data and
+scoring need no changes. The earlier medication reader remains required for saved medication
+quizzes; this loading/style slice can be reverted independently.
+
+## Completion tracking
+
+All specification areas now have implementation coverage. Final hosted CI, deployment, and smoke
+results are recorded in the closing PR before issue #52 is closed.

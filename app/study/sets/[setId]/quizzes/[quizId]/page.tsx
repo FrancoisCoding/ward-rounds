@@ -18,7 +18,7 @@ export default async function OwnerQuizPage({ params }: PageProps<
   return (
     <>
       <main className="practice" id="main">
-        <OwnerQuizWorkspace setId={setId} quizId={quizId} />
+        <OwnerQuizWorkspace key={quizId} setId={setId} quizId={quizId} />
       </main>
     </>
   );

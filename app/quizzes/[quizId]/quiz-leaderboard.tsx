@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';
@@ -84,7 +86,7 @@ export function QuizLeaderboard({ quizId, completedRun }: ILeaderboardProps) {
             setTimed(timed); setPage(1); setData(null); setConsent(false);
           }}>{timed ? 'Timed' : 'Untimed'}</Button>)}
       </div>
-      {isLoading && <p role="status">Loading high scores…</p>}
+      {isLoading && <ContentLoading label="Loading high scores" layout="list" isCompact />}
       {error && <div className="mb-3">
         <p role="alert" className="text-sm text-destructive">{error}</p>
         <Button type="button" variant="outline" className="min-h-11" disabled={isBusy}

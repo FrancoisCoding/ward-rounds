@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { useQuizFocus } from '@/app/components/quiz-focus';
 
 import { z } from 'zod';
@@ -226,7 +228,7 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   return (
     <section className="mb-5" aria-labelledby="scoreboard-heading">
       <h3 id="scoreboard-heading" className="mt-4">{page === 0 ? 'Recent attempts' : 'Attempt history'}</h3>
-      {board.isPending && <p role="status">Loading scoreboard…</p>}
+      {board.isPending && <ContentLoading label="Loading scoreboard" layout="list" isCompact />}
       {board.error && <p role="alert">{board.error.message}</p>}
       <QuizImprovement accuracy={attempt.score} points={attempt.totalPoints}
         comparison={board.data?.comparison} />

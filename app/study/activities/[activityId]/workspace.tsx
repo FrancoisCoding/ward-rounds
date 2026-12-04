@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import Link from 'next/link';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -10,7 +12,6 @@ import { LoaderCircle } from 'lucide-react';
 import { useStudyScope } from '@/app/components/application-shell';
 import { Button } from '@/app/components/ui/button';
 import { ActionDialog } from '@/app/components/ui/dialog';
-import { Skeleton } from '@/app/components/ui/skeleton';
 import { Input } from '@/app/components/ui/input';
 import { Textarea } from '@/app/components/ui/textarea';
 import { json, send } from '@/app/study/requests';
@@ -31,7 +32,8 @@ export function ActivityWorkspace({ id }: { id: string }) {
   const endpoint = '/api/study-activities/' + id;
   const query = useQuery({
     queryKey: ['study-activity', id, page, search, isManagingNotes],
-    placeholderData: (previous) => previous,
+    retry: false,
+    placeholderData: (previous) => previous?.id === id ? previous : undefined,
     queryFn: () =>
       send(
         endpoint +
@@ -54,14 +56,12 @@ export function ActivityWorkspace({ id }: { id: string }) {
   useStudyScope(detail?.study_set_id, detail?.kind === 'vocabulary' ? 'vocabulary' : 'quizzes');
   if (!detail)
     return query.error ? (
-      <div role="alert">
+      <div role="alert" className="min-h-[65svh]">
         <p>{query.error.message}</p>
         <Button onClick={() => query.refetch()}>Reload activity</Button>
       </div>
     ) : (
-      <div role="status" aria-label="Loading study activity">
-        <Skeleton className="h-40 w-full motion-reduce:animate-none" />
-      </div>
+      <ContentLoading label="Loading study activity" layout="review" />
     );
   return (
     <div className="grid gap-5">
@@ -93,7 +93,7 @@ export function ActivityWorkspace({ id }: { id: string }) {
       )}
       {detail.error_message && <p role="alert">{detail.error_message}</p>}
       {query.error && (
-        <div role="alert">
+        <div role="alert" className="min-h-[65svh]">
           <p>{query.error.message}</p>
           <Button variant="outline" onClick={() => query.refetch()}>
             Reload deck

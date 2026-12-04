@@ -1,5 +1,7 @@
 'use client';
 
+import { ContentLoading } from '@/app/components/content-loading';
+
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient }
   from '@tanstack/react-query';
 import { CalendarDays, Sparkles } from 'lucide-react';
@@ -60,8 +62,11 @@ function PlanContent({ setId }: { setId: string }) {
       return client.invalidateQueries({ queryKey: key });
     },
   });
-  if (plan.isPending) return <p role="status">Loading your study plan…</p>;
-  if (plan.isError) return <p role="alert">{plan.error.message}</p>;
+  if (plan.isPending) return <ContentLoading label="Loading your study plan" />;
+  if (plan.isError) return <div className="min-h-[65svh]">
+    <p role="alert">{plan.error.message}</p>
+    <Button variant="outline" onClick={() => plan.refetch()}>Reload study plan</Button>
+  </div>;
   const { examDate, title, tasks, topics, skills } = plan.data;
 
   return (

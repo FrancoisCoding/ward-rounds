@@ -2,6 +2,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const accounts = new Map();
+const gates = new Map();
+
+async function waitForGate(key) {
+  const gate = gates.get(key);
+  if (!gate) return false;
+  gate.hits += 1;
+  await gate.promise;
+  return gate.fail;
+}
 const moderators = new Set();
 const sets = new Map();
 const uploads = new Set();
@@ -108,6 +117,21 @@ async function handleResumable(request, response, url) {
 async function handleRequest(request, response) {
   const url = new URL(request.url, 'http://localhost');
   if (url.pathname === '/health') return send(response, 200, {});
+  if (url.pathname === '/test/gate') {
+    const key = url.searchParams.get('key');
+    if (request.method === 'PUT') {
+      const input = JSON.parse(await body(request));
+      const pending = Promise.withResolvers();
+      gates.get(key)?.release();
+      const timeout = setTimeout(() => pending.resolve(), 20000);
+      gates.set(key, { promise: pending.promise, fail: Boolean(input.fail), hits: 0,
+        release: () => { clearTimeout(timeout); pending.resolve(); } });
+    } else if (request.method === 'DELETE') {
+      gates.get(key)?.release();
+      gates.delete(key);
+    }
+    return send(response, 200, { hits: gates.get(key)?.hits ?? 0 });
+  }
   if (url.pathname.startsWith('/storage/v1/upload/resumable/sign')) {
     return handleResumable(request, response, url);
   }
@@ -187,6 +211,7 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
     const input = JSON.parse(await body(request));
+    await waitForGate('discovery:' + input.search_text);
     const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing,
       likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0 }))
       .filter(quiz => (!input.search_text || quiz.title.toLowerCase()
@@ -198,6 +223,7 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/rest/v1/rpc/read_public_quiz') {
     const input = JSON.parse(await body(request));
+    await waitForGate('public:' + input.target_quiz);
     return send(response, 200, publications.get(input.target_quiz)?.listing ?? null);
   }
   if (url.pathname === '/rest/v1/rpc/read_quiz_comments') {
@@ -246,6 +272,7 @@ async function handleRequest(request, response) {
   );
   if (!account) return send(response, 401, { code: 'invalid_token', message: 'Sign in first.' });
   if (url.pathname === '/rest/v1/rpc/is_quiz_moderator') {
+    await waitForGate('layout:' + account.user.email);
     return send(response, 200, moderators.has(account.user.email));
   }
   if (url.pathname.startsWith('/rest/v1/rpc/read_moderation_')
@@ -392,6 +419,9 @@ async function handleRequest(request, response) {
     return send(response, 200, [{ id, is_selected: source.is_selected }]);
   }
   if (url.pathname === '/rest/v1/study_sources') {
+    if (await waitForGate('source:' + url.searchParams.get('id')?.slice(3))) {
+      return send(response, 400, { message: 'Test source unavailable.' });
+    }
     const entry = sets.get(url.searchParams.get('study_set_id')?.slice(3));
     const id = url.searchParams.get('id')?.slice(3);
     const candidates = entry ? [entry] : [...sets.values()];

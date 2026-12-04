@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
+import { Skeleton } from '@/app/components/ui/skeleton';
 import { Button } from '@/app/components/ui/button';
 import { responseErrorMessage } from '@/app/study/requests';
 
@@ -74,6 +75,7 @@ export function SlideDiagrams({ sourceId, position, initiallyOpen }: {
             {!result ? 'Loading image…' : 'error' in result ? result.error
               : 'Image ' + (index + 1) + ' of ' + imageCount + '. Open it to inspect at full size.'}
           </p>
+          {!result && <Skeleton aria-hidden="true" className="h-64 w-full rounded-lg" />}
           {result && 'error' in result && result.canRetry && (
             <Button type="button" variant="outline" className="min-h-11 justify-self-start"
               onClick={() => {

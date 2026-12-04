@@ -6,6 +6,7 @@ import { isGroupedQuestion, responseGroups } from '@/lib/quiz-contract';
 import { canSubmitChoices } from '@/lib/solo-scoring';
 import type { IAttemptView } from '@/lib/ward-contract';
 import { Button } from './ui/button';
+import { Textarea } from './ui/textarea';
 import { WardCloze } from './ward-cloze';
 import { Progress } from './ui/progress';
 import { RationaleHighlights } from './rationale-highlights';
@@ -175,13 +176,13 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
           {isShort ? (
             <label className="mb-4 grid gap-2 font-bold">
               Your response
-              <textarea aria-describedby="ward-question" value={feedback?.response ?? response}
+              <Textarea aria-describedby="ward-question" value={feedback?.response ?? response}
                 onChange={event => {
                   if (!response) handleSelection();
                   setResponse(event.target.value);
                 }}
                 readOnly={isLocked || isSaving} maxLength={600} rows={4}
-                className="w-full rounded-md border border-[#74887f] px-3 py-2 font-normal" />
+                className="w-full font-normal" />
             </label>
           ) : question.format === 'cloze' ? (
             <WardCloze question={question} selected={selected} hasFeedback={isLocked}
