@@ -93,6 +93,9 @@ export default async function PublicationPreviewPage({ params }: PageProps<
                   <summary className="min-h-11 cursor-pointer py-2 font-semibold">
                     {question.prompt}
                   </summary>
+                  {question.medicationName && (
+                    <p><strong>Medication:</strong> {question.medicationName}</p>
+                  )}
                   {[question.caseChart, question.bowTie].map((chart, index) => chart && (
                     <div key={index} className="mb-3 rounded-md bg-background p-3">
                       {chart.title && <p className="font-semibold">{chart.title}</p>}

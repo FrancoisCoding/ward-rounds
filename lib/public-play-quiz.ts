@@ -30,6 +30,11 @@ export function publicPlayQuiz(quiz: IGeneratedQuiz): IGeneratedQuiz {
         diagnosisKind: original.caseStudy.diagnosisKind,
       } : undefined,
     };
+    if (original.format === 'medication') {
+      if (!item.medicationName) throw new Error('Missing reviewed medication.');
+      return { ...details, format: 'medication', medication: { name: item.medicationName,
+        category: groups[0], treatment: groups[1] } };
+    }
     if (original.format === 'cloze') return { ...details, format: 'cloze', blanks: groups };
     if (original.format === 'bow_tie') {
       if (!item.bowTie) throw new Error('Missing reviewed patient chart.');

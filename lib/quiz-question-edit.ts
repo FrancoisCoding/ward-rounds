@@ -20,6 +20,7 @@ export const questionEditSchema = z.object({
   correctChoiceIds: z.array(identifier).max(35),
   rubric: z.array(criterion).max(12),
   chart: chart.optional(),
+  medicationName: z.string().trim().min(1).max(180).optional(),
 }).strict();
 export type TQuestionEdit = z.infer<typeof questionEditSchema>;
 
@@ -44,6 +45,7 @@ export function questionEditFields(question: IQuizQuestion): TQuestionEdit {
     choices: questionChoices(question),
     correctChoiceIds: question.correctChoiceIds,
     rubric: question.rubric,
+    medicationName: question.format === 'medication' ? question.medication.name : undefined,
     chart: question.format === 'bow_tie'
       ? { assessment: question.bowTie.assessment, notes: question.bowTie.notes }
       : undefined,
@@ -56,7 +58,8 @@ export function applyQuestionEdit(original: IQuizQuestion, fields: TQuestionEdit
   if (originals.length !== fields.choices.length
     || originals.some((item, index) => item.id !== fields.choices[index]?.id)
     || fields.rubric.length !== original.rubric.length
-    || (original.format === 'bow_tie') !== Boolean(fields.chart)) return null;
+    || (original.format === 'bow_tie') !== Boolean(fields.chart)
+    || (original.format === 'medication') !== Boolean(fields.medicationName)) return null;
 
   const choices = new Map(fields.choices.map(item => [item.id, item.text]));
   function updateChoices<T extends { choices: IQuizQuestion['choices'] }>(group: T): T {
@@ -78,7 +81,11 @@ export function applyQuestionEdit(original: IQuizQuestion, fields: TQuestionEdit
   if (updated.format === 'short_response') {
     return keys.size === 0 && originals.length === 0 ? updated : null;
   }
-  if (updated.format === 'cloze') {
+  if (updated.format === 'medication' && fields.medicationName) {
+    updated.medication = { name: fields.medicationName,
+      category: updateChoices(updated.medication.category),
+      treatment: updateChoices(updated.medication.treatment) };
+  } else if (updated.format === 'cloze') {
     updated.blanks = updated.blanks.map(updateChoices);
   } else if (updated.format === 'bow_tie') {
     const { condition, interventions, evaluations } = updated.bowTie;
@@ -110,6 +117,7 @@ export function reconcileQuestionDraft(
     ),
     rubric: draft.rubric.map((item, index) =>
       retainEdit(base.rubric[index], item, latest.rubric[index]) ?? item),
+    medicationName: retainEdit(base.medicationName, draft.medicationName, latest.medicationName),
     chart: base.chart && draft.chart && latest.chart ? {
       assessment: retainEdit(
         base.chart.assessment, draft.chart.assessment, latest.chart.assessment,

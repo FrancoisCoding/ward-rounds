@@ -12,6 +12,7 @@ const speedWindowsMs: Record<TScoredFormat, number> = {
   multiple_choice: 30_000,
   select_all: 45_000,
   cloze: 60_000,
+  medication: 60_000,
   bow_tie: 90_000,
 };
 
@@ -43,6 +44,7 @@ export function canSubmitChoices(
     case 'multiple_choice': return ids.length === 1;
     case 'select_all': return true;
     case 'short_response': return false;
+    case 'medication':
     case 'cloze':
     case 'bow_tie': {
       const groups = responseGroups(question);

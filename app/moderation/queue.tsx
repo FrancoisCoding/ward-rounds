@@ -72,6 +72,9 @@ function ReportReview({ reportId, onClose, onResolved }: {
                 <li key={index} className="wrap-anywhere">
                   <details>
                     <summary className="min-h-11 cursor-pointer">{question.prompt}</summary>
+                    {question.medicationName && (
+                      <p><strong>Medication:</strong> {question.medicationName}</p>
+                    )}
                     {[question.caseChart, question.bowTie].map((chart, index) => chart && (
                       <div key={index}>
                         {chart.title && <p><strong>{chart.title}</strong></p>}

@@ -35,7 +35,8 @@ const chart = z.object({ title: z.string(), assessment: z.string(), notes: z.str
 const evidenceSchema = z.object({
   title: z.string(), description: z.string(),
   questions: z.array(z.object({
-    prompt: z.string(), caseChart: chart.nullable(), bowTie: chart.nullable(),
+    prompt: z.string(), medicationName: z.string().optional(),
+    caseChart: chart.nullable(), bowTie: chart.nullable(),
     groups: z.array(z.object({ label: z.string(),
       choices: z.array(z.object({ text: z.string(), isCorrect: z.boolean() })) })),
     rationale: z.string(), tip: z.string(), rubric: z.array(z.string()),

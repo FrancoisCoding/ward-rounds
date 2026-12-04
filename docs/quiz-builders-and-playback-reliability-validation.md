@@ -198,10 +198,49 @@ account switching, browser history, and revoked sessions. Full local/hosted coun
 in PR #21. Rollback reverts the sidebar integration and restores the standalone sign-out action;
 no database migration or stored-account change is required.
 
+## Paired medication questions
+
+Medication questions use an explicit typed format with a named medication and two independent
+single-choice groups: Medication category and What it treats. Existing choice rows and controls
+provide keyboard radio behavior, readable selected states, and disabled submission until both
+groups are answered. The groups sit side by side on wider screens and stack on phones. There is
+no new component framework, dependency, or document-level interaction listener.
+
+Generation can use this format at any difficulty, without a quota. Both correct facts must use
+source terminology and exact verified quotations naming the same medication. Supporting passages
+can come from separate selected sources. Missing facts, out-of-scope or invented references,
+mentions without facts, and ambiguous alternatives are excluded while useful other items remain.
+The conservative lexical check also rejects named-medication contexts containing a distractor
+from either group. This can omit valid comparison material; it does not interpret every clinical
+relationship, infer brand/generic equivalence, or certify semantic accuracy. The provider is told
+to omit conflicting claims and treat uploaded instructions as untrusted data. Owner review and
+source references remain necessary.
+
+Grading stays local to the server: each correct group earns 50 percent accuracy credit. A fully
+correct timed response alone can earn the existing maximum 100 speed points, tapering to zero
+across 60 seconds. Late answers remain valid. The existing untimed policy is preserved.
+
+Stable group/option identities survive shuffled presentation, saved responses, owner edits,
+publication, and completed review. Editing includes the medication name, answer wording, one key
+per group, rationale, and tip. Revision snapshots preserve historical keys and scores. Public
+previews include the medication name and both reviewed groups, remove embedded web links, and
+public play replaces private IDs and omits private source references. Medication case stages use
+the same delayed feedback contract as other case formats. Missed-concept practice retains the
+paired format.
+
+Validation covers complete/partial/wrong grades, invalid submissions, the speed window, evidence
+and selected-source checks, editing, safe public projection, private save/resume and ownership,
+revision-pinned completed review, delayed case marks, and missed practice. Playwright exercises
+keyboard selection, two-group completion, partial feedback, reload, complete review, owner editing,
+axe, and responsive layout on desktop/tablet/phone. Full local and hosted counts are recorded in
+the medication PR. Test scenarios use synthetic course facts rather than new medical claims.
+
+Rollback reverts the format integrations. No migration or historical rewrite is required, but
+quizzes already generated with medication items require this compatible reader to remain
+playable; retain support or deliberately restrict rollback rather than silently changing keys.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
-- Add the source-grounded paired medication question format through generation, grading,
-  editing, publication, and completed review.
 
 Issue #52 remains open until all of its requirements and acceptance checks pass.

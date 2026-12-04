@@ -79,6 +79,9 @@ function ScenarioQuestion({
           </Button>
         )}
         {view.isPaused && <p role="status">Timer paused. Resume to answer.</p>}
+        {question.format === 'medication' && (
+          <p className="rounded-lg bg-ward-mint p-3 font-semibold">Medication: {question.medication.name}</p>
+        )}
         {question.format === 'bow_tie' && (
           <aside className="mb-4 rounded-md bg-muted p-3">
             <p>{question.bowTie.assessment}</p>
