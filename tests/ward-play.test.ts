@@ -1,3 +1,4 @@
+import { readStudyOverview } from '../lib/server/study-overview';
 import assert from 'node:assert/strict';
 import { readProgressHistory } from '../lib/server/progress-history';
 import { historyFiltersSchema } from '../lib/progress-history';
@@ -1481,4 +1482,41 @@ test('progress history reads the full UTC window and separates revisions, ranges
   await assert.rejects(readProgressHistory(server, owner, studySet, { days: 30, quizId: randomUUID() }, now),
     /Quiz not found in this study set/);
   assert.equal(historyFiltersSchema.safeParse({ days: 14 }).success, false);
+});
+
+
+test('overview resumes the exact unfinished ward without exposing marks or mutating study state', async context => {
+  const { database, server, quiz } = await fixture();
+  context.after(() => database.close());
+  const id = await startWard(server, owner, quizId, 0, false);
+  await changeAttempt(server, owner, id, { action: 'answer', questionId: base.id,
+    choiceIds: ['choice-1'], response: '' });
+  const before = (await database.query('SELECT * FROM quiz_attempts')).rows;
+  const overview = await readStudyOverview(server, owner, studySet);
+  assert.equal(overview.resume?.id, id);
+  assert.equal(overview.resume?.quizId, quizId);
+  assert.equal(overview.resume?.answeredQuestions, 1);
+  assert.equal(overview.resume?.questionCount, 5);
+  assert.equal(overview.resume?.revision, 0);
+  assert.deepEqual(overview.readyQuiz, { id: quizId, title: quiz.title });
+  assert.equal(overview.recent[0].kind, 'quiz');
+  for (let index = 0; index < 6; index++) {
+    await database.query(`INSERT INTO quiz_generation_jobs
+      (id,owner_id,study_set_id,difficulty,status,source_ids,storage_tokens,quiz,created_at)
+      VALUES($1,$2,$3,'easy','completed',$4,'{}',$5,now()+($6::int * interval '1 minute'))`,
+      [randomUUID(),owner,studySet,[sourceId],JSON.stringify({ ...quiz, title: 'New quiz '+index }), index+1]);
+  }
+  const updated = await readStudyOverview(server, owner, studySet);
+  assert.equal(updated.resume?.id, id);
+  assert.equal(updated.readyQuiz?.title, 'New quiz 5');
+  assert.equal(updated.recent.length, 5);
+  assert.equal(updated.recent[0].title, 'New quiz 5');
+  assert.doesNotMatch(JSON.stringify(overview), /rationale|correctChoiceIds|accuracyPoints|speedPoints|feedback/);
+  assert.deepEqual((await database.query('SELECT * FROM quiz_attempts')).rows, before);
+  await assert.rejects(readStudyOverview(server, stranger, studySet), /not found/);
+  await assert.rejects(readStudyOverview(server, owner, randomUUID()), /not found/);
+  const other = randomUUID();
+  await database.query('INSERT INTO study_sets(id,owner_id,title) VALUES($1,$2,$3)', [other, owner, 'Other']);
+  const empty = await readStudyOverview(server, owner, other);
+  assert.deepEqual(empty, { hasMaterials: false, resume: null, dueDecks: [], readyQuiz: null, recent: [] });
 });

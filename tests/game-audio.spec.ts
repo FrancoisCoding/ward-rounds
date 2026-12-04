@@ -142,6 +142,7 @@ test('remembers mute, volume and ticking without loading audio in muted play', a
   await page.goto('/sample');
   const controls = page.getByRole('region', { name: 'Game audio' });
   await controls.getByRole('button', { name: 'Mute game audio', exact: true }).click();
+  await controls.getByText('Sound options', { exact: true }).click();
   await controls.getByRole('checkbox', { name: 'Timer ticking' }).check();
   await controls.getByRole('slider', { name: 'Volume', exact: true }).fill('10');
   await page.reload();
@@ -149,6 +150,7 @@ test('remembers mute, volume and ticking without loading audio in muted play', a
     'aria-pressed',
     'true',
   );
+  await controls.getByText('Sound options', { exact: true }).click();
   await expect(controls.getByRole('checkbox', { name: 'Timer ticking' })).toBeChecked();
   await expect(controls.getByRole('slider', { name: 'Volume', exact: true })).toHaveValue('10');
   await page.getByRole('radio', { name: /Assess breathing/ }).check();

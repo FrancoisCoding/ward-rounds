@@ -43,8 +43,8 @@ test('the Trust Center has keyboard navigation, readable phone layout, and acces
 }, testInfo) => {
   await page.goto('/sample');
   await page
-    .getByRole('contentinfo')
-    .getByRole('link', { name: 'Trust Center', exact: true })
+    .getByRole('contentinfo', { name: 'Quiz support' })
+    .getByRole('link', { name: 'Help & policies', exact: true })
     .focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/trust');

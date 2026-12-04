@@ -54,6 +54,10 @@ test('plays a published quiz, restores feedback, and replays', async ({ page, re
   try {
     await page.goto('/quizzes/' + id);
     await page.getByRole('button', { name: 'Start quiz' }).click();
+    await expect(page.getByRole('navigation', { name: 'Quiz navigation' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Exit quiz', exact: true })).toHaveAttribute('href', '/discover');
+    await expect(page.getByText('By Nursing club', { exact: true })).toBeHidden();
+    await expect(page.getByRole('heading', { name: quiz.title, exact: true })).toBeVisible();
     await page.getByRole('radio', { name: /Assess breathing/ }).check();
     await page.getByRole('button', { name: 'Check answer' }).click();
     await expect(page.getByRole('heading', { name: 'Correct', exact: true })).toBeFocused();
@@ -66,6 +70,8 @@ test('plays a published quiz, restores feedback, and replays', async ({ page, re
     await page.getByRole('button', { name: 'See results' }).click();
     await expect(page.getByRole('heading', { name: 'Quiz results' })).toBeFocused();
     await expect(page.getByText('100% accuracy', { exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+    await expect(page.getByText('By Nursing club', { exact: true })).toBeVisible();
     const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(accessibility.violations).toEqual([]);
     await page.getByRole('button', { name: 'Play again' }).click();

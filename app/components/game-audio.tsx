@@ -20,6 +20,7 @@ import {
 import { Button } from './ui/button';
 import { MotionControls } from './motion-controls';
 import HeartbeatLoading from './heartbeat-loading';
+import { useQuizFocusState } from './quiz-focus';
 
 interface IGameAudioContext {
   begin: () => void;
@@ -39,6 +40,8 @@ export function useGameAudio() {
 /** Scope sound, device preferences, and accessible controls to a gameplay surface. */
 export function GameAudioProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaults);
+  const isFocused = useQuizFocusState();
+  const [isOptionsOpen, setOptionsOpen] = useState(false);
   const [isReady, setReady] = useState(false);
   const [isUnavailable, setUnavailable] = useState(false);
   const preferencesRef = useRef(defaults);
@@ -121,37 +124,51 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
             }}
           >
             {preferences.muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-            {preferences.muted ? 'Unmute game audio' : 'Mute game audio'}
+            <span className={isFocused ? 'sr-only' : undefined}>
+              {preferences.muted ? 'Unmute game audio' : 'Mute game audio'}
+            </span>
           </Button>
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={preferences.ticking}
-              onChange={(event) =>
-                handlePreferences({ ...preferences, ticking: event.target.checked })
-              }
-            />
-            Timer ticking
-          </label>
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            Volume
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={preferences.volume}
-              aria-label="Volume"
-              aria-valuetext={preferences.volume + ' percent'}
-              className="min-h-11 w-24 accent-primary"
-              onChange={(event) =>
-                handlePreferences({ ...preferences, volume: Number(event.target.value) })
-              }
-            />
-            <span className="w-8 tabular-nums">{preferences.volume}%</span>
-          </label>
-          <MotionControls />
+          <details
+            className="game-audio-options"
+            data-focused={isFocused}
+            open={!isFocused || isOptionsOpen}
+            onToggle={(event) => {
+              if (isFocused) setOptionsOpen(event.currentTarget.open);
+            }}
+          >
+            <summary className="min-h-11 cursor-pointer py-3 text-sm">Sound options</summary>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={preferences.ticking}
+                  onChange={(event) =>
+                    handlePreferences({ ...preferences, ticking: event.target.checked })
+                  }
+                />
+                Timer ticking
+              </label>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                Volume
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={preferences.volume}
+                  aria-label="Volume"
+                  aria-valuetext={preferences.volume + ' percent'}
+                  className="min-h-11 w-24 accent-primary"
+                  onChange={(event) =>
+                    handlePreferences({ ...preferences, volume: Number(event.target.value) })
+                  }
+                />
+                <span className="w-8 tabular-nums">{preferences.volume}%</span>
+              </label>
+            </div>
+          </details>
+          {!isFocused && <MotionControls />}
         </div>
         {isUnavailable ? (
           <p role="status" className="mb-0 text-sm text-muted-foreground">
@@ -160,11 +177,11 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
               Retry sound
             </Button>
           </p>
-        ) : (
+        ) : !isFocused ? (
           <p className="mb-0 text-xs text-muted-foreground">
             Quiet music and feedback begin when you start or answer. Ticking is optional.
           </p>
-        )}
+        ) : null}
       </section>
       {children}
     </AudioContext.Provider>
