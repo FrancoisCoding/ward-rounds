@@ -2,8 +2,11 @@
 
 ## Experience
 
-Ward Rounds uses its existing palette and medical imagery for short decorative monitor traces,
-selection acknowledgments, saved-result rewards, ward readiness, and completion treatments.
+Ward Rounds uses its existing palette for selection acknowledgments, saved-result rewards,
+and ward readiness. Monitor traces remain in branding, loading, and the unanswered first-question
+entrance. Following spec #52, they are removed from answer feedback, saved case responses, and
+completion/results. Compact point acknowledgments and disclosed streaks remain without an empty
+decorative card.
 Question controls remain in place and immediately usable. All learning content is available
 without waiting for an animation.
 

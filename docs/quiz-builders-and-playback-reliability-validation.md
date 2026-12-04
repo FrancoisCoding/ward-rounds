@@ -34,14 +34,40 @@ are recorded in the implementation PR.
 Rollback removes the shared picker/hook, restores the previous source-query consumers, and restores
 the vocabulary library provider. It requires no schema or saved-data changes.
 
+## Continuous run audio and cleaner feedback
+
+Music now follows run activity and explicit pause, independently of a question's ticking state.
+Answer submission, save failures/retries, feedback, and question remounts do not stop or restart
+its loop. Howler retains the current in-page position across pause/resume; completion and exit
+stop playback, and existing mute/volume and silent-retry controls remain independent of motion.
+Starting decoded loop playback is gated on asset readiness, so repeated gestures before loading
+cannot queue overlapping music copies. No new wait is introduced before answering.
+
+Run ownership is registered by saved solo, public, and sample gameplay. Ticking remains scoped
+to unanswered timed questions and stops during submission, pause, or completion. A resumed page
+still needs a user gesture for sound. Resuming a saved paused timer can supply that gesture.
+No timer, answer, scoring, grading, or case-disclosure contract changes in this slice.
+
+Heartbeat/sensor SVG decorations are removed from correct/incorrect/partial feedback, intermediate
+case acknowledgments, and results. An entrance trace is shown only on an unanswered first question;
+branding and heartbeat loading remain. Point and streak feedback stays compact and an otherwise
+empty reward container is not rendered. Completion labels, focus, partial-credit details, and
+review controls remain available under every motion preference.
+
+Browser checks observe decoded Web Audio scheduling through sample completion/replay and private
+save delays, save failure/retry, question changes, explicit pause/resume, mute, and completion.
+They also delay music loading and repeat gestures to verify a single background loop. Existing
+public play, motion, keyboard, axe, loading, timer, and disclosure regression checks remain in place.
+Rollback can revert this run/question lifecycle separation and presentation cleanup without
+changing stored data. Final check counts and hosted validation are recorded in the PR.
+
 ## Remaining specification work
 
 - Normalize mismatched control backgrounds and complete route/layout skeleton coverage.
 - Add the source-grounded paired medication question format through generation, grading,
   editing, publication, and completed review.
-- Separate continuous music from save/question/ticking lifecycle changes.
 - Deliver complete revision-pinned answer review and improve reference excerpts/text quality.
-- Show one large Points total and remove feedback/result heartbeat decorations.
+- Show one large Points total beside the question on desktop and above it on phones.
 - Resolve avatar PR #21 against current main and move the working account menu to the sidebar.
 
 Issue #52 remains open until all of its requirements and acceptance checks pass.

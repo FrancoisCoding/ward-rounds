@@ -3,10 +3,9 @@
 import { useQuizFocus } from '@/app/components/quiz-focus';
 
 import { Trophy } from 'lucide-react';
-import { QuizCompletion } from '@/app/components/quiz-completion';
 import { useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
-import { GameAudioProvider } from '@/app/components/game-audio';
+import { GameAudioProvider, useGameRun } from '@/app/components/game-audio';
 import { PartialCredit } from '@/app/components/partial-credit';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
@@ -29,6 +28,7 @@ function SampleRound() {
   const results = useRef<HTMLHeadingElement>(null);
   const question = sampleQuestions[cursor];
   useQuizFocus(Boolean(question));
+  useGameRun(Boolean(question));
   const savedAnswers = answers.map(({ questionId, choiceIds, response, score }) => ({
     questionId, choiceIds, response, score,
   }));
@@ -42,7 +42,6 @@ function SampleRound() {
     return (
       <Card className="mt-5 border-primary/25 bg-ward-mint">
         <CardContent>
-          <QuizCompletion isFresh />
           <Trophy aria-hidden="true" className="mb-3 size-8 text-primary" />
           <h2 ref={results} tabIndex={-1}>
             Ward results

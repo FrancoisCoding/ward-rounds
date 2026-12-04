@@ -17,10 +17,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { WardQuestion } from '@/app/components/ward-question';
-import { GameAudioProvider, useGameAudio } from '@/app/components/game-audio';
+import { GameAudioProvider, useGameAudio, useGameRun } from '@/app/components/game-audio';
 import { PartialCredit } from '@/app/components/partial-credit';
 import HeartbeatLoading from '@/app/components/heartbeat-loading';
-import { QuizCompletion, QuizImprovement } from '@/app/components/quiz-completion';
+import { QuizImprovement } from '@/app/components/quiz-completion';
 import { idResponse, json, send } from '@/app/study/requests';
 import { soloUrl } from '@/lib/solo-url';
 import {
@@ -308,8 +308,8 @@ function WardScoreboard({ attempt }: { attempt: IAttemptView }) {
   );
 }
 
-function WardResults({ attempt, quizId, isFresh }: {
-  attempt: IAttemptView; quizId: string; isFresh: boolean;
+function WardResults({ attempt, quizId }: {
+  attempt: IAttemptView; quizId: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -318,7 +318,6 @@ function WardResults({ attempt, quizId, isFresh }: {
   const title = reviewOnly ? 'Review complete' : passed ? 'Ward cleared' : 'Keep practicing';
   return (
     <section className={panel} aria-labelledby="ward-result">
-      <QuizCompletion isFresh={isFresh} />
       <p className="eyebrow"><Check aria-hidden="true" /> Ward results</p>
       <h2 id="ward-result" ref={heading} tabIndex={-1}>
         {title}
@@ -336,21 +335,21 @@ function WardResults({ attempt, quizId, isFresh }: {
 }
 
 function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }) {
-  const [isJustCompleted, setJustCompleted] = useState(false);
   const endpoint = `/api/quiz-attempts/${attemptId}?quizId=${quizId}`;
   const client = useQueryClient();
   const key = ['attempt', attemptId, quizId];
   const attempt = useQuery({ queryKey: key, queryFn: () => send(endpoint, attemptViewSchema) });
   const update = useMutation({
     mutationFn: (action: TAttemptAction) => send(endpoint, attemptViewSchema, json('PATCH', action)),
-    onSuccess: (saved, action) => {
-      if (saved.completedAt && action.action === 'advance') setJustCompleted(true);
+    onSuccess: (saved) => {
       client.setQueryData(key, saved);
       if (saved.completedAt) void client.invalidateQueries({ queryKey: ['wards', quizId] });
     },
     onError: () => client.invalidateQueries({ queryKey: key }),
   });
   useQuizFocus(!attempt.isError && !attempt.data?.completedAt);
+  useGameRun(Boolean(!attempt.isError && attempt.data && !attempt.data.completedAt
+    && attempt.data.quizId === quizId), Boolean(attempt.data?.isPaused));
   if (attempt.isPending) return <HeartbeatLoading />;
   if (attempt.isError) return <p role="alert">{attempt.error.message}</p>;
   const saved = attempt.data;
@@ -362,7 +361,7 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
       <h1>{saved.title}</h1>
       {update.error && <p role="alert">{update.error.message}</p>}
       {!saved.completedAt && saved.totalPoints !== null && <ScoreTotals attempt={saved} />}
-      {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} isFresh={isJustCompleted} /> : (
+      {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} /> : (
         <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
           onAnswer={(choiceIds, response) => update.mutate({
             action: 'answer', questionId: saved.question.id, choiceIds, response,

@@ -423,8 +423,8 @@ body:has(> [data-motion='reduced']) *::before, body:has(> [data-motion='reduced'
 [data-motion='full'] .site-brand-icon svg { animation: ward-heartbeat 900ms ease-out 1; }
 
 @keyframes reward-flight {
-  from { transform: translateY(10px); opacity: 1; }
-  to { transform: translateY(-12px); opacity: 0; }
+  from { transform: translateY(10px); }
+  to { transform: translateY(-12px); }
 }
 [data-motion='full'] .reward-points { animation: reward-flight 900ms ease-out both; }
 [data-motion='reduced'] .reward-points, [data-motion='off'] .reward-points { display: none; }

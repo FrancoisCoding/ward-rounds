@@ -25,7 +25,8 @@ import { useQuizFocusState } from './quiz-focus';
 interface IGameAudioContext {
   begin: () => void;
   cue: (cue: TAudioCue) => void;
-  activity: (active: boolean, ticking: boolean) => void;
+  run: (active: boolean, paused: boolean) => void;
+  ticking: (enabled: boolean) => void;
 }
 
 const AudioContext = createContext<IGameAudioContext | null>(null);
@@ -37,6 +38,15 @@ export function useGameAudio() {
   return useContext(AudioContext);
 }
 
+/** Keep music tied to the run rather than question mounts or pending answer requests. */
+export function useGameRun(isActive: boolean, isPaused = false) {
+  const run = useGameAudio()?.run;
+  useEffect(() => {
+    run?.(isActive, isPaused);
+  }, [run, isActive, isPaused]);
+  useEffect(() => () => run?.(false, false), [run]);
+}
+
 /** Scope sound, device preferences, and accessible controls to a gameplay surface. */
 export function GameAudioProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaults);
@@ -46,7 +56,7 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
   const [isUnavailable, setUnavailable] = useState(false);
   const preferencesRef = useRef(defaults);
   const engine = useRef<ReturnType<typeof createGameAudio> | null>(null);
-  const activity = useRef({ active: false, ticking: false });
+  const activity = useRef({ active: false, paused: false, ticking: false });
   const hasStartedRef = useRef(false);
 
   useEffect(() => {
@@ -74,18 +84,26 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
       if (!engine.current) engine.current = createGameAudio(() => setUnavailable(true));
       engine.current.unlock();
       engine.current.configure(preferencesRef.current);
-      engine.current.activity(activity.current.active, activity.current.ticking);
+      engine.current.run(activity.current.active, activity.current.paused);
+      engine.current.ticking(activity.current.ticking);
     } catch {
       setUnavailable(true);
     }
   }, []);
 
-  const setActivity = useCallback((active: boolean, ticking: boolean) => {
-    activity.current = { active, ticking };
-    engine.current?.activity(active, ticking);
+  const setRun = useCallback((active: boolean, paused: boolean) => {
+    activity.current = { ...activity.current, active, paused };
+    engine.current?.run(active, paused);
+  }, []);
+  const setTicking = useCallback((enabled: boolean) => {
+    activity.current.ticking = enabled;
+    engine.current?.ticking(enabled);
   }, []);
   const cue = useCallback((value: TAudioCue) => engine.current?.cue(value), []);
-  const context = useMemo(() => ({ begin, cue, activity: setActivity }), [begin, cue, setActivity]);
+  const context = useMemo(
+    () => ({ begin, cue, run: setRun, ticking: setTicking }),
+    [begin, cue, setRun, setTicking],
+  );
 
   function handlePreferences(next: TAudioPreferences) {
     preferencesRef.current = next;
