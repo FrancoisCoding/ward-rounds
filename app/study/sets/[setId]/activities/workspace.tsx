@@ -16,7 +16,6 @@ import { activityListSchema } from '@/lib/study-activity-views';
 import { cardKinds, type TActivityAction } from '@/lib/study-activities';
 import { SelectedMaterials } from '@/app/study/selected-materials';
 import { useStudyMaterials } from '@/app/study/use-study-materials';
-import { studyUrl } from '@/lib/study-navigation';
 
 /** Generate source-based activities and manage their private generation lifecycle. */
 export function ActivityLibrary({
@@ -92,9 +91,6 @@ export function ActivityLibrary({
         </p>
       </header>
       <nav aria-label="Study activities" className="flex flex-wrap gap-2">
-        <Button asChild variant="outline">
-          <Link href={studyUrl('quizzes', setId)}>Quizzes</Link>
-        </Button>
         {(['scenario', 'vocabulary'] as const).map((value) => (
           <Button
             key={value}
@@ -117,31 +113,68 @@ export function ActivityLibrary({
           </CardHeader>
           <CardContent className="grid gap-4">
             <SelectedMaterials setId={setId} isDisabled={generate.isPending} />
-            {
-              <fieldset className="flex flex-wrap gap-4">
+              <fieldset className="grid gap-3 md:grid-cols-3">
                 <legend className="mb-2 text-sm font-semibold">Card types</legend>
-                {cardKinds.map((value) => (
-                  <label key={value} className="flex min-h-11 items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={variants.includes(value)}
-                      onChange={(event) =>
-                        setVariants((current) =>
-                          event.target.checked
-                            ? [...current, value]
-                            : current.filter((item) => item !== value),
-                        )
-                      }
-                    />
-                    {value === 'basic'
-                      ? 'Term → definition'
-                      : value === 'reverse'
-                        ? 'Definition → term'
-                        : 'Fill in the blank'}
-                  </label>
-                ))}
+                {cardKinds.map((value) => {
+                  const format = {
+                    basic: {
+                      title: 'Term → definition',
+                      description: 'Recall what a term means.',
+                      prompt: 'Tachycardia',
+                      answer: 'An abnormally fast heart rate.',
+                    },
+                    reverse: {
+                      title: 'Definition → term',
+                      description: 'Name the term from its meaning.',
+                      prompt: 'An abnormally fast heart rate.',
+                      answer: 'Tachycardia',
+                    },
+                    cloze: {
+                      title: 'Fill in the blank',
+                      description: 'Recall a missing word in context.',
+                      prompt: 'An abnormally fast heart rate is called ____.',
+                      answer: 'Tachycardia',
+                    },
+                  }[value];
+                  const isSelected = variants.includes(value);
+                  return (
+                    <label
+                      key={value}
+                      className="grid cursor-pointer content-start gap-3 rounded-lg border
+                        border-border bg-card p-4 has-[:checked]:border-primary
+                        has-[:checked]:bg-accent/40 has-[:focus-visible]:ring-2
+                        has-[:focus-visible]:ring-ring"
+                    >
+                      <span className="flex items-center gap-2 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          aria-label={format.title}
+                          className="size-5 shrink-0 accent-primary"
+                          checked={isSelected}
+                          onChange={(event) =>
+                            setVariants((current) =>
+                              event.target.checked
+                                ? [...current, value]
+                                : current.filter((item) => item !== value),
+                            )
+                          }
+                        />
+                        {format.title}
+                      </span>
+                      <span className="text-sm text-muted-foreground">{format.description}</span>
+                      <span className="grid gap-2 border-t border-border pt-3 text-sm">
+                        <span><span className="font-semibold">Prompt: </span>{format.prompt}</span>
+                        <span><span className="font-semibold">Answer: </span>{format.answer}</span>
+                      </span>
+                    </label>
+                  );
+                })}
               </fieldset>
-            }
+              {!variants.length && (
+                <p role="status" className="m-0 text-sm text-muted-foreground">
+                  Choose at least one card type to generate a deck.
+                </p>
+              )}
             <Button
               className="min-h-11 justify-self-start"
               disabled={

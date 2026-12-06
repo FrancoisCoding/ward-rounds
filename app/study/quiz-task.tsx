@@ -2,6 +2,7 @@
 
 import {
   Check,
+  Copy,
   CirclePlay,
   LoaderCircle,
   MoreHorizontal,
@@ -10,7 +11,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
+import { toast } from 'sonner';
 import { Button } from '@/app/components/ui/button';
 import {
   DropdownMenu,
@@ -38,13 +41,6 @@ const statuses = {
   failed: 'Generation failed',
   cancelled: 'Cancelled',
 };
-const descriptions = {
-  queued: 'Waiting for generation to start. You can leave this page and return later.',
-  processing: 'Generation is in progress. Detailed processing steps are not available.',
-  completed: 'Your quiz is ready to review and play.',
-  failed: 'Retry uses the same request, original sources, and difficulty.',
-  cancelled: 'Generation was cancelled. Create a new quiz when you are ready.',
-};
 const dateLabel = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
@@ -62,6 +58,27 @@ export function QuizTask({
   onDelete,
 }: IQuizTaskProps) {
   const trigger = useRef<HTMLButtonElement>(null);
+  const [isManualCopyOpen, setIsManualCopyOpen] = useState(false);
+  const supportDetails = JSON.stringify(
+    {
+      jobId: job.id,
+      status: job.status,
+      difficulty: job.difficulty,
+      updatedAt: job.updated_at,
+      error: 'Quiz generation could not be completed.',
+    },
+    null,
+    2,
+  );
+  const handleCopySupportDetails = async () => {
+    try {
+      await navigator.clipboard.writeText(supportDetails);
+      toast.success('Support details copied.');
+    } catch {
+      setIsManualCopyOpen(true);
+      toast.error('Clipboard unavailable. Select and copy the details instead.');
+    }
+  };
   const isActive = job.status === 'queued' || job.status === 'processing';
   const difficulty = job.difficulty.charAt(0).toUpperCase() + job.difficulty.slice(1);
   return (
@@ -110,6 +127,12 @@ export function QuizTask({
                 Retry generation
               </DropdownMenuItem>
             )}
+            {job.status === 'failed' && (
+              <DropdownMenuItem onClick={handleCopySupportDetails}>
+                <Copy aria-hidden="true" />
+                Copy support details
+              </DropdownMenuItem>
+            )}
             {isActive ? (
               <DropdownMenuItem onClick={() => onManage(job.id, 'cancel')}>
                 <Square aria-hidden="true" />
@@ -131,30 +154,41 @@ export function QuizTask({
         <p className="mb-2 mt-3 text-sm text-destructive">{job.error_message}</p>
       )}
       <div className="quiz-task-secondary">
-        <details className="min-w-0">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium">
-            Generation details
-          </summary>
-          <div className="quiz-task-details">
-            <p className="m-0 text-sm">{descriptions[job.status]}</p>
-            <dl className="m-0 grid gap-2 text-xs text-muted-foreground">
-              <div>
-                <dt className="font-semibold">Last updated (UTC)</dt>
-                <dd className="m-0">{new Date(job.updated_at).toISOString()}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold">Request ID</dt>
-                <dd className="m-0 break-all">{job.id}</dd>
-              </div>
-            </dl>
-          </div>
-        </details>
+        {isActive && (
+          <p className="m-0 text-sm text-muted-foreground">
+            Your quiz will be saved here. You can return later.
+          </p>
+        )}
         {job.status === 'completed' && (
           <Button asChild variant="ghost" className="min-h-11">
             <Link href={ownerQuizUrl(setId, job.id)}>Open quiz</Link>
           </Button>
         )}
       </div>
+      <Dialog.Root open={isManualCopyOpen} onOpenChange={setIsManualCopyOpen}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-foreground/40" />
+          <Dialog.Popup
+            className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)]
+            max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border
+            border-border bg-card p-6 shadow-lg"
+          >
+            <Dialog.Title className="m-0 text-xl">Copy support details</Dialog.Title>
+            <Dialog.Description className="m-0 text-sm text-muted-foreground">
+              Select the details below and copy them into your support message.
+            </Dialog.Description>
+            <textarea
+              aria-label="Support details"
+              readOnly
+              rows={9}
+              value={supportDetails}
+              onFocus={(event) => event.currentTarget.select()}
+              className="w-full rounded-md border border-input bg-card p-3 text-sm"
+            />
+            <Dialog.Close render={<Button variant="outline" />}>Done</Dialog.Close>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
     </li>
   );
 }

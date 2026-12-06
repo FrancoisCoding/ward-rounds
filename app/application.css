@@ -285,19 +285,6 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
   padding-left: 36px;
   margin-top: 4px;
 }
-.quiz-task-secondary summary::after {
-  content: '+';
-  margin-left: 8px;
-}
-.quiz-task-secondary details[open] summary::after {
-  content: 'âˆ’';
-}
-.quiz-task-details {
-  display: grid;
-  gap: 16px;
-  max-width: 640px;
-  padding-block: 8px 16px;
-}
 .material-dropzone {
   display: grid;
   justify-items: center;

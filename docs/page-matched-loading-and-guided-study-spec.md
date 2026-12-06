@@ -1,6 +1,7 @@
 # Page-matched loading and guided study workflows
 
-Status: confirmed requirements; ready for implementation.
+Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
+Boneyard layouts and persisted walkthrough remain.
 
 Tracking issue: [Spec #61](https://github.com/FrancoisCoding/ward-rounds/issues/61).
 
@@ -267,8 +268,13 @@ the implementation must verify the installed package's behavior in this app.
 
 - The owner accepted all interview recommendations, explicitly selected Boneyard instead of the
   earlier Auto Skeleton suggestion, and approved the existing browser/API/database acceptance seams.
-- The Boneyard dependency installation is preparation only; the skeleton integration, UI changes,
-  onboarding persistence, migrations, and walkthrough are still implementation work.
+- Vocabulary generation now has selectable format tiles with examples and a default term-to-definition
+  selection. The redundant local Quizzes link is removed; shared navigation remains.
+- Quiz generation rows now keep status and actions prominent, without the technical disclosure.
+  Failed jobs provide deliberate support copying with a manual fallback. Copied data includes a
+  generic failure message rather than arbitrary source or model text.
+- The Boneyard dependency installation is preparation only; skeleton integration, onboarding
+  persistence, migrations, and walkthrough are still implementation work.
 - The current malformed generation symbol is a mis-encoded minus sign in expanded-disclosure
   styling. Removing the disclosure resolves that specific affordance rather than guessing a font
 fix.

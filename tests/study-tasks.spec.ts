@@ -46,9 +46,10 @@ test('generation rows expose only saved states and keep menus and confirmation a
     await expect(history.getByText('Medium · ' + state, { exact: true })).toBeVisible();
   }
   const processing = history.getByRole('listitem').filter({ hasText: 'Medium · Processing' });
-  await processing.getByText('Generation details', { exact: true }).click();
+  await expect(history.getByText('Generation details', { exact: true })).toHaveCount(0);
+  await expect(history.getByText('Request ID', { exact: true })).toHaveCount(0);
   await expect(
-    processing.getByText('Generation is in progress. Detailed processing steps are not available.'),
+    processing.getByText('Your quiz will be saved here. You can return later.'),
   ).toBeVisible();
   await expect(processing).not.toContainText(
     /reading sources|writing questions|checking references|\bETA\b/i,
@@ -86,6 +87,135 @@ test('generation rows expose only saved states and keep menus and confirmation a
   await expect(actions).toBeFocused();
 });
 
+test('failed generation provides a keyboard-accessible manual support copy fallback', async ({
+  page,
+}) => {
+  const course = await createCourse(page);
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('Clipboard blocked')) },
+    });
+  });
+  await page.route(`**/api/study-sets/${course.id}/quizzes`, (route) =>
+    route.fulfill({
+      json: [
+        {
+          id,
+          difficulty: 'easy',
+          status: 'failed',
+          created_at: now,
+          updated_at: now,
+          error_message: 'The source could not be verified.',
+        },
+      ],
+    }),
+  );
+  await page.goto('/study?view=quizzes&setId=' + course.id);
+  await page.getByRole('button', { name: 'Quiz actions for easy quiz' }).click();
+  await page.getByRole('menuitem', { name: 'Copy support details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Copy support details' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Support details' })).toHaveValue(
+    JSON.stringify(
+      {
+        jobId: id,
+        status: 'failed',
+        difficulty: 'easy',
+        updatedAt: now,
+        error: 'Quiz generation could not be completed.',
+      },
+      null,
+      2,
+    ),
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+});
+
+test('support details copy successfully and stay limited to failed jobs', async ({ page }) => {
+  const course = await createCourse(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: (text: string) => {
+          sessionStorage.setItem('copied-support-details', text);
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  await page.route(`**/api/study-sets/${course.id}/quizzes`, (route) =>
+    route.fulfill({
+      json: ['failed', 'queued'].map((status) => ({
+        id: status === 'failed' ? id : randomUUID(),
+        difficulty: 'easy',
+        status,
+        created_at: now,
+        updated_at: now,
+        error_message: null,
+      })),
+    }),
+  );
+  await page.goto('/study?view=quizzes&setId=' + course.id);
+  const history = page.getByRole('list', { name: 'Quiz history' });
+  await history
+    .getByRole('listitem')
+    .filter({ hasText: 'Easy · Queued' })
+    .getByRole('button', { name: 'Quiz actions for easy quiz' })
+    .click();
+  await expect(page.getByRole('menuitem', { name: 'Copy support details' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await history
+    .getByRole('listitem')
+    .filter({ hasText: 'Easy · Generation failed' })
+    .getByRole('button', { name: 'Quiz actions for easy quiz' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Copy support details' }).click();
+  await expect(page.getByText('Support details copied.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('copied-support-details'))).toBe(
+    JSON.stringify(
+      {
+        jobId: id,
+        status: 'failed',
+        difficulty: 'easy',
+        updatedAt: now,
+        error: 'Quiz generation could not be completed.',
+      },
+      null,
+      2,
+    ),
+  );
+});
+
+test('vocabulary card types show examples and require at least one selection', async ({ page }) => {
+  const course = await createCourse(page);
+  await page.goto('/study/sets/' + course.id + '/activities?kind=vocabulary');
+  const types = page.getByRole('group', { name: 'Card types' });
+  const basic = types.getByRole('checkbox', { name: 'Term → definition', exact: false });
+  await expect(basic).toBeChecked();
+  await expect(types.getByText('Recall what a term means.')).toBeVisible();
+  await expect(types.getByText('Recall a missing word in context.')).toBeVisible();
+  await basic.uncheck();
+  await expect(page.getByText('Choose at least one card type to generate a deck.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate vocabulary' })).toBeDisabled();
+  await types.getByRole('checkbox', { name: 'Definition → term', exact: false }).check();
+  await types.getByRole('checkbox', { name: 'Fill in the blank', exact: false }).check();
+  await expect(types.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Study activities' })
+      .getByRole('link', { name: 'Quizzes', exact: true }),
+  ).toHaveCount(0);
+  expect(
+    (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze())
+      .violations,
+  ).toEqual([]);
+});
+
 test('file drops validate locally, preserve a failed upload, and retry the original request', async ({
   page,
 }, info) => {
@@ -108,7 +238,9 @@ test('file drops validate locally, preserve a failed upload, and retry the origi
     return transfer;
   });
   await dropzone.dispatchEvent('drop', { dataTransfer: oversized });
-  await expect(page.getByRole('alert').filter({ hasText: 'Choose a file up to 50 MB.' })).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Choose a file up to 50 MB.' }),
+  ).toBeVisible();
   await expect(submit).toBeDisabled();
   await oversized.dispose();
   const multiple = await page.evaluateHandle(() => {
@@ -118,7 +250,9 @@ test('file drops validate locally, preserve a failed upload, and retry the origi
     return transfer;
   });
   await dropzone.dispatchEvent('drop', { dataTransfer: multiple });
-  await expect(page.getByRole('alert').filter({ hasText: 'Choose one file at a time.' })).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Choose one file at a time.' }),
+  ).toBeVisible();
   await expect(submit).toBeDisabled();
   await multiple.dispose();
   const valid = await page.evaluateHandle(() => {
