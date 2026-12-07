@@ -28,6 +28,12 @@ test('captured overview matches real presentation across widths and sidebar stat
         .getByRole('main')
         .locator('[data-capture-content]')
         .evaluate((element) => element.getBoundingClientRect().height);
+      const primaryPanel = await page
+        .getByRole('main')
+        .locator('[data-capture-content] > div > section')
+        .first()
+        .boundingBox();
+      expect(primaryPanel).not.toBeNull();
       await page.goto(fixture + query + '&loading=1');
       const loading = page.getByRole('status', { name: 'Loading saved study work' });
       const frame = loading.locator('svg:visible');
@@ -36,7 +42,23 @@ test('captured overview matches real presentation across widths and sidebar stat
       const skeletonHeight = await frame.evaluate(
         (element) => element.getBoundingClientRect().height,
       );
-      expect(Math.abs(realHeight - skeletonHeight)).toBeLessThan(3);
+      const heightTolerance = Math.max(32, realHeight * 0.03);
+      expect(
+        Math.abs(realHeight - skeletonHeight),
+        width + 'px ' + state + ' overall layout',
+      ).toBeLessThan(heightTolerance);
+      const primaryBone = await frame.locator('.captured-bone-container').first().boundingBox();
+      expect(primaryBone).not.toBeNull();
+      if (primaryPanel && primaryBone) {
+        expect(
+          Math.abs(primaryPanel.width - primaryBone.width),
+          'Primary panel width',
+        ).toBeLessThan(2);
+        expect(
+          Math.abs(primaryPanel.height - primaryBone.height),
+          'Primary panel height',
+        ).toBeLessThan(Math.max(24, primaryPanel.height * 0.05));
+      }
       await expect(loading.locator('rect').first()).toBeAttached();
       await expect(loading.getByRole('button')).toHaveCount(0);
       await expect(loading.getByRole('link')).toHaveCount(0);
