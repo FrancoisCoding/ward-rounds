@@ -1,16 +1,14 @@
 'use client';
 
-import { ContentLoading } from '@/app/components/content-loading';
+import { CapturedVocabularyLoading } from '@/app/components/loading/captured-vocabulary';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle, BookOpen, ClipboardList } from 'lucide-react';
-import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
-import { Badge } from '@/app/components/ui/badge';
+import { ActivityCards } from '@/app/study/activity-cards';
+import { ActivityLibraryHeader, VocabularyBuilder } from '@/app/study/vocabulary-builder';
 import { json, send } from '@/app/study/requests';
 import { activityListSchema } from '@/lib/study-activity-views';
 import { cardKinds, type TActivityAction } from '@/lib/study-activities';
@@ -79,120 +77,39 @@ export function ActivityLibrary({
     },
   });
   const error = generate.error ?? manage.error ?? list.error;
+  if (kind === 'vocabulary' && sources.isPending) {
+    return <CapturedVocabularyLoading part="library" label="Loading vocabulary builder" />;
+  }
   return (
     <div className="grid gap-5">
-      <header>
-        <h1 className="mb-2 text-3xl">
-          {kind === 'scenario' ? 'Patient scenario history' : 'Vocabulary decks'}
-        </h1>
-        <p className="m-0 text-muted-foreground">
-          Patient cases are now included in medium and hard quizzes. Build vocabulary here or
-          revisit earlier scenarios.
-        </p>
-      </header>
-      <nav aria-label="Study activities" className="flex flex-wrap gap-2">
-        {(['scenario', 'vocabulary'] as const).map((value) => (
-          <Button
-            key={value}
-            aria-pressed={kind === value}
-            variant={kind === value ? 'secondary' : 'outline'}
-            className="min-h-11"
-            onClick={() => {
-              setKind(value);
-              setPage(1);
-            }}
-          >
-            {value === 'scenario' ? 'Scenario history' : 'Vocabulary'}
-          </Button>
-        ))}
-      </nav>
+      <ActivityLibraryHeader
+        kind={kind}
+        onKindChange={(value) => {
+          setKind(value);
+          setPage(1);
+        }}
+      />
       {kind === 'vocabulary' && (
-        <Card>
-          <CardHeader>
-            <h2 className="m-0 text-xl">Build vocabulary cards</h2>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <SelectedMaterials setId={setId} isDisabled={generate.isPending} />
-              <fieldset className="grid gap-3 md:grid-cols-3">
-                <legend className="mb-2 text-sm font-semibold">Card types</legend>
-                {cardKinds.map((value) => {
-                  const format = {
-                    basic: {
-                      title: 'Term → definition',
-                      description: 'Recall what a term means.',
-                      prompt: 'Tachycardia',
-                      answer: 'An abnormally fast heart rate.',
-                    },
-                    reverse: {
-                      title: 'Definition → term',
-                      description: 'Name the term from its meaning.',
-                      prompt: 'An abnormally fast heart rate.',
-                      answer: 'Tachycardia',
-                    },
-                    cloze: {
-                      title: 'Fill in the blank',
-                      description: 'Recall a missing word in context.',
-                      prompt: 'An abnormally fast heart rate is called ____.',
-                      answer: 'Tachycardia',
-                    },
-                  }[value];
-                  const isSelected = variants.includes(value);
-                  return (
-                    <label
-                      key={value}
-                      className="grid cursor-pointer content-start gap-3 rounded-lg border
-                        border-border bg-card p-4 has-[:checked]:border-primary
-                        has-[:checked]:bg-accent/40 has-[:focus-visible]:ring-2
-                        has-[:focus-visible]:ring-ring"
-                    >
-                      <span className="flex items-center gap-2 text-sm font-semibold">
-                        <input
-                          type="checkbox"
-                          aria-label={format.title}
-                          className="size-5 shrink-0 accent-primary"
-                          checked={isSelected}
-                          onChange={(event) =>
-                            setVariants((current) =>
-                              event.target.checked
-                                ? [...current, value]
-                                : current.filter((item) => item !== value),
-                            )
-                          }
-                        />
-                        {format.title}
-                      </span>
-                      <span className="text-sm text-muted-foreground">{format.description}</span>
-                      <span className="grid gap-2 border-t border-border pt-3 text-sm">
-                        <span><span className="font-semibold">Prompt: </span>{format.prompt}</span>
-                        <span><span className="font-semibold">Answer: </span>{format.answer}</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </fieldset>
-              {!variants.length && (
-                <p role="status" className="m-0 text-sm text-muted-foreground">
-                  Choose at least one card type to generate a deck.
-                </p>
-              )}
-            <Button
-              className="min-h-11 justify-self-start"
-              disabled={
-                generate.isPending || !materials.canGenerate || (kind === 'vocabulary' && !variants.length)
-              }
-              onClick={() => { if (materials.canGenerate) generate.mutate(); }}
-            >
-              {generate.isPending && (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="animate-spin motion-reduce:animate-none"
-                />
-              )}
-              {generate.isPending ? 'Queueing…' : 'Generate vocabulary'}
-            </Button>
-            {generate.isPending && <p role="status">Preparing generation…</p>}
-          </CardContent>
-        </Card>
+        <VocabularyBuilder
+          materials={
+            <SelectedMaterials
+              setId={setId}
+              materials={materials}
+              isDisabled={generate.isPending}
+            />
+          }
+          variants={variants}
+          isPending={generate.isPending}
+          canGenerate={materials.canGenerate}
+          onGenerate={() => {
+            if (materials.canGenerate) generate.mutate();
+          }}
+          onVariantToggle={(value, isSelected) =>
+            setVariants((current) =>
+              isSelected ? [...current, value] : current.filter((item) => item !== value),
+            )
+          }
+        />
       )}
       {error && (
         <div role="alert">
@@ -208,89 +125,16 @@ export function ActivityLibrary({
           </Button>
         </div>
       )}
-      {list.isPending && <ContentLoading label="Loading activities" layout="list" isCompact />}
-      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
-        {list.data?.items.map((item) => (
-          <li key={item.id} className="min-w-0">
-            <Card className="h-full gap-3">
-              <CardHeader className="gap-2">
-                <div className="flex items-center gap-2 text-primary">
-                  {item.kind === 'scenario' ? (
-                    <ClipboardList aria-hidden="true" />
-                  ) : (
-                    <BookOpen aria-hidden="true" />
-                  )}
-                  <Badge variant="secondary">{item.status}</Badge>
-                </div>
-                <h2 className="m-0 wrap-anywhere text-xl">{item.title}</h2>
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                {['queued', 'processing'].includes(item.status) && (
-                  <p role="status" className="flex gap-2 text-sm">
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-5 shrink-0 animate-spin motion-reduce:animate-none"
-                    />
-                    {item.status === 'queued'
-                      ? 'Queued for generation'
-                      : 'Generating from your sources…'}
-                  </p>
-                )}
-                {item.error_message && (
-                  <p className="text-sm text-destructive">{item.error_message}</p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild variant="outline">
-                    <Link href={'/study/activities/' + item.id}>
-                      {item.status === 'completed' ? 'Open activity' : 'View progress'}
-                    </Link>
-                  </Button>
-                  {['failed', 'cancelled', 'queued', 'processing'].includes(item.status) && (
-                    <Button
-                      variant="outline"
-                      disabled={manage.isPending}
-                      onClick={() =>
-                        manage.mutate({
-                          id: item.id,
-                          action: {
-                            action: ['queued', 'processing'].includes(item.status)
-                              ? 'cancel'
-                              : 'retry',
-                          },
-                        })
-                      }
-                    >
-                      {['queued', 'processing'].includes(item.status)
-                        ? 'Cancel generation'
-                        : 'Retry generation'}
-                    </Button>
-                  )}
-                  <Button variant="ghost" onClick={() => setConfirmDelete(item.id)}>
-                    Delete activity
-                  </Button>
-                </div>
-                {confirmDelete === item.id && (
-                  <div className="rounded-md border border-border p-3">
-                    <p className="text-sm">Delete this activity and its saved study history?</p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="destructive"
-                        disabled={manage.isPending}
-                        onClick={() => manage.mutate({ id: item.id, action: { action: 'delete' } })}
-                      >
-                        Confirm delete
-                      </Button>
-                      <Button variant="outline" onClick={() => setConfirmDelete(null)}>
-                        Keep activity
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </li>
-        ))}
-      </ul>
+      {list.isPending && (
+        <CapturedVocabularyLoading part="cards" label="Loading activities" isCompact />
+      )}
+      <ActivityCards
+        items={list.data?.items}
+        isManaging={manage.isPending}
+        confirmDelete={confirmDelete}
+        onDeleteTargetChange={setConfirmDelete}
+        onManage={(change) => manage.mutate(change)}
+      />
       {list.data && !list.data.items.length && (
         <p>
           {kind === 'scenario'

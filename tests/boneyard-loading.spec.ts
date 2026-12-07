@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { captureWidths } from '../lib/skeleton-bones';
 import { studySetSchema } from '../lib/study-contract';
 
 const fixture = '/design-preview/skeletons';
@@ -91,7 +92,7 @@ test('server HTML contains captured geometry without client measurement', async 
     const response = await page.goto('http://127.0.0.1:3141' + fixture + '?loading=1');
     expect(response?.status()).toBe(200);
     const loading = page.locator('section[aria-label="Loading saved study work"]');
-    await expect(loading.locator('svg')).toHaveCount(14);
+    await expect(loading.locator('svg')).toHaveCount(captureWidths.length * 2);
     await expect(loading.locator('rect').first()).toBeAttached();
     expect(await loading.textContent()).not.toContain('Example');
     await expect(loading.locator('a, button, input')).toHaveCount(0);

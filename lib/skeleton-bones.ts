@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-export const captureWidths = [320, 390, 640, 768, 1024, 1280, 1440] as const;
+export const captureLayouts = [
+  'study-overview',
+  'quiz-library',
+  'quiz-history',
+  'vocabulary-library',
+  'activity-cards',
+] as const;
+export type TCaptureLayout = (typeof captureLayouts)[number];
+
+export const captureWidths = [320, 390, 412, 640, 768, 1024, 1280, 1440] as const;
 
 const boneSchema = z
   .tuple([
@@ -22,7 +31,10 @@ const layoutSchema = z
   .strict();
 export const boneArtifactSchema = z
   .object({
-    _hash: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+    _hash: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
     breakpoints: z.record(z.string().regex(/^\d+$/), layoutSchema),
   })
   .strict()

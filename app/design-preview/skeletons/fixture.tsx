@@ -7,6 +7,25 @@ import { StudyOverviewView } from '@/app/study/overview-view';
 import type { TStudyOverview } from '@/lib/study-overview';
 import type { IStudyPlan } from '@/lib/study-plan';
 
+import { Button } from '@/app/components/ui/button';
+import {
+  SelectedMaterialsFrame,
+  SelectedMaterialsSummary,
+} from '@/app/study/selected-materials-view';
+import { QuizBuilder } from '@/app/study/quiz-builder';
+import { QuizHistoryRows, QuizHistoryView } from '@/app/study/quiz-history';
+import { ActivityCards } from '@/app/study/activity-cards';
+import {
+  ActivityLibraryHeader,
+  VocabularyBuilder,
+  activityLibraryClassName,
+} from '@/app/study/vocabulary-builder';
+import { CapturedQuizLoading } from '@/app/components/loading/captured-quiz';
+import { CapturedVocabularyLoading } from '@/app/components/loading/captured-vocabulary';
+import type { TCaptureLayout } from '@/lib/skeleton-bones';
+import type { IQuizJob } from '@/lib/quiz-contract';
+import type { TActivityRow } from '@/lib/study-activities';
+
 const Skeleton = dynamic(() => import('boneyard-js/react').then((module) => module.Skeleton), {
   ssr: false,
 });
@@ -45,28 +64,139 @@ const plan: IStudyPlan = {
   })),
 };
 
-/** Mount the real overview presentation with local synthetic data and no study controllers. */
+const jobs: IQuizJob[] = [1, 2, 3].map((position) => ({
+  id: '10000000-0000-4000-8000-' + String(position).padStart(12, '0'),
+  difficulty: 'medium',
+  status: 'completed',
+  created_at: '2026-01-01T12:00:00Z',
+  updated_at: '2026-01-01T12:00:00Z',
+  error_message: null,
+}));
+const activities: TActivityRow[] = [1, 2].map((position) => ({
+  id: '10000000-0000-4000-8000-' + String(position).padStart(12, '0'),
+  study_set_id: setId,
+  kind: 'vocabulary',
+  title: 'Example vocabulary deck ' + position,
+  description: '',
+  status: 'completed',
+  error_message: null,
+  revision: 0,
+  created_at: '2026-01-01T12:00:00Z',
+}));
+function handleFixtureAction() {}
+
+function FixtureMaterials() {
+  return (
+    <SelectedMaterialsFrame action={<Button variant="outline">Change materials</Button>}>
+      <SelectedMaterialsSummary
+        setId={setId}
+        hasSources
+        hasWarning={false}
+        selected={[
+          { id: setId, title: 'Example lecture material' },
+          { id: jobs[1].id, title: 'Example course notes' },
+        ]}
+      />
+    </SelectedMaterialsFrame>
+  );
+}
+
+function FixtureContent({ layout }: { layout: TCaptureLayout }) {
+  const quizRows = {
+    jobs,
+    setId,
+    isManaging: false,
+    isRetryDisabled: false,
+    onManage: handleFixtureAction,
+    onDelete: handleFixtureAction,
+  };
+  const activityRows = {
+    items: activities,
+    isManaging: false,
+    confirmDelete: null,
+    onDeleteTargetChange: handleFixtureAction,
+    onManage: handleFixtureAction,
+  };
+  if (layout === 'quiz-history') return <QuizHistoryRows {...quizRows} />;
+  if (layout === 'activity-cards') return <ActivityCards {...activityRows} />;
+  if (layout === 'quiz-library')
+    return (
+      <div className="grid min-w-0 gap-4">
+        <QuizBuilder
+          materials={<FixtureMaterials />}
+          difficulty="easy"
+          isPending={false}
+          canGenerate
+          onDifficultyChange={handleFixtureAction}
+          onGenerate={handleFixtureAction}
+        />
+        <QuizHistoryView {...quizRows} />
+      </div>
+    );
+  if (layout === 'vocabulary-library')
+    return (
+      <div className="grid gap-5">
+        <ActivityLibraryHeader kind="vocabulary" onKindChange={handleFixtureAction} />
+        <VocabularyBuilder
+          materials={<FixtureMaterials />}
+          variants={['basic']}
+          isPending={false}
+          canGenerate
+          onGenerate={handleFixtureAction}
+          onVariantToggle={handleFixtureAction}
+        />
+        <ActivityCards {...activityRows} />
+        <nav aria-label="Activity pages" className="flex gap-2" />
+      </div>
+    );
+  return <StudyOverviewView setId={setId} data={overview} plan={plan} />;
+}
+
+function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (layout === 'quiz-library' || layout === 'quiz-history') {
+    return (
+      <CapturedQuizLoading
+        part={layout === 'quiz-library' ? 'library' : 'history'}
+        label="Loading quiz layout"
+      />
+    );
+  }
+  if (layout === 'vocabulary-library' || layout === 'activity-cards') {
+    return (
+      <CapturedVocabularyLoading
+        part={layout === 'vocabulary-library' ? 'library' : 'cards'}
+        label="Loading vocabulary layout"
+      />
+    );
+  }
+  return <CapturedOverviewLoading label="Loading saved study work" />;
+}
+
+/** Mount shared presentations with synthetic local data and no study controllers. */
 export function SkeletonFixture({
   isCollapsed,
   isLoading,
+  layout,
 }: {
   isCollapsed: boolean;
   isLoading: boolean;
+  layout: TCaptureLayout;
 }) {
+  const isActivity = layout === 'vocabulary-library' || layout === 'activity-cards';
   return (
     <SidebarProvider data-application-shell defaultOpen={!isCollapsed}>
       <Sidebar collapsible="icon" />
       <div className="min-w-0 flex-1">
-        <main id="main" className="library-shell">
+        <main id="main" className={isActivity ? activityLibraryClassName : 'library-shell'}>
           {isLoading ? (
-            <CapturedOverviewLoading label="Loading saved study work" />
+            <FixtureLoading layout={layout} />
           ) : (
             <Skeleton
-              name={'study-overview-' + (isCollapsed ? 'collapsed' : 'expanded')}
+              name={layout + '-' + (isCollapsed ? 'collapsed' : 'expanded')}
               loading={false}
             >
               <div data-capture-content>
-                <StudyOverviewView setId={setId} data={overview} plan={plan} />
+                <FixtureContent layout={layout} />
               </div>
             </Skeleton>
           )}

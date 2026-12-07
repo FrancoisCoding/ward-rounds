@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
+import { CapturedLoading } from '../app/components/loading/captured-layout';
+import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
+import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
 import { CapturedOverviewLoading } from '../app/components/loading/captured-overview';
 import expanded from '../app/components/loading/bones/study-overview-expanded.bones.json';
 
@@ -35,4 +38,40 @@ test('artifact boundary rejects missing frames, non-finite geometry, and embedde
   assert.ok(
     !boneArtifactSchema.safeParse({ ...artifact, sourceText: 'Untrusted content' }).success,
   );
+});
+
+test('quiz and vocabulary loading regions render inert geometry without browser APIs', () => {
+  const regions = [
+    createElement(CapturedQuizLoading, { part: 'library', label: 'Loading quiz builder' }),
+    createElement(CapturedQuizLoading, { part: 'history', label: 'Loading quiz history' }),
+    createElement(CapturedVocabularyLoading, {
+      part: 'library',
+      label: 'Loading vocabulary builder',
+    }),
+    createElement(CapturedVocabularyLoading, { part: 'cards', label: 'Loading activities' }),
+  ];
+  for (const region of regions) {
+    const html = renderToStaticMarkup(region);
+    assert.ok(html.includes('<svg'));
+    assert.ok(html.includes('<rect'));
+    assert.ok(!html.includes('Example'));
+    assert.ok(!html.includes('<button'));
+    assert.ok(!html.includes('<input'));
+  }
+});
+
+test('unavailable geometry keeps a useful motion-free noninteractive fallback', () => {
+  const html = renderToStaticMarkup(
+    createElement(CapturedLoading, {
+      label: 'Loading quiz history',
+      name: 'quiz-history',
+      expanded: null,
+      collapsed: null,
+      isCompact: true,
+    }),
+  );
+  assert.ok(html.includes('Loading quiz history'));
+  assert.ok(html.includes('animate-none'));
+  assert.ok(!html.includes('<svg'));
+  assert.ok(!html.includes('<button'));
 });
