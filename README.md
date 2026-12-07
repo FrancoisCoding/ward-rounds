@@ -13,6 +13,27 @@ npm run dev
 
 Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
 
+## Refresh captured loading layouts
+
+The study overview uses Boneyard geometry captured from its actual presentation component.
+Generated SVG placeholders are available in server HTML, with responsive frames for both sidebar
+states. The neutral route fallback stays visible while Next resolves the session and streamed page.
+Same-course background refreshes retain verified content. Other page layouts remain tracked in
+[the loading and walkthrough spec](docs/page-matched-loading-and-guided-study-spec.md).
+
+Start an explicitly enabled, loopback-only capture server in one PowerShell terminal:
+
+```powershell
+$env:WARD_ROUNDS_SKELETON_CAPTURE = '1'
+npm run dev -- --hostname 127.0.0.1 --port 3141
+```
+
+In another terminal, run `npm run skeleton:capture`, then `npm run quality`. The capture command
+opens a fresh browser against synthetic local fixtures, visits only the named capture pages, and
+writes geometry plus source fingerprints. It does not use a signed-in browser or create study work.
+Quality checks require recapture after the presentation or shared styles change. Keep the capture
+flag unset on hosted deployments; the fixture route otherwise returns not found.
+
 ## Set up the private pilot
 
 1. Copy the variable names from [.env.example](.env.example) into `.env`.
