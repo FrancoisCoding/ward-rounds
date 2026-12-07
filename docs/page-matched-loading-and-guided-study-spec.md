@@ -1,7 +1,7 @@
 # Page-matched loading and guided study workflows
 
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
-Boneyard layouts and persisted walkthrough remain.
+Overview Boneyard loading is implemented; other page layouts and the persisted walkthrough remain.
 
 Tracking issue: [Spec #61](https://github.com/FrancoisCoding/ward-rounds/issues/61).
 
@@ -273,8 +273,14 @@ the implementation must verify the installed package's behavior in this app.
 - Quiz generation rows now keep status and actions prominent, without the technical disclosure.
   Failed jobs provide deliberate support copying with a manual fallback. Copied data includes a
   generic failure message rather than arbitrary source or model text.
-- The Boneyard dependency installation is preparation only; skeleton integration, onboarding
-  persistence, migrations, and walkthrough are still implementation work.
+- Study overview loading now uses Boneyard geometry from the real presentation view, with seven
+  viewport widths, both sidebar states, server-rendered SVGs, motion controls, and safe fallback.
+  Capture runs against an explicitly enabled local synthetic route. Quality checks detect stale
+  source fingerprints and missing geometry. Other page identities and onboarding remain open.
+- Boneyard 1.10.0's React wrapper waits for a measured width before selecting generated bones.
+  This integration renders its generated geometry directly with CSS media queries, preserving
+  server HTML without requiring measurement. Next's neutral route fallback still covers unresolved
+  session identity and the framework's streamed-page boundary.
 - The current malformed generation symbol is a mis-encoded minus sign in expanded-disclosure
   styling. Removing the disclosure resolves that specific affordance rather than guessing a font
 fix.

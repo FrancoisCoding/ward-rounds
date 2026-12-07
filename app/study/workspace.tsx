@@ -1,6 +1,7 @@
 'use client';
 
 import { ContentLoading } from '@/app/components/content-loading';
+import { CapturedOverviewLoading } from '@/app/components/loading/captured-overview';
 
 import { hasReadableSourceText } from '@/lib/study-contract';
 
@@ -29,7 +30,8 @@ interface IStudyWorkspaceProps {
   isCreatingSet: boolean;
 }
 
-function LibraryLoading({ label }: { label: string }) {
+function LibraryLoading({ label, view }: { label: string; view?: TStudyView }) {
+  if (view === 'overview') return <CapturedOverviewLoading label={label} />;
   return <ContentLoading label={label} layout="list" />;
 }
 
@@ -130,7 +132,9 @@ function StudyLibrary({
           </Button>
         )}
       </header>
-      {sets.isPending && <LibraryLoading label="Loading study sets" />}
+      {sets.isPending && !(setId && details.isPending) && (
+        <LibraryLoading label="Loading study sets" view={initialView} />
+      )}
       <ErrorMessage error={sets.error} />
       {sets.isError && (
         <Button variant="outline" onClick={() => sets.refetch()}>
@@ -155,7 +159,7 @@ function StudyLibrary({
       )}
       {!shouldCreate && (
         <>
-          {setId && details.isPending && <LibraryLoading label="Loading study materials" />}
+          {setId && details.isPending && <LibraryLoading label="Loading study materials" view={initialView} />}
           <ErrorMessage error={details.error} />
           {details.isError && (
             <Button variant="outline" onClick={() => details.refetch()}>

@@ -28,6 +28,7 @@ export default defineConfig({
       url: 'http://127.0.0.1:3141',
       env: {
         QUIZ_RUNNER: 'standalone',
+        WARD_ROUNDS_SKELETON_CAPTURE: '1',
         SUPABASE_PROJECT_URL: 'http://127.0.0.1:3139',
         SUPABASE_PUBLISHABLE_KEY: 'local-browser-test',
       },
