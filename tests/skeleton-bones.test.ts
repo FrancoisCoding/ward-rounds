@@ -6,6 +6,7 @@ import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
 import { CapturedLoading } from '../app/components/loading/captured-layout';
 import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
 import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
+import { CapturedReviewLoading } from '../app/components/loading/captured-review';
 import { CapturedOverviewLoading } from '../app/components/loading/captured-overview';
 import expanded from '../app/components/loading/bones/study-overview-expanded.bones.json';
 
@@ -74,4 +75,15 @@ test('unavailable geometry keeps a useful motion-free noninteractive fallback', 
   assert.ok(html.includes('animate-none'));
   assert.ok(!html.includes('<svg'));
   assert.ok(!html.includes('<button'));
+});
+
+test('review geometry is present in server HTML with no card fronts, controls, or answers', () => {
+  const html = renderToStaticMarkup(
+    createElement(CapturedReviewLoading, { label: 'Loading review' }),
+  );
+  assert.ok(html.includes('data-captured-layout="vocabulary-review"'));
+  assert.ok(html.includes('<rect'));
+  assert.ok(!html.includes('Example'));
+  assert.ok(!html.includes('<button'));
+  assert.ok(!html.includes('<input'));
 });

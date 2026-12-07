@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
-export function reply(value: object | null, status = 200) {
-  return Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
+/** Return private JSON while allowing safe presentation headers without weakening cache controls. */
+export function reply(value: object | null, status = 200, headers?: HeadersInit) {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set('Cache-Control', 'private, no-store');
+  return Response.json(value, { status, headers: responseHeaders });
 }
 
 export function fail(message: string, status: number) {

@@ -15,8 +15,8 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
 
 ## Refresh captured loading layouts
 
-The study overview, quiz builders/history, and vocabulary builders/deck grids use Boneyard
-geometry captured from their actual presentation components.
+The study overview, quiz builders/history, vocabulary builders/deck grids, and completed vocabulary
+review use Boneyard geometry captured from their actual presentation components.
 Generated SVG placeholders are available in server HTML, with responsive frames for both sidebar
 states. The neutral route fallback stays visible while Next resolves the session and streamed page.
 Same-course background refreshes retain verified content. Other page layouts remain tracked in
@@ -34,6 +34,13 @@ opens a fresh browser against synthetic local fixtures, visits only the named ca
 writes geometry plus source fingerprints. It does not use a signed-in browser or create study work.
 Quality checks require recapture after the presentation or shared styles change. Keep the capture
 flag unset on hosted deployments; the fixture route otherwise returns not found.
+
+Private activity detail responses include `X-Ward-Activity-Kind` and `X-Ward-Activity-Status`
+after ownership checks. Completed vocabulary metadata selects the captured review/card-list
+layout while its JSON body downloads. Unknown, queued, scenario, and failed responses retain a
+neutral loader. These headers contain no course, card, source, or answer text; response bodies
+remain schema-validated, and JSON replies enforce `Cache-Control: private, no-store`.
+
 
 ## Set up the private pilot
 

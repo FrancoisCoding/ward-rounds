@@ -51,7 +51,7 @@
     "skeleton:capture": "tsx scripts/capture-loading.ts",
     "start": "next start",
     "test": "playwright test",
-    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts tests/study-activities.test.ts tests/account-profile.test.ts tests/medication.test.ts tests/skeleton-bones.test.ts",
+    "test:db": "tsx --test tests/study-database.test.mjs tests/quiz-worker.test.ts tests/ward-play.test.ts tests/solo-scoring.test.ts tests/private-slide-diagrams.test.ts tests/study-activities.test.ts tests/account-profile.test.ts tests/medication.test.ts tests/skeleton-bones.test.ts tests/activity-response.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "worker": "tsx scripts/quiz-worker.ts"
   },

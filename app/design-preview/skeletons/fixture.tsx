@@ -26,6 +26,20 @@ import type { TCaptureLayout } from '@/lib/skeleton-bones';
 import type { IQuizJob } from '@/lib/quiz-contract';
 import type { TActivityRow } from '@/lib/study-activities';
 
+import {
+  VocabularyCard,
+  VocabularyCardList,
+} from '@/app/study/activities/[activityId]/vocabulary-card';
+import {
+  VocabularyReviewToolbar,
+  VocabularyReviewSummary,
+  VocabularyReviewFrame,
+  activityReviewClassName,
+} from '@/app/study/activities/[activityId]/vocabulary-review-view';
+import { ActivityReviewHeading } from '@/app/study/activities/[activityId]/activity-review-heading';
+import { CapturedReviewLoading } from '@/app/components/loading/captured-review';
+import type { TActivityDetail } from '@/lib/study-activity-views';
+
 const Skeleton = dynamic(() => import('boneyard-js/react').then((module) => module.Skeleton), {
   ssr: false,
 });
@@ -101,6 +115,59 @@ function FixtureMaterials() {
   );
 }
 
+const reviewCards: TActivityDetail['cards'] = [
+  'Example review term',
+  'Example definition prompt',
+  'Complete the example ___',
+  'Example course concept',
+].map((front, index) => ({
+  id: '20000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+  note_id: setId,
+  kind: ['basic', 'reverse', 'cloze', 'basic'][index],
+  front,
+  is_suspended: false,
+}));
+
+function FixtureVocabularyReview() {
+  return (
+    <div className="grid gap-5">
+      <ActivityReviewHeading
+        setId={setId}
+        kind="vocabulary"
+        title="Example vocabulary deck"
+        description="Review the concepts from your course material."
+      />
+      <div className="flex justify-end">
+        <Button variant="outline">Deck options</Button>
+      </div>
+      <VocabularyReviewFrame>
+        <VocabularyReviewToolbar
+          isPreview={false}
+          isLoading={false}
+          onReturnToReview={handleFixtureAction}
+        />
+        <VocabularyCard
+          front={reviewCards[0].front}
+          kind="basic"
+          isFlipped={false}
+          isLoading={false}
+          isDisabled={false}
+          onFlip={handleFixtureAction}
+        />
+        <VocabularyReviewSummary
+          queue={{ due: 0, new: 20, remaining: 20, cards: 0, upcoming: 0 }}
+        />
+        <VocabularyCardList
+          cards={reviewCards}
+          reviewId={reviewCards[0].id}
+          isDisabled={false}
+          onPreview={handleFixtureAction}
+        />
+      </VocabularyReviewFrame>
+    </div>
+  );
+}
+
 function FixtureContent({ layout }: { layout: TCaptureLayout }) {
   const quizRows = {
     jobs,
@@ -117,6 +184,7 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
     onDeleteTargetChange: handleFixtureAction,
     onManage: handleFixtureAction,
   };
+  if (layout === 'vocabulary-review') return <FixtureVocabularyReview />;
   if (layout === 'quiz-history') return <QuizHistoryRows {...quizRows} />;
   if (layout === 'activity-cards') return <ActivityCards {...activityRows} />;
   if (layout === 'quiz-library')
@@ -153,6 +221,8 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
 }
 
 function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (layout === 'vocabulary-review')
+    return <CapturedReviewLoading label="Loading study activity" />;
   if (layout === 'quiz-library' || layout === 'quiz-history') {
     return (
       <CapturedQuizLoading
@@ -183,11 +253,17 @@ export function SkeletonFixture({
   layout: TCaptureLayout;
 }) {
   const isActivity = layout === 'vocabulary-library' || layout === 'activity-cards';
+  const frameClass =
+    layout === 'vocabulary-review'
+      ? activityReviewClassName
+      : isActivity
+        ? activityLibraryClassName
+        : 'library-shell';
   return (
     <SidebarProvider data-application-shell defaultOpen={!isCollapsed}>
       <Sidebar collapsible="icon" />
       <div className="min-w-0 flex-1">
-        <main id="main" className={isActivity ? activityLibraryClassName : 'library-shell'}>
+        <main id="main" className={frameClass}>
           {isLoading ? (
             <FixtureLoading layout={layout} />
           ) : (

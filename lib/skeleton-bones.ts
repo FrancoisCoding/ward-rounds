@@ -6,6 +6,7 @@ export const captureLayouts = [
   'quiz-history',
   'vocabulary-library',
   'activity-cards',
+  'vocabulary-review',
 ] as const;
 export type TCaptureLayout = (typeof captureLayouts)[number];
 

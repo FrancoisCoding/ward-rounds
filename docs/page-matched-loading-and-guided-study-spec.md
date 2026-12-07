@@ -1,7 +1,8 @@
 # Page-matched loading and guided study workflows
 
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
-Boneyard loading covers overview, quiz builders/history, and vocabulary builders/deck grids.
+Boneyard loading covers overview, quiz builders/history, vocabulary builders/deck grids,
+and completed vocabulary review with its card list.
 Other page layouts and the persisted walkthrough remain.
 
 Tracking issue: [Spec #61](https://github.com/FrancoisCoding/ward-rounds/issues/61).
@@ -283,6 +284,12 @@ the implementation must verify the installed package's behavior in this app.
   rows, and deck cards. Capture uses each route's real content width. The 412-pixel phone frame
   handles a material-summary wrap point that differs from 390 pixels. Material-query state stays
   in the builder, so mounting the summary after a failed load cannot trigger a retry loop.
+- Completed vocabulary review now has a captured header/options area, large flashcard, review
+  summary, and card list using the live presentation components. Owned activity detail responses
+  expose only kind/status metadata in private response headers. The client can choose this layout
+  while a successful JSON body downloads, without another request or database lookup. Unknown,
+  queued, legacy scenario, and error responses keep the neutral activity loader. Full response
+  validation still controls the displayed activity, and background refresh retains review state.
 - Boneyard 1.10.0's React wrapper waits for a measured width before selecting generated bones.
   This integration renders its generated geometry directly with CSS media queries, preserving
   server HTML without requiring measurement. Next's neutral route fallback still covers unresolved
