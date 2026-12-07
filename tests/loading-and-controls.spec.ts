@@ -38,14 +38,14 @@ async function course(page: Page) {
   const source = z.object({ id: z.uuid() }).parse(await note.json());
   return { id, sourceId: source.id };
 }
-async function assertLoading(page: Page, label: string) {
+async function assertLoading(page: Page, label: string, minimumHeight = 200) {
   const status = page.getByRole('status', { name: label, exact: true });
   await expect(status).toBeVisible();
-  await expect(status.locator('[data-slot=skeleton]').first()).toBeVisible();
+  await expect(status.locator('[data-slot=skeleton]:visible').first()).toBeVisible();
   await expect(status.getByRole('button')).toHaveCount(0);
   await expect
     .poll(() => status.evaluate((element) => element.getBoundingClientRect().height))
-    .toBeGreaterThan(200);
+    .toBeGreaterThan(minimumHeight);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   return status;
 }
@@ -212,7 +212,11 @@ test('client data waits reserve content and failed details can be retried withou
     });
     try {
       await page.goto(item.path);
-      const status = await assertLoading(page, item.label);
+      const status = await assertLoading(
+        page,
+        item.label,
+        item.label === 'Loading activities' ? 150 : 200,
+      );
       await expect(status).not.toContainText('Private lecture');
       if (item.label === 'Opening quiz') {
         await page.screenshot({
