@@ -447,7 +447,8 @@ body:has([data-quiz-focus='true']) > [data-motion] > footer {
   }
 }
 @media (max-width: 389.98px) { .bones-at-320 { display: block; } }
-@media (min-width: 390px) and (max-width: 639.98px) { .bones-at-390 { display: block; } }
+@media (min-width: 390px) and (max-width: 411.98px) { .bones-at-390 { display: block; } }
+@media (min-width: 412px) and (max-width: 639.98px) { .bones-at-412 { display: block; } }
 @media (min-width: 640px) and (max-width: 767.98px) { .bones-at-640 { display: block; } }
 @media (min-width: 768px) and (max-width: 1023.98px) { .bones-at-768 { display: block; } }
 @media (min-width: 1024px) and (max-width: 1279.98px) { .bones-at-1024 { display: block; } }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
+import { boneArtifactSchema, captureWidths, captureLayouts } from '../lib/skeleton-bones';
 import { captureSourceHashes } from './loading-capture-manifest';
 
 const folder = 'app/components/loading/bones/';
@@ -12,14 +12,16 @@ for (const [path, hash] of Object.entries(captureSourceHashes())) {
     throw new Error('Loading capture is stale for ' + path + '. Run npm run skeleton:capture.');
   }
 }
-for (const state of ['expanded', 'collapsed']) {
-  const name = 'study-overview-' + state;
-  const artifact = boneArtifactSchema.parse(
-    JSON.parse(readFileSync(folder + name + '.bones.json', 'utf8')),
-  );
-  for (const width of captureWidths) {
-    if (artifact.breakpoints[String(width)]?.name !== name) {
-      throw new Error('Missing loading frame: ' + name + ':' + width);
+for (const layout of captureLayouts) {
+  for (const state of ['expanded', 'collapsed']) {
+    const name = layout + '-' + state;
+    const artifact = boneArtifactSchema.parse(
+      JSON.parse(readFileSync(folder + name + '.bones.json', 'utf8')),
+    );
+    for (const width of captureWidths) {
+      if (artifact.breakpoints[String(width)]?.name !== name) {
+        throw new Error('Missing loading frame: ' + name + ':' + width);
+      }
     }
   }
 }

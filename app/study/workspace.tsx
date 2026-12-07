@@ -1,6 +1,7 @@
 'use client';
 
 import { ContentLoading } from '@/app/components/content-loading';
+import { CapturedQuizLoading } from '@/app/components/loading/captured-quiz';
 import { CapturedOverviewLoading } from '@/app/components/loading/captured-overview';
 
 import { hasReadableSourceText } from '@/lib/study-contract';
@@ -32,6 +33,7 @@ interface IStudyWorkspaceProps {
 
 function LibraryLoading({ label, view }: { label: string; view?: TStudyView }) {
   if (view === 'overview') return <CapturedOverviewLoading label={label} />;
+  if (view === 'quizzes') return <CapturedQuizLoading label={label} part="library" />;
   return <ContentLoading label={label} layout="list" />;
 }
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createSupabase } from '@/lib/server/supabase';
 import { privateMetadata } from '@/app/site-metadata';
 import { ActivityLibrary } from './workspace';
+import { activityLibraryClassName } from '@/app/study/vocabulary-builder';
 
 export const metadata = privateMetadata(
   'Vocabulary and study history',
@@ -25,10 +26,7 @@ export default async function ActivitiesPage({
   if (!supabase || !(await supabase.auth.getUser()).data.user) redirect('/study');
   return (
     <>
-      <main
-        id="main"
-        className="mx-auto max-w-5xl wrap-anywhere px-4 py-8 sm:px-6 [&_[data-slot=button]]:min-h-11 [&_select]:min-h-11 [&_input:not([type=checkbox]):not([type=radio])]:min-h-11"
-      >
+      <main id="main" className={activityLibraryClassName}>
         <Link href={'/study?setId=' + setId} className="toplink">
           Back to study library
         </Link>

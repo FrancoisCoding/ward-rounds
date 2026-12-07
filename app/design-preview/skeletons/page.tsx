@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { captureLayouts } from '@/lib/skeleton-bones';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { SkeletonFixture } from './fixture';
@@ -11,7 +13,7 @@ export const metadata = {
 export default async function SkeletonCapturePage({
   searchParams,
 }: {
-  searchParams: Promise<{ sidebar?: string; loading?: string }>;
+  searchParams: Promise<{ sidebar?: string; loading?: string; layout?: string }>;
 }) {
   const host = (await headers()).get('host');
   if (
@@ -23,6 +25,7 @@ export default async function SkeletonCapturePage({
   const params = await searchParams;
   return (
     <SkeletonFixture
+      layout={z.enum(captureLayouts).safeParse(params.layout).data ?? 'study-overview'}
       isCollapsed={params.sidebar === 'collapsed'}
       isLoading={params.loading === '1'}
     />

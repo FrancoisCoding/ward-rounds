@@ -3,22 +3,25 @@
 import { hasReadableSourceText } from '@/lib/study-contract';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { Button } from '@/app/components/ui/button';
 import { ActionDialog } from '@/app/components/ui/dialog';
 import { Skeleton } from '@/app/components/ui/skeleton';
-import { studyUrl } from '@/lib/study-navigation';
-import { useStudyMaterials } from './use-study-materials';
+import { SelectedMaterialsFrame, SelectedMaterialsSummary } from './selected-materials-view';
+import type { useStudyMaterials } from './use-study-materials';
 
 interface ISelectedMaterialsProps {
   setId: string;
   isDisabled?: boolean;
+  materials: ReturnType<typeof useStudyMaterials>;
 }
 
 /** Show confirmed generation inputs and edit the same source selection used by Materials. */
-export function SelectedMaterials({ setId, isDisabled = false }: ISelectedMaterialsProps) {
+export function SelectedMaterials({
+  setId,
+  isDisabled = false,
+  materials,
+}: ISelectedMaterialsProps) {
   const [isOpen, setOpen] = useState(false);
-  const materials = useStudyMaterials(setId);
   const {
     sources,
     selected,
@@ -31,12 +34,8 @@ export function SelectedMaterials({ setId, isDisabled = false }: ISelectedMateri
     (source) => source.id === failedSelection?.id,
   )?.title;
   return (
-    <section
-      aria-label="Selected materials"
-      className="min-w-0 rounded-lg border border-border bg-card p-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="m-0 text-base">Selected materials</h3>
+    <SelectedMaterialsFrame
+      action={
         <ActionDialog
           title="Change materials"
           trigger="Change materials"
@@ -103,7 +102,8 @@ export function SelectedMaterials({ setId, isDisabled = false }: ISelectedMateri
             Done
           </Button>
         </ActionDialog>
-      </div>
+      }
+    >
       {sources.isPending && (
         <div role="status" aria-label="Loading selected materials" className="mt-3 grid gap-2">
           <Skeleton className="h-5 w-3/4" />
@@ -119,32 +119,12 @@ export function SelectedMaterials({ setId, isDisabled = false }: ISelectedMateri
         </div>
       )}
       {sources.data && (
-        <>
-          <p className="mb-2 mt-3 text-sm text-muted-foreground">
-            {selected.length} selected for the next generation
-          </p>
-          {selected.length > 0 ? (
-            <ul className="m-0 grid list-disc gap-1 pl-5 text-sm">
-              {selected.map((source) => (
-                <li key={source.id} className="[overflow-wrap:anywhere]">
-                  {source.title}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="m-0 text-sm">Choose materials before generating.</p>
-          )}
-          {!sources.data.study_sources.length && (
-            <Button asChild variant="link" className="min-h-11 px-0">
-              <Link href={studyUrl('materials', setId)}>Add study material</Link>
-            </Button>
-          )}
-          {selected.length > 0 && (!materials.selectedTextCount || selected.length > 24) && (
-            <p className="mb-0 text-sm text-muted-foreground">
-              Select up to 24 materials, including at least one with extracted text.
-            </p>
-          )}
-        </>
+        <SelectedMaterialsSummary
+          setId={setId}
+          selected={selected}
+          hasSources={sources.data.study_sources.length > 0}
+          hasWarning={selected.length > 0 && (!materials.selectedTextCount || selected.length > 24)}
+        />
       )}
       {materials.isGenerationSubmitting && (
         <p role="status" className="mb-0 text-sm">
@@ -167,6 +147,6 @@ export function SelectedMaterials({ setId, isDisabled = false }: ISelectedMateri
           </Button>
         </div>
       )}
-    </section>
+    </SelectedMaterialsFrame>
   );
 }

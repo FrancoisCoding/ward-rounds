@@ -1,9 +1,18 @@
 {
   "app/study/overview-view.tsx": "c10f682359159c589e623114a9c9829229e85c89c7ece8523820c228910f6281",
+  "app/study/selected-materials-view.tsx": "bafa9dca0ae0966c73c1ad4fbfa59db82c973a0f9715e2cdfe6545151ce5ea71",
+  "app/study/quiz-builder.tsx": "71a1aae44d9998e809ee7943ce7526c0a9d6d6a44a1f247dc86fa70733ec70b4",
+  "app/study/quiz-history.tsx": "ee2c5aa42450bbddddef27e120cbe5274b5737c7d2c644aed7794a6b97ff22d3",
+  "app/study/quiz-task.tsx": "db05ee0c629f3afe36dae59e91a429ec90388938add11701a72203e642f6fd2a",
+  "app/study/vocabulary-builder.tsx": "a718196c2ed6cd3a24ab6dd8742820fd182437a1ea352f1ba71db44db730750a",
+  "app/study/activity-cards.tsx": "46531496f8c869337b71221b17aa80867e76d92fc6766215178f449ee2bbebd9",
+  "app/components/ui/card.tsx": "39480d5b63e46554f1cfcedaa91052c848bda5c45d7a5dda80fe91e7be604fb0",
+  "app/components/ui/native-select.tsx": "e8b5c6af87482fd04acd121bfb9fdbfd583c4efbaa613e572f7eace29c33d347",
+  "app/components/ui/badge.tsx": "0bd9c551ca5f2f3aafcaa1f3570ea043cb6066b91ca60533fea558e8fde83568",
   "app/components/study-number.tsx": "7997034d1e56ef095b0481f2e10ba08aafc423e2d58b2ca9ec69a48631a72197",
   "app/components/ui/button.tsx": "58b833eed74b17cbdef098d5862534a9a3412d135e92720eb495be2dbb95052f",
   "app/components/ui/sidebar.tsx": "445ed0c0dc5ecec2fbaf5efc7875d24875b5ea8b2cea4031f15bfd22a69790b3",
-  "app/design-preview/skeletons/fixture.tsx": "cebf4f8a898bb1bebca08063140a33453c77e803afd05100a9a1734449c8fb99",
-  "app/application.css": "27b343add0f8cb586c39cd8a70df25a908ab78728ec43976b5c51e1c296dfe7c",
+  "app/design-preview/skeletons/fixture.tsx": "e44a8e3b00b4b088d5cbce6bcb8672928cb33b99fe3fd22ef00017451851f5e3",
+  "app/application.css": "8fdac494d2bcbfc8907aec6bf9ed210c5b46732055998c25366103ae4a36717a",
   "app/styles.css": "c6cb7c4883fc2f8b8326aad0f731e526aada36fbbcfddde454417c328f28a91d"
 }

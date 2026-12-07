@@ -222,8 +222,8 @@ test('vocabulary waits for material loading and refuses empty, unreadable, or un
   await page.goto('/study/sets/' + course.id + '/activities?kind=vocabulary');
   const generate = page.getByRole('button', { name: 'Generate vocabulary', exact: true });
   try {
-    await expect(page.getByRole('status', { name: 'Loading selected materials' })).toBeVisible();
-    await expect(generate).toBeDisabled();
+    await expect(page.getByRole('status', { name: 'Loading vocabulary builder' })).toBeVisible();
+    await expect(generate).toHaveCount(0);
   } finally {
     release();
   }
