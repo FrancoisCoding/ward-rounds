@@ -113,7 +113,9 @@ export function MaterialRow({
         <details className="library-disclosure min-w-0 text-sm text-muted-foreground">
           <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1">
             <ChevronDown aria-hidden="true" className="size-4" />
-            {sectionCount} source {sectionCount === 1 ? 'section' : 'sections'}
+            <span>
+              {sectionCount} source {sectionCount === 1 ? 'section' : 'sections'}
+            </span>
           </summary>
           <Link
             prefetch={false}

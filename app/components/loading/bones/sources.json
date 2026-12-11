@@ -1,6 +1,6 @@
 {
   "app/study/overview-view.tsx": "c10f682359159c589e623114a9c9829229e85c89c7ece8523820c228910f6281",
-  "app/study/materials-view.tsx": "aed43b968d79f636a8e670559f0b2de2c5068cf2036656f031fb49f610414e32",
+  "app/study/materials-view.tsx": "c8a7d4a9874f99b7efb2af7bfb12addedff3b59cdf28f2520e70553217f1664d",
   "app/study/selected-materials-view.tsx": "bafa9dca0ae0966c73c1ad4fbfa59db82c973a0f9715e2cdfe6545151ce5ea71",
   "app/study/quiz-builder.tsx": "71a1aae44d9998e809ee7943ce7526c0a9d6d6a44a1f247dc86fa70733ec70b4",
   "app/study/quiz-history.tsx": "ee2c5aa42450bbddddef27e120cbe5274b5737c7d2c644aed7794a6b97ff22d3",
