@@ -7,6 +7,15 @@ import { StudyOverviewView } from '@/app/study/overview-view';
 import type { TStudyOverview } from '@/lib/study-overview';
 import type { IStudyPlan } from '@/lib/study-plan';
 
+import {
+  MaterialsFrame,
+  MaterialRow,
+  MaterialSelectionCount,
+  StudySetOverview,
+} from '@/app/study/materials-view';
+import { CapturedMaterialsLoading } from '@/app/components/loading/captured-materials';
+import type { IStudySource } from '@/lib/study-contract';
+import { Plus } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import {
   SelectedMaterialsFrame,
@@ -168,6 +177,56 @@ function FixtureVocabularyReview() {
   );
 }
 
+const materialSources: IStudySource[] = (['pptx', 'pdf', 'text'] as const).map((kind, index) => ({
+  id: '10000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+  title: ['Example lecture slides', 'Example reading material', 'Example study notes'][index],
+  kind,
+  is_selected: true,
+  study_source_sections: [1, 2, 3].map((position) => ({
+    position,
+    label: 'Example section ' + position,
+    status: 'ready',
+    has_text: true,
+  })),
+}));
+
+function FixtureMaterialLibrary() {
+  return (
+    <div className="study-module">
+      <StudySetOverview sources={materialSources} />
+      <MaterialsFrame
+        action={
+          <Button variant="outline" className="min-h-11">
+            <Plus aria-hidden="true" /> Add material
+          </Button>
+        }
+      >
+        <MaterialSelectionCount count={3} />
+        <ul className="m-0 grid list-none divide-y divide-border p-0">
+          {materialSources.map((source) => (
+            <MaterialRow
+              key={source.id}
+              source={source}
+              isSelectionDisabled={false}
+              onSelectionChange={handleFixtureAction}
+              actions={
+                <div className="flex flex-wrap gap-1">
+                  <Button variant="ghost" size="sm" className="min-h-11 text-primary">
+                    Rename
+                  </Button>
+                  <Button variant="ghost" size="sm" className="min-h-11 text-primary">
+                    Replace source
+                  </Button>
+                </div>
+              }
+            />
+          ))}
+        </ul>
+      </MaterialsFrame>
+    </div>
+  );
+}
+
 function FixtureContent({ layout }: { layout: TCaptureLayout }) {
   const quizRows = {
     jobs,
@@ -184,6 +243,7 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
     onDeleteTargetChange: handleFixtureAction,
     onManage: handleFixtureAction,
   };
+  if (layout === 'materials') return <FixtureMaterialLibrary />;
   if (layout === 'vocabulary-review') return <FixtureVocabularyReview />;
   if (layout === 'quiz-history') return <QuizHistoryRows {...quizRows} />;
   if (layout === 'activity-cards') return <ActivityCards {...activityRows} />;
@@ -221,6 +281,7 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
 }
 
 function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (layout === 'materials') return <CapturedMaterialsLoading label="Loading study materials" />;
   if (layout === 'vocabulary-review')
     return <CapturedReviewLoading label="Loading study activity" />;
   if (layout === 'quiz-library' || layout === 'quiz-history') {
@@ -270,6 +331,11 @@ export function SkeletonFixture({
             <Skeleton
               name={layout + '-' + (isCollapsed ? 'collapsed' : 'expanded')}
               loading={false}
+              snapshotConfig={
+                layout === 'materials'
+                  ? { excludeSelectors: ['details:not([open]) > :not(summary)'] }
+                  : undefined
+              }
             >
               <div data-capture-content>
                 <FixtureContent layout={layout} />

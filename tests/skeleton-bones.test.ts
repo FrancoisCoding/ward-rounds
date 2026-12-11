@@ -6,6 +6,7 @@ import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
 import { CapturedLoading } from '../app/components/loading/captured-layout';
 import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
 import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
+import { CapturedMaterialsLoading } from '../app/components/loading/captured-materials';
 import { CapturedReviewLoading } from '../app/components/loading/captured-review';
 import { CapturedOverviewLoading } from '../app/components/loading/captured-overview';
 import expanded from '../app/components/loading/bones/study-overview-expanded.bones.json';
@@ -86,4 +87,16 @@ test('review geometry is present in server HTML with no card fronts, controls, o
   assert.ok(!html.includes('Example'));
   assert.ok(!html.includes('<button'));
   assert.ok(!html.includes('<input'));
+});
+
+test('materials server geometry reserves source rows without interactive controls or source text', () => {
+  const html = renderToStaticMarkup(
+    createElement(CapturedMaterialsLoading, { label: 'Loading materials' }),
+  );
+  assert.ok(html.includes('data-captured-layout="materials"'));
+  assert.ok(html.includes('<rect'));
+  assert.ok(!html.includes('Example'));
+  assert.ok(!html.includes('<input'));
+  assert.ok(!html.includes('<button'));
+  assert.ok(!html.includes('<summary'));
 });

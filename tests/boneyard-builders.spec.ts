@@ -16,7 +16,13 @@ test('builder and saved-work bones follow their real presentations in both sideb
   });
   const width = page.viewportSize()?.width ?? 1280;
   const frameWidth = captureWidths.filter((candidate) => candidate <= width).at(-1);
-  for (const layout of ['quiz-library', 'quiz-history', 'vocabulary-library', 'activity-cards']) {
+  for (const layout of [
+    'materials',
+    'quiz-library',
+    'quiz-history',
+    'vocabulary-library',
+    'activity-cards',
+  ]) {
     for (const sidebar of ['expanded', 'collapsed']) {
       const query = '?layout=' + layout + '&sidebar=' + sidebar;
       await page.goto(fixture + query);
@@ -182,4 +188,69 @@ test('quiz history loads with captured rows while the real builder remains usabl
     release();
   }
   await expect(page.getByText('Your quizzes will appear here.', { exact: true })).toBeVisible();
+});
+
+test('materials load inert source geometry, clear changed-course content, and recover a failed detail', async ({
+  page,
+}) => {
+  await page.request.post('/api/session', {
+    data: {
+      email: 'material-bones-' + randomUUID() + '@example.test',
+      password: 'student-test-password',
+    },
+  });
+  const courses = [];
+  for (const title of ['First material course', 'Second material course']) {
+    const created = await page.request.post('/api/study-sets', { data: { title } });
+    const course = studySetSchema.parse(await created.json());
+    await page.request.post('/api/study-sets/' + course.id, {
+      multipart: { title: title + ' notes', text: 'Compare assessment findings with baseline.' },
+    });
+    courses.push(course);
+  }
+  const [first, second] = courses;
+  let release: () => void = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET')
+      writes.push(request.url());
+  });
+  await page.route('**/api/study-sets/' + first.id, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await page.goto('/study?view=materials&setId=' + first.id);
+  const loading = page.getByRole('status', { name: 'Loading study materials', exact: true });
+  try {
+    await expect(loading).toHaveAttribute('data-captured-layout', 'materials');
+    await expect(loading.locator('svg:visible')).toHaveCount(1);
+    await expect(loading.locator('input, button, a, summary')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: first.title + ' notes' })).toHaveCount(0);
+    expect(writes).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('checkbox', { name: first.title + ' notes' })).toBeChecked();
+  await page.getByRole('button', { name: 'Add material', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add source', exact: true })).toBeVisible();
+  let hasFailure = true;
+  await page.route('**/api/study-sets/' + second.id, async (route) => {
+    if (hasFailure)
+      return route.fulfill({ status: 503, json: { error: 'Material detail unavailable.' } });
+    return route.continue();
+  });
+  await page.goto('/study?view=materials&setId=' + second.id);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Material detail unavailable.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: first.title + ' notes' })).toHaveCount(0);
+  await expect(loading).toHaveCount(0);
+  hasFailure = false;
+  await page.getByRole('button', { name: 'Reload study set', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: second.title + ' notes' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Add source', exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

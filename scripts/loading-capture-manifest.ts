@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 export const captureSources = [
   'app/study/overview-view.tsx',
+  'app/study/materials-view.tsx',
   'app/study/selected-materials-view.tsx',
   'app/study/quiz-builder.tsx',
   'app/study/quiz-history.tsx',
