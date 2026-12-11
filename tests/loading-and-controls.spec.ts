@@ -227,6 +227,7 @@ test('client data waits reserve content and failed details can be retried withou
       );
       await expect(status).not.toContainText('Private lecture');
       if (item.label === 'Opening quiz') {
+        await expect(status).toHaveAttribute('data-captured-layout', 'owner-quiz');
         await page.screenshot({
           path: info.outputPath('quiz-details-loading.png'),
           fullPage: true,
@@ -292,4 +293,57 @@ test('paper controls, mint menus, and keyboard focus stay consistent on public a
   ).toBe('rgb(231, 240, 225)');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+});
+
+test('publication waits reserve review and sharing geometry without exposing data or publishing', async ({
+  page,
+  request,
+}) => {
+  const { id: setId } = await course(page);
+  await page.goto('/study?view=quizzes&setId=' + setId);
+  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('link', { name: 'Open quiz', exact: true }).click();
+  await expect(
+    page.getByRole('link', { name: 'Preview for publication', exact: true }),
+  ).toBeVisible();
+  const quizId = new URL(page.url()).pathname.split('/').at(-1);
+  if (!quizId) throw new Error('Missing quiz identity.');
+  const key = 'publication-preview:' + quizId;
+  const publicationUrl = page.url() + '/publication';
+  let release = await gate(request, key);
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    if (new URL(entry.url()).pathname.startsWith('/api/') && entry.method() !== 'GET')
+      writes.push(entry.url());
+  });
+  try {
+    await page.goto(publicationUrl, { waitUntil: 'commit' });
+    const loading = page.getByRole('status', { name: 'Loading publication preview', exact: true });
+    await expect(loading).toHaveAttribute('data-captured-layout', 'quiz-publication');
+    await expect(loading.locator('svg:visible')).toHaveCount(1);
+    await expect(loading.locator('input, button, a, form')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Questions and feedback' })).toHaveCount(0);
+    expect(writes).toEqual([]);
+  } finally {
+    await release();
+  }
+  await expect(
+    page.getByRole('heading', { name: 'Publication preview', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish quiz', exact: true })).toBeDisabled();
+  for (const checkbox of await page.getByRole('checkbox').all())
+    await expect(checkbox).not.toBeChecked();
+  release = await gate(request, key, true);
+  try {
+    await page.reload({ waitUntil: 'commit' });
+    await expect(
+      page.getByRole('status', { name: 'Loading publication preview', exact: true }),
+    ).toHaveAttribute('data-captured-layout', 'quiz-publication');
+  } finally {
+    await release();
+  }
+  await expect(page.getByRole('heading', { name: 'This page could not load' })).toBeVisible();
+  await page.goto(publicationUrl);
+  await expect(page.getByRole('heading', { name: 'Sharing controls', exact: true })).toBeVisible();
+  expect(writes).toEqual([]);
 });

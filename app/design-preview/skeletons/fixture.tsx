@@ -1,6 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { OwnerQuizView } from '@/app/study/sets/[setId]/quizzes/[quizId]/owner-quiz-view';
+import { PublicationPreviewView } from '@/app/study/sets/[setId]/quizzes/[quizId]/publication/publication-preview-view';
+import { PublicationForm } from '@/app/study/sets/[setId]/quizzes/[quizId]/publication/publication-form';
+import { QuizPreviewView } from '@/app/study/quiz-preview-view';
+import { CapturedOwnerQuizLoading } from '@/app/components/loading/captured-owner-quiz';
+import { createPublicationPreview } from '@/lib/quiz-publication-preview';
+import type { IGeneratedQuiz } from '@/lib/quiz-contract';
 import { SourceReviewView } from '@/app/study/sources/[sourceId]/source-review-view';
 import { CapturedSourceLoading } from '@/app/components/loading/captured-source';
 import { Sidebar, SidebarProvider } from '@/app/components/ui/sidebar';
@@ -229,6 +236,100 @@ function FixtureMaterialLibrary() {
   );
 }
 
+const savedQuiz: IGeneratedQuiz = {
+  title: 'Example practice quiz',
+  description: 'Practice the concepts from your selected materials.',
+  author: 'Example study group',
+  topic: 'Example topic',
+  tags: ['Example tag'],
+  model: 'fixture',
+  formatVersion: 2,
+  objectives: [
+    {
+      title: 'Example objective',
+      status: 'covered',
+      detail: 'Review concepts from selected notes.',
+      questionIds: [],
+    },
+  ],
+  sourceIssues: [],
+  supplemental: [],
+  questions: [1, 2, 3].map((position) => ({
+    id: 'example-' + position,
+    format: 'multiple_choice',
+    originalPrompt: null,
+    prompt: 'Example practice question ' + position,
+    topic: 'Example topic',
+    skill: 'Application',
+    choices: [],
+    correctChoiceIds: [],
+    rubric: [],
+    citations: [],
+    rationale: 'Example explanation.',
+    tip: 'Review the source material.',
+  })),
+};
+
+function FixtureOwnerQuiz() {
+  return (
+    <OwnerQuizView
+      setId={setId}
+      details={{
+        quiz: savedQuiz,
+        moderationHold: false,
+        publication: null,
+        difficulty: 'medium',
+        revision: 0,
+      }}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Button className="min-h-11">Play wards</Button>
+          <Button variant="outline" className="min-h-11">
+            Edit quiz details
+          </Button>
+          <Button variant="outline" className="min-h-11">
+            Preview for publication
+          </Button>
+        </div>
+      }
+    >
+      <QuizPreviewView
+        quiz={savedQuiz}
+        renderQuestionAction={() => null}
+        renderRationale={() => null}
+        renderCitations={() => null}
+      />
+    </OwnerQuizView>
+  );
+}
+function FixturePublication() {
+  return (
+    <PublicationPreviewView
+      preview={createPublicationPreview(savedQuiz)}
+      revision={0}
+      quizUrl="#example-quiz"
+      quizId={setId}
+      publication={null}
+      controls={
+        <PublicationForm
+          displayName="Example study group"
+          hasSharingPermission={false}
+          hasRemovedIdentifiers={false}
+          isSaving={false}
+          needsPublish
+          isPublic={false}
+          error=""
+          onPublish={handleFixtureAction}
+          onDisplayNameChange={handleFixtureAction}
+          onSharingPermissionChange={handleFixtureAction}
+          onRemovedIdentifiersChange={handleFixtureAction}
+          onWithdraw={handleFixtureAction}
+        />
+      }
+    />
+  );
+}
+
 function FixtureContent({ layout }: { layout: TCaptureLayout }) {
   const quizRows = {
     jobs,
@@ -245,6 +346,8 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
     onDeleteTargetChange: handleFixtureAction,
     onManage: handleFixtureAction,
   };
+  if (layout === 'owner-quiz') return <FixtureOwnerQuiz />;
+  if (layout === 'quiz-publication') return <FixturePublication />;
   if (layout === 'source-review')
     return (
       <SourceReviewView
@@ -300,6 +403,13 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
 }
 
 function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (layout === 'owner-quiz' || layout === 'quiz-publication')
+    return (
+      <CapturedOwnerQuizLoading
+        part={layout === 'owner-quiz' ? 'details' : 'publication'}
+        label="Loading quiz details"
+      />
+    );
   if (layout === 'source-review') return <CapturedSourceLoading label="Loading source" />;
   if (layout === 'materials') return <CapturedMaterialsLoading label="Loading study materials" />;
   if (layout === 'vocabulary-review')
@@ -335,7 +445,7 @@ export function SkeletonFixture({
 }) {
   const isActivity = layout === 'vocabulary-library' || layout === 'activity-cards';
   const frameClass =
-    layout === 'source-review'
+    layout === 'source-review' || layout === 'owner-quiz' || layout === 'quiz-publication'
       ? 'practice'
       : layout === 'vocabulary-review'
         ? activityReviewClassName
@@ -354,7 +464,7 @@ export function SkeletonFixture({
               name={layout + '-' + (isCollapsed ? 'collapsed' : 'expanded')}
               loading={false}
               snapshotConfig={
-                layout === 'materials'
+                layout === 'materials' || layout === 'owner-quiz' || layout === 'quiz-publication'
                   ? { excludeSelectors: ['details:not([open]) > :not(summary)'] }
                   : undefined
               }

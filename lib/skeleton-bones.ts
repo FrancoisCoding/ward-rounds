@@ -4,6 +4,8 @@ export const captureLayouts = [
   'study-overview',
   'materials',
   'source-review',
+  'owner-quiz',
+  'quiz-publication',
   'quiz-library',
   'quiz-history',
   'vocabulary-library',
