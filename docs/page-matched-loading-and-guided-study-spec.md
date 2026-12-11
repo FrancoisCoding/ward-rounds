@@ -1,7 +1,7 @@
 # Page-matched loading and guided study workflows
 
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
-Boneyard loading covers overview, quiz builders/history, vocabulary builders/deck grids,
+Boneyard loading covers overview, materials, quiz builders/history, vocabulary builders/deck grids,
 and completed vocabulary review with its card list.
 Other page layouts and the persisted walkthrough remain.
 
@@ -284,6 +284,10 @@ the implementation must verify the installed package's behavior in this app.
   rows, and deck cards. Capture uses each route's real content width. The 412-pixel phone frame
   handles a material-summary wrap point that differs from 390 pixels. Material-query state stays
   in the builder, so mounting the summary after a failed load cannot trigger a retry loop.
+- Materials loading now reserves the live material counts, selection summary, and source rows.
+  Source row and panel presentations are shared with isolated capture fixtures; upload, selection,
+  rename, and replacement controllers are excluded from capture. Session-unknown loading remains
+  neutral, and confirmed material content remains available during background refresh.
 - Completed vocabulary review now has a captured header/options area, large flashcard, review
   summary, and card list using the live presentation components. Owned activity detail responses
   expose only kind/status metadata in private response headers. The client can choose this layout

@@ -3,23 +3,10 @@
 import { hasReadableSourceText } from '@/lib/study-contract';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronDown,
-  FileImage,
-  FileText,
-  FileUp,
-  Layers3,
-  NotebookPen,
-  LoaderCircle,
-  Plus,
-  Presentation,
-} from 'lucide-react';
+import { FileUp, LoaderCircle, NotebookPen, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import { toast } from 'sonner';
-import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Progress } from '@/app/components/ui/progress';
 import { Textarea } from '@/app/components/ui/textarea';
@@ -29,6 +16,7 @@ import {
   sourceUploadTicketSchema,
   type IStudySource,
 } from '@/lib/study-contract';
+import { MaterialsFrame, MaterialRow, MaterialSelectionCount } from './materials-view';
 import { useStudyMaterials } from './use-study-materials';
 import { FileUploadField } from './file-upload-field';
 import { uploadChunks } from './chunked-upload';
@@ -36,14 +24,10 @@ import { idResponse, json, send } from './requests';
 import { RenameSource } from './rename-source';
 import { ErrorMessage, field, type ISetDetails } from './study-ui';
 
-const sourceTypes = {
-  pptx: { label: 'Slides', Icon: Presentation, tone: 'bg-background text-muted-foreground' },
-  pdf: { label: 'PDF', Icon: FileText, tone: 'bg-background text-muted-foreground' },
-  text: { label: 'Notes', Icon: NotebookPen, tone: 'bg-ward-mint text-primary' },
-  image: { label: 'Image', Icon: FileImage, tone: 'bg-background text-muted-foreground' },
-};
-
-function SourceList({ detail, onReplace }: {
+function SourceList({
+  detail,
+  onReplace,
+}: {
   detail: ISetDetails;
   onReplace: (source: IStudySource, trigger: HTMLButtonElement) => void;
 }) {
@@ -51,12 +35,14 @@ function SourceList({ detail, onReplace }: {
   const renameTrigger = useRef<HTMLButtonElement>(null);
   const materials = useStudyMaterials(detail.id);
   const pendingSource = materials.pendingSelection;
-  const sources = detail.study_sources.map(source => source.id === pendingSource?.id
-    ? { ...source, is_selected: pendingSource.is_selected }
-    : source);
-  const count = sources.filter(source => source.is_selected).length;
-  const requiresReview = detail.study_sources.some(source =>
-    source.study_source_sections.some(section => !hasReadableSourceText(section)),
+  const sources = detail.study_sources.map((source) =>
+    source.id === pendingSource?.id
+      ? { ...source, is_selected: pendingSource.is_selected }
+      : source,
+  );
+  const count = sources.filter((source) => source.is_selected).length;
+  const requiresReview = detail.study_sources.some((source) =>
+    source.study_source_sections.some((section) => !hasReadableSourceText(section)),
   );
 
   function handleFinishRename() {
@@ -66,86 +52,76 @@ function SourceList({ detail, onReplace }: {
 
   return (
     <>
-      {sources.length > 0 && (
-        <p className="mb-2 text-sm text-muted-foreground" aria-live="polite">
-          <span className="font-semibold text-primary">{count} selected for quiz generation</span>
-        </p>
-      )}
+      {sources.length > 0 && <MaterialSelectionCount count={count} />}
       {requiresReview && (
         <p className="rounded-lg bg-[#fbf1dd] px-3 py-2 text-sm text-[#684818]" role="status">
-          Some sections have missing or unreadable text. Check the original or paste a transcript
-          to include it in a quiz.
+          Some sections have missing or unreadable text. Check the original or paste a transcript to
+          include it in a quiz.
         </p>
       )}
       <ErrorMessage error={materials.selectionError} />
-      {materials.selectionError && <Button variant="outline" onClick={materials.handleRetrySelection}>Retry selection</Button>}
-      {sources.length > 0 && <ul className="m-0 grid list-none divide-y divide-border p-0">
-        {sources.map(source => {
-          const { Icon, label, tone } = sourceTypes[source.kind];
-          const sectionCount = source.study_source_sections.length;
-          return (
-          <li key={source.id} className="py-2">
-            <div className="flex items-start justify-between gap-2">
-              <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2">
-                <input type="checkbox" checked={source.is_selected}
-                  disabled={materials.isSelectionPending || materials.isGenerationSubmitting}
-                  className="size-4 shrink-0 accent-ward-teal"
-                  onChange={() => {
-                    if (!materials.isSelectionPending) materials.handleSelection(source.id, !source.is_selected);
-                  }} />
-                <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}>
-                  <Icon aria-hidden="true" className="size-[18px]" />
-                </span>
-                <span className="min-w-0 text-sm font-bold [overflow-wrap:anywhere]">
-                  {source.title}
-                </span>
-              </label>
-              <Badge variant="secondary" className={`mt-3 ${tone}`}>{label}</Badge>
-            </div>
-            <div className="ml-6 flex flex-wrap items-start justify-between gap-x-1">
-            <details className="library-disclosure min-w-0 text-sm text-muted-foreground">
-              <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1">
-                <ChevronDown aria-hidden="true" className="size-4" />
-                {sectionCount} source {sectionCount === 1 ? 'section' : 'sections'}
-              </summary>
-              <Link prefetch={false} href={'/study/sources/' + source.id}
-                className="toplink text-primary">Open source</Link>
-              <ul className="mt-0 list-disc pl-5">
-                {source.study_source_sections.toSorted((a, b) => a.position - b.position)
-                  .map(section => (
-                    <li key={section.position}>
-                      {section.label} · {hasReadableSourceText(section)
-                        ? 'Text extracted'
-                        : section.status === 'unreadable' ? 'Could not read'
-                        : 'No extracted text'}
-                    </li>
-                  ))}
-              </ul>
-            </details>
-            <div className="flex flex-wrap gap-1">
-              <Button variant="ghost" size="sm" className="min-h-11 text-primary"
-                aria-expanded={renameId === source.id}
-                aria-controls={renameId === source.id ? `rename-source-${source.id}` : undefined}
-                aria-label={`Rename source ${source.title}`}
-                ref={renameId === source.id ? renameTrigger : undefined}
-                disabled={renameId !== null && renameId !== source.id}
-                onClick={() => { if (renameId !== source.id) setRenameId(source.id); }}>
-                Rename
-              </Button>
-              <Button variant="ghost" size="sm" className="min-h-11 text-primary"
-                onClick={event => onReplace(source, event.currentTarget)}
-                aria-label={`Replace source ${source.title}`}>
-                Replace source
-              </Button>
-            </div>
-            </div>
-            {renameId === source.id && (
-              <RenameSource source={source} setId={detail.id} onFinished={handleFinishRename} />
-            )}
-          </li>
-          );
-        })}
-      </ul>}
+      {materials.selectionError && (
+        <Button variant="outline" onClick={materials.handleRetrySelection}>
+          Retry selection
+        </Button>
+      )}
+      {sources.length > 0 && (
+        <ul className="m-0 grid list-none divide-y divide-border p-0">
+          {sources.map((source) => {
+            return (
+              <MaterialRow
+                key={source.id}
+                source={source}
+                isSelectionDisabled={
+                  materials.isSelectionPending || materials.isGenerationSubmitting
+                }
+                onSelectionChange={(id, isSelected) => {
+                  if (!materials.isSelectionPending) materials.handleSelection(id, isSelected);
+                }}
+                actions={
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-11 text-primary"
+                      aria-expanded={renameId === source.id}
+                      aria-controls={
+                        renameId === source.id ? `rename-source-${source.id}` : undefined
+                      }
+                      aria-label={`Rename source ${source.title}`}
+                      ref={renameId === source.id ? renameTrigger : undefined}
+                      disabled={renameId !== null && renameId !== source.id}
+                      onClick={() => {
+                        if (renameId !== source.id) setRenameId(source.id);
+                      }}
+                    >
+                      Rename
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-11 text-primary"
+                      onClick={(event) => onReplace(source, event.currentTarget)}
+                      aria-label={`Replace source ${source.title}`}
+                    >
+                      Replace source
+                    </Button>
+                  </div>
+                }
+                editor={
+                  renameId === source.id && (
+                    <RenameSource
+                      source={source}
+                      setId={detail.id}
+                      onFinished={handleFinishRename}
+                    />
+                  )
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
     </>
   );
 }
@@ -334,7 +310,9 @@ function AddSource({
               : replacement
                 ? 'Save replacement'
                 : addSource.isError
-                  ? mode === 'file' ? 'Retry upload' : 'Try again'
+                  ? mode === 'file'
+                    ? 'Retry upload'
+                    : 'Try again'
                   : 'Add source'}
           </Button>
           {replacement && (
@@ -370,17 +348,9 @@ export function StudyMaterials({ detail }: { detail: ISetDetails }) {
   }
 
   return (
-    <Card role="region" aria-labelledby="materials-heading" className="min-w-0 gap-4">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-lg bg-ward-mint text-primary">
-            <Layers3 aria-hidden="true" />
-          </span>
-          <h2 className="m-0 text-xl" id="materials-heading">
-            Study materials
-          </h2>
-        </div>
-        {hasSources && (
+    <MaterialsFrame
+      action={
+        hasSources && (
           <Button
             ref={add}
             variant="outline"
@@ -394,27 +364,26 @@ export function StudyMaterials({ detail }: { detail: ISetDetails }) {
           >
             <Plus aria-hidden="true" /> Add material
           </Button>
-        )}
-      </CardHeader>
-      <CardContent className="grid gap-3 px-4 sm:px-6">
-        {(editorOpen || !hasSources) && (
-          <AddSource
-            key={replacement?.id ?? 'new'}
-            setId={detail.id}
-            replacement={replacement}
-            shouldFocus={editorOpen}
-            onFinished={handleFinish}
-          />
-        )}
-        <SourceList
-          detail={detail}
-          onReplace={(source, button) => {
-            trigger.current = button;
-            setReplacement(source);
-            setEditorOpen(true);
-          }}
+        )
+      }
+    >
+      {(editorOpen || !hasSources) && (
+        <AddSource
+          key={replacement?.id ?? 'new'}
+          setId={detail.id}
+          replacement={replacement}
+          shouldFocus={editorOpen}
+          onFinished={handleFinish}
         />
-      </CardContent>
-    </Card>
+      )}
+      <SourceList
+        detail={detail}
+        onReplace={(source, button) => {
+          trigger.current = button;
+          setReplacement(source);
+          setEditorOpen(true);
+        }}
+      />
+    </MaterialsFrame>
   );
 }
