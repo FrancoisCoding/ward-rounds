@@ -19,6 +19,8 @@ test('builder and saved-work bones follow their real presentations in both sideb
   for (const layout of [
     'materials',
     'source-review',
+    'owner-quiz',
+    'quiz-publication',
     'quiz-library',
     'quiz-history',
     'vocabulary-library',
@@ -33,7 +35,13 @@ test('builder and saved-work bones follow their real presentations in both sideb
         (element) => element.getBoundingClientRect().height,
       );
       const cardSelector =
-        layout === 'quiz-history' ? '.quiz-task-top [data-slot=button]' : '[data-slot=card]';
+        layout === 'quiz-history'
+          ? '.quiz-task-top [data-slot=button]'
+          : layout === 'owner-quiz'
+            ? 'section[aria-labelledby=quiz-preview-heading] ol > li'
+            : layout === 'quiz-publication'
+              ? 'section[aria-labelledby=preview-title]'
+              : '[data-slot=card]';
       const rootBounds = await content.boundingBox();
       const cardBounds = await content.locator(cardSelector).first().boundingBox();
       expect(rootBounds).not.toBeNull();
@@ -256,7 +264,7 @@ test('materials load inert source geometry, clear changed-course content, and re
   expect(writes).toEqual([]);
 });
 
-test('source review geometry fits narrow phones and intermediate widths', async ({
+test('detail review geometry fits narrow phones and intermediate widths', async ({
   page,
 }, info) => {
   const widths =
@@ -267,29 +275,34 @@ test('source review geometry fits narrow phones and intermediate widths', async 
         : [1440];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    for (const sidebar of ['expanded', 'collapsed']) {
-      const query = '?layout=source-review&sidebar=' + sidebar;
-      await page.goto(fixture + query);
-      await page.evaluate(() => document.fonts.ready);
-      const content = page.getByRole('main').locator('[data-capture-content]');
-      const height = await content.evaluate((element) => element.getBoundingClientRect().height);
-      await page.goto(fixture + query + '&loading=1');
-      const loading = page.getByRole('status', { name: 'Loading source', exact: true });
-      const frame = loading.locator('svg:visible');
-      await expect(frame).toHaveAttribute('data-captured-width', String(width));
-      const skeletonHeight = await frame.evaluate(
-        (element) => element.getBoundingClientRect().height,
-      );
-      expect(Math.abs(height - skeletonHeight)).toBeLessThan(Math.max(32, height * 0.04));
-      await expect(loading.locator('a, button, input')).toHaveCount(0);
-      await expect(loading).not.toContainText('Example');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      if (width === 320 || width === 1440)
-        await page.screenshot({
-          path: info.outputPath('source-review-' + width + '-' + sidebar + '.png'),
+    for (const layout of ['source-review', 'owner-quiz', 'quiz-publication']) {
+      for (const sidebar of ['expanded', 'collapsed']) {
+        const query = '?layout=' + layout + '&sidebar=' + sidebar;
+        await page.goto(fixture + query);
+        await page.evaluate(() => document.fonts.ready);
+        const content = page.getByRole('main').locator('[data-capture-content]');
+        const height = await content.evaluate((element) => element.getBoundingClientRect().height);
+        await page.goto(fixture + query + '&loading=1');
+        const loading = page.getByRole('status', {
+          name: layout === 'source-review' ? 'Loading source' : 'Loading quiz details',
+          exact: true,
         });
+        const frame = loading.locator('svg:visible');
+        await expect(frame).toHaveAttribute('data-captured-width', String(width));
+        const skeletonHeight = await frame.evaluate(
+          (element) => element.getBoundingClientRect().height,
+        );
+        expect(Math.abs(height - skeletonHeight)).toBeLessThan(Math.max(32, height * 0.04));
+        await expect(loading.locator('a, button, input')).toHaveCount(0);
+        await expect(loading).not.toContainText('Example');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        if (width === 320 || width === 1440)
+          await page.screenshot({
+            path: info.outputPath(layout + '-' + width + '-' + sidebar + '.png'),
+          });
+      }
     }
   }
 });

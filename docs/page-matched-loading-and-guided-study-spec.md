@@ -2,7 +2,7 @@
 
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
 Boneyard loading covers overview, materials, source review, quiz builders/history,
-vocabulary builders/deck grids,
+owner quiz details/publication, vocabulary builders/deck grids,
 and completed vocabulary review with its card list.
 Other page layouts and the persisted walkthrough remain.
 
@@ -293,6 +293,11 @@ the implementation must verify the installed package's behavior in this app.
   after session verification. The neutral route loader covers unresolved identity. Capture shares
   the pure source presentation, without mounting diagram controllers or including private material
   or signed file URLs. Source RLS, text-quality warnings, original downloads, and errors are preserved.
+- Owner quiz details now uses captured title/metadata, review actions, coverage, and question rows.
+  Publication preview streams its reviewed snapshot and sharing-confirmation layout after session
+  verification. Both reuse their live presentations while capture omits highlight, editing, and
+  publication controllers. Closed answer panels are excluded; publishing permissions, revision
+  checks, moderation holds, and deliberate confirmations remain unchanged.
 - Completed vocabulary review now has a captured header/options area, large flashcard, review
   summary, and card list using the live presentation components. Owned activity detail responses
   expose only kind/status metadata in private response headers. The client can choose this layout

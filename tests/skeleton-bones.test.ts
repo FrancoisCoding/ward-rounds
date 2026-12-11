@@ -6,6 +6,7 @@ import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
 import { CapturedLoading } from '../app/components/loading/captured-layout';
 import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
 import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
+import { CapturedOwnerQuizLoading } from '../app/components/loading/captured-owner-quiz';
 import { CapturedSourceLoading } from '../app/components/loading/captured-source';
 import { CapturedMaterialsLoading } from '../app/components/loading/captured-materials';
 import { CapturedReviewLoading } from '../app/components/loading/captured-review';
@@ -111,4 +112,23 @@ test('source review server geometry contains no source content, URLs, or control
   assert.ok(!html.includes('Example'));
   assert.ok(!html.includes('href='));
   assert.ok(!html.includes('<button'));
+});
+
+test('owner detail and publication bones render server-side without questions or sharing controls', () => {
+  for (const part of ['details', 'publication'] as const) {
+    const html = renderToStaticMarkup(
+      createElement(CapturedOwnerQuizLoading, { part, label: 'Loading quiz' }),
+    );
+    assert.ok(
+      html.includes(
+        'data-captured-layout="' + (part === 'details' ? 'owner-quiz' : 'quiz-publication') + '"',
+      ),
+    );
+    assert.ok(html.includes('<rect'));
+    assert.ok(!html.includes('Example'));
+    assert.ok(!html.includes('<input'));
+    assert.ok(!html.includes('<button'));
+    assert.ok(!html.includes('<form'));
+    assert.ok(!html.includes('href='));
+  }
 });
