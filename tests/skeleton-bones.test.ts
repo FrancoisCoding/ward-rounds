@@ -6,6 +6,7 @@ import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
 import { CapturedLoading } from '../app/components/loading/captured-layout';
 import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
 import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
+import { CapturedSourceLoading } from '../app/components/loading/captured-source';
 import { CapturedMaterialsLoading } from '../app/components/loading/captured-materials';
 import { CapturedReviewLoading } from '../app/components/loading/captured-review';
 import { CapturedOverviewLoading } from '../app/components/loading/captured-overview';
@@ -99,4 +100,15 @@ test('materials server geometry reserves source rows without interactive control
   assert.ok(!html.includes('<input'));
   assert.ok(!html.includes('<button'));
   assert.ok(!html.includes('<summary'));
+});
+
+test('source review server geometry contains no source content, URLs, or controls', () => {
+  const html = renderToStaticMarkup(
+    createElement(CapturedSourceLoading, { label: 'Loading source' }),
+  );
+  assert.ok(html.includes('data-captured-layout="source-review"'));
+  assert.ok(html.includes('<rect'));
+  assert.ok(!html.includes('Example'));
+  assert.ok(!html.includes('href='));
+  assert.ok(!html.includes('<button'));
 });

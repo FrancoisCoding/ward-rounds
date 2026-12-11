@@ -1,7 +1,8 @@
 # Page-matched loading and guided study workflows
 
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
-Boneyard loading covers overview, materials, quiz builders/history, vocabulary builders/deck grids,
+Boneyard loading covers overview, materials, source review, quiz builders/history,
+vocabulary builders/deck grids,
 and completed vocabulary review with its card list.
 Other page layouts and the persisted walkthrough remain.
 
@@ -288,6 +289,10 @@ the implementation must verify the installed package's behavior in this app.
   Source row and panel presentations are shared with isolated capture fixtures; upload, selection,
   rename, and replacement controllers are excluded from capture. Session-unknown loading remains
   neutral, and confirmed material content remains available during background refresh.
+- Source review now streams captured heading, readable section, and section-navigation geometry
+  after session verification. The neutral route loader covers unresolved identity. Capture shares
+  the pure source presentation, without mounting diagram controllers or including private material
+  or signed file URLs. Source RLS, text-quality warnings, original downloads, and errors are preserved.
 - Completed vocabulary review now has a captured header/options area, large flashcard, review
   summary, and card list using the live presentation components. Owned activity detail responses
   expose only kind/status metadata in private response headers. The client can choose this layout

@@ -18,6 +18,7 @@ test('builder and saved-work bones follow their real presentations in both sideb
   const frameWidth = captureWidths.filter((candidate) => candidate <= width).at(-1);
   for (const layout of [
     'materials',
+    'source-review',
     'quiz-library',
     'quiz-history',
     'vocabulary-library',
@@ -253,4 +254,42 @@ test('materials load inert source geometry, clear changed-course content, and re
   await expect(page.getByRole('checkbox', { name: second.title + ' notes' })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Add source', exact: true })).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test('source review geometry fits narrow phones and intermediate widths', async ({
+  page,
+}, info) => {
+  const widths =
+    info.project.name === 'phone'
+      ? [320, 390, 640]
+      : info.project.name === 'tablet'
+        ? [1024]
+        : [1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const sidebar of ['expanded', 'collapsed']) {
+      const query = '?layout=source-review&sidebar=' + sidebar;
+      await page.goto(fixture + query);
+      await page.evaluate(() => document.fonts.ready);
+      const content = page.getByRole('main').locator('[data-capture-content]');
+      const height = await content.evaluate((element) => element.getBoundingClientRect().height);
+      await page.goto(fixture + query + '&loading=1');
+      const loading = page.getByRole('status', { name: 'Loading source', exact: true });
+      const frame = loading.locator('svg:visible');
+      await expect(frame).toHaveAttribute('data-captured-width', String(width));
+      const skeletonHeight = await frame.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      expect(Math.abs(height - skeletonHeight)).toBeLessThan(Math.max(32, height * 0.04));
+      await expect(loading.locator('a, button, input')).toHaveCount(0);
+      await expect(loading).not.toContainText('Example');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      if (width === 320 || width === 1440)
+        await page.screenshot({
+          path: info.outputPath('source-review-' + width + '-' + sidebar + '.png'),
+        });
+    }
+  }
 });

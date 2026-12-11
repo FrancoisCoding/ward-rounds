@@ -1,3 +1,4 @@
+import { expectUnavailablePage } from './not-found-response';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
@@ -47,7 +48,9 @@ test('references disclose readable excerpts and source review preserves flagged 
     page.getByRole('main').getByText('Café discussion → compare findings.', { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('main').getByText('Encoding artifacts repaired for display. Stored material is unchanged.'),
+    page
+      .getByRole('main')
+      .getByText('Encoding artifacts repaired for display. Stored material is unchanged.'),
   ).toBeVisible();
   const quizId = randomUUID();
   const attemptId = randomUUID();
@@ -153,4 +156,44 @@ test('references disclose readable excerpts and source review preserves flagged 
     ),
   ).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('source-excerpts.png'), fullPage: true });
+});
+
+test('source review redirects guests and never reveals another account source', async ({
+  page,
+  browser,
+}) => {
+  await page.request.post('/api/session', {
+    data: {
+      email: 'source-owner-' + randomUUID() + '@example.test',
+      password: 'student-test-password',
+    },
+  });
+  const set = await page.request.post('/api/study-sets', {
+    data: { title: 'Private source owner' },
+  });
+  const setId = identity.parse(await set.json()).id;
+  const uploaded = await page.request.post('/api/study-sets/' + setId, {
+    multipart: { title: 'Owner-only source heading', text: 'Owner-only source body.' },
+  });
+  const sourceId = identity.parse(await uploaded.json()).id;
+  const outsider = await browser.newContext({ baseURL: 'http://127.0.0.1:3141' });
+  try {
+    const tab = await outsider.newPage();
+    await tab.goto('/study/sources/' + sourceId);
+    await expect(tab.getByRole('heading', { name: 'Sign in to Ward Rounds' })).toBeVisible();
+    await expect(tab.locator('[data-captured-layout="source-review"]')).toHaveCount(0);
+    await outsider.request.post('/api/session', {
+      data: {
+        email: 'source-outsider-' + randomUUID() + '@example.test',
+        password: 'student-test-password',
+      },
+    });
+    const response = await tab.goto('/study/sources/' + sourceId);
+    await expectUnavailablePage(response);
+    await expect(tab.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
+    await expect(tab.getByText('Owner-only source heading', { exact: true })).toHaveCount(0);
+    await expect(tab.getByText('Owner-only source body.', { exact: true })).toHaveCount(0);
+  } finally {
+    await outsider.close();
+  }
 });

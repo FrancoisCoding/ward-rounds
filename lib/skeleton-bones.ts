@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const captureLayouts = [
   'study-overview',
   'materials',
+  'source-review',
   'quiz-library',
   'quiz-history',
   'vocabulary-library',
