@@ -1,6 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { SourceReviewView } from '@/app/study/sources/[sourceId]/source-review-view';
+import { CapturedSourceLoading } from '@/app/components/loading/captured-source';
 import { Sidebar, SidebarProvider } from '@/app/components/ui/sidebar';
 import { CapturedOverviewLoading } from '@/app/components/loading/captured-overview';
 import { StudyOverviewView } from '@/app/study/overview-view';
@@ -243,6 +245,23 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
     onDeleteTargetChange: handleFixtureAction,
     onManage: handleFixtureAction,
   };
+  if (layout === 'source-review')
+    return (
+      <SourceReviewView
+        setId={setId}
+        title="Example lecture notes"
+        kind="text"
+        hasOriginal={false}
+        selected={{
+          position: 2,
+          label: 'Example section',
+          status: 'ready',
+          body: 'Read the selected material and compare the important concepts. Review the source when a question needs more context.\n\nUse the section controls to continue through your notes and return to your materials when finished.',
+        }}
+        previous={1}
+        next={3}
+      />
+    );
   if (layout === 'materials') return <FixtureMaterialLibrary />;
   if (layout === 'vocabulary-review') return <FixtureVocabularyReview />;
   if (layout === 'quiz-history') return <QuizHistoryRows {...quizRows} />;
@@ -281,6 +300,7 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
 }
 
 function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (layout === 'source-review') return <CapturedSourceLoading label="Loading source" />;
   if (layout === 'materials') return <CapturedMaterialsLoading label="Loading study materials" />;
   if (layout === 'vocabulary-review')
     return <CapturedReviewLoading label="Loading study activity" />;
@@ -315,11 +335,13 @@ export function SkeletonFixture({
 }) {
   const isActivity = layout === 'vocabulary-library' || layout === 'activity-cards';
   const frameClass =
-    layout === 'vocabulary-review'
-      ? activityReviewClassName
-      : isActivity
-        ? activityLibraryClassName
-        : 'library-shell';
+    layout === 'source-review'
+      ? 'practice'
+      : layout === 'vocabulary-review'
+        ? activityReviewClassName
+        : isActivity
+          ? activityLibraryClassName
+          : 'library-shell';
   return (
     <SidebarProvider data-application-shell defaultOpen={!isCollapsed}>
       <Sidebar collapsible="icon" />

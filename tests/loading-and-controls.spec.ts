@@ -105,6 +105,10 @@ test('source and discovery server waits show skeletons and source failures offer
   try {
     await openSource.click();
     await assertLoading(page, 'Loading source');
+    await expect(page.getByRole('status', { name: 'Loading source', exact: true })).toHaveAttribute(
+      'data-captured-layout',
+      'source-review',
+    );
     await expect(page.getByRole('heading', { name: 'Private lecture', exact: true })).toHaveCount(
       0,
     );
@@ -117,6 +121,10 @@ test('source and discovery server waits show skeletons and source failures offer
   try {
     await page.reload({ waitUntil: 'commit' });
     await assertLoading(page, 'Loading source');
+    await expect(page.getByRole('status', { name: 'Loading source', exact: true })).toHaveAttribute(
+      'data-captured-layout',
+      'source-review',
+    );
     await request.delete(provider + encodeURIComponent(sourceKey));
   } finally {
     await release();
