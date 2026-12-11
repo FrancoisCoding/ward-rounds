@@ -4,7 +4,6 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
@@ -16,6 +15,11 @@ import {
   type TActivityDetail,
 } from '@/lib/study-activity-views';
 import type { TActivityAction } from '@/lib/study-activities';
+import {
+  VocabularyReviewToolbar,
+  VocabularyReviewSummary,
+  VocabularyReviewFrame,
+} from './vocabulary-review-view';
 import { VocabularyCard, VocabularyCardList } from './vocabulary-card';
 
 const saved = z.object({ saved: z.boolean() });
@@ -192,17 +196,12 @@ export function VocabularyReview({
   const isShowingAnswer = preview ? isPreviewFlipped : isFlipped;
   const error = rate.error ?? (preview ? previewRequest.error : reveal.error);
   return (
-    <section className="grid gap-4" aria-label="Vocabulary review">
-      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-        <span className="font-semibold text-primary">
-          {preview ? 'Preview only · No schedule changes' : 'Scheduled review'}
-        </span>
-        {preview && (
-          <Button variant="outline" disabled={isLoading} onClick={() => setPreview(null)}>
-            Return to review
-          </Button>
-        )}
-      </div>
+    <VocabularyReviewFrame>
+      <VocabularyReviewToolbar
+        isPreview={Boolean(preview)}
+        isLoading={isLoading}
+        onReturnToReview={() => setPreview(null)}
+      />
       {shown ? (
         <VocabularyCard
           front={preview ? (previewAnswer?.front ?? shown.front) : shown.front}
@@ -283,21 +282,7 @@ export function VocabularyReview({
           )}
         </div>
       )}
-      <dl className="m-0 flex flex-wrap justify-center gap-x-8 gap-y-3 py-2 text-center">
-        {[
-          { label: 'Due', count: detail.queue.due },
-          { label: 'New available', count: Math.min(detail.queue.new, detail.queue.remaining) },
-          { label: 'Cards reviewed today', count: detail.queue.cards },
-        ].map((item) => (
-          <div key={item.label}>
-            <dt className="text-xs text-muted-foreground">{item.label}</dt>
-            <dd className="m-0 text-xl font-semibold tabular-nums"><StudyNumber value={item.count} /></dd>
-          </div>
-        ))}
-      </dl>
-      <p className="m-0 text-center text-xs text-muted-foreground">
-        Self-rated recall, not a quiz grade. {detail.queue.upcoming} reviews scheduled for later.
-      </p>
+      <VocabularyReviewSummary queue={detail.queue} />
       {shownAnswer && isShowingAnswer && (
         <details className="text-sm">
           <summary className="min-h-11 cursor-pointer font-semibold">Source references</summary>
@@ -311,6 +296,6 @@ export function VocabularyReview({
         isDisabled={isRatingLocked || isLoading}
         onPreview={handlePreview}
       />
-    </section>
+    </VocabularyReviewFrame>
   );
 }
