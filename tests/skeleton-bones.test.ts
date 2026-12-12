@@ -6,6 +6,7 @@ import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
 import { CapturedLoading } from '../app/components/loading/captured-layout';
 import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
 import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
+import { CapturedProgressLoading } from '../app/components/loading/captured-progress';
 import { CapturedOwnerQuizLoading } from '../app/components/loading/captured-owner-quiz';
 import { CapturedSourceLoading } from '../app/components/loading/captured-source';
 import { CapturedMaterialsLoading } from '../app/components/loading/captured-materials';
@@ -129,6 +130,25 @@ test('owner detail and publication bones render server-side without questions or
     assert.ok(!html.includes('<input'));
     assert.ok(!html.includes('<button'));
     assert.ok(!html.includes('<form'));
+    assert.ok(!html.includes('href='));
+  }
+});
+
+test('independent plan and history skeletons contain geometry without student data or writable controls', () => {
+  for (const part of ['plan', 'history', 'results', 'charts'] as const) {
+    const html = renderToStaticMarkup(
+      createElement(CapturedProgressLoading, { part, label: 'Loading progress' }),
+    );
+    assert.ok(
+      html.includes(
+        'data-captured-layout="' + (part === 'plan' ? 'study-plan' : 'progress-' + part) + '"',
+      ),
+    );
+    assert.ok(html.includes('<rect'));
+    assert.ok(!html.includes('Example'));
+    assert.ok(!html.includes('<form'));
+    assert.ok(!html.includes('<input'));
+    assert.ok(!html.includes('<button'));
     assert.ok(!html.includes('href='));
   }
 });

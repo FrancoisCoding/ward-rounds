@@ -1,6 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { StudyPlanView } from '@/app/study/sets/[setId]/plan/study-plan-view';
+import { ProgressHistoryView, HistoryResults } from '@/app/study/progress-history-view';
+import HistoryCharts from '@/app/study/history-charts';
+import { CapturedProgressLoading } from '@/app/components/loading/captured-progress';
+import type { TProgressHistory, THistoryCohort } from '@/lib/progress-history';
 import { OwnerQuizView } from '@/app/study/sets/[setId]/quizzes/[quizId]/owner-quiz-view';
 import { PublicationPreviewView } from '@/app/study/sets/[setId]/quizzes/[quizId]/publication/publication-preview-view';
 import { PublicationForm } from '@/app/study/sets/[setId]/quizzes/[quizId]/publication/publication-form';
@@ -330,6 +335,80 @@ function FixturePublication() {
   );
 }
 
+const progressPlan: IStudyPlan = {
+  ...plan,
+  topics: [
+    { label: 'Example topic', practiced: 10, correct: 7 },
+    { label: 'Example second topic', practiced: 5, correct: 3, partiallyCorrect: 1 },
+  ],
+  skills: [{ label: 'Example skill', practiced: 10, correct: 8 }],
+};
+const historyCohort: THistoryCohort = {
+  key: '0:0:5:1:1',
+  revision: 0,
+  questionStart: 0,
+  questionCount: 5,
+  timed: true,
+  scoringVersion: 1,
+  results: [1, 2, 3].map((position) => ({
+    id: setId + '-' + position,
+    completedAt: '2026-01-0' + position + 'T12:00:00Z',
+    accuracy: 50 + position * 10,
+    points: 300 + position * 25,
+  })),
+};
+const progressData: TProgressHistory = {
+  days: 30,
+  from: '2025-12-05T12:00:00Z',
+  to: '2026-01-04T12:00:00Z',
+  selectedQuizId: setId,
+  quizzes: [
+    { id: setId, title: 'Example practice quiz', difficulty: 'medium', currentRevision: 0 },
+  ],
+  cohorts: [historyCohort],
+};
+function FixtureHistoryResults() {
+  return (
+    <HistoryResults
+      data={progressData}
+      quiz={progressData.quizzes[0]}
+      revision={0}
+      timed
+      selected={historyCohort}
+      timezone="UTC"
+      charts={<HistoryCharts cohort={historyCohort} />}
+      isResultsOpen={false}
+      onResultsOpenChange={handleFixtureAction}
+    />
+  );
+}
+function FixtureProgressHistory() {
+  return (
+    <ProgressHistoryView
+      setId={setId}
+      days={30}
+      data={progressData}
+      quiz={progressData.quizzes[0]}
+      revision={0}
+      timed
+      cohorts={[historyCohort]}
+      requestedSeries={null}
+      selected={historyCohort}
+      revisions={[0]}
+      timezone="UTC"
+      isNavigating={false}
+      isFetching={false}
+      isPlaceholderData={false}
+      isResultsOpen={false}
+      charts={<HistoryCharts cohort={historyCohort} />}
+      onResultsOpenChange={handleFixtureAction}
+      onFilter={handleFixtureAction}
+      onReset={handleFixtureAction}
+      onRetry={handleFixtureAction}
+    />
+  );
+}
+
 function FixtureContent({ layout }: { layout: TCaptureLayout }) {
   const quizRows = {
     jobs,
@@ -346,6 +425,20 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
     onDeleteTargetChange: handleFixtureAction,
     onManage: handleFixtureAction,
   };
+  if (layout === 'study-plan')
+    return (
+      <StudyPlanView
+        setId={setId}
+        plan={progressPlan}
+        isUpdating={false}
+        updateError={null}
+        onDateSubmit={handleFixtureAction}
+        onClearDate={handleFixtureAction}
+      />
+    );
+  if (layout === 'progress-history') return <FixtureProgressHistory />;
+  if (layout === 'progress-results') return <FixtureHistoryResults />;
+  if (layout === 'progress-charts') return <HistoryCharts cohort={historyCohort} />;
   if (layout === 'owner-quiz') return <FixtureOwnerQuiz />;
   if (layout === 'quiz-publication') return <FixturePublication />;
   if (layout === 'source-review')
@@ -403,6 +496,26 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
 }
 
 function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (
+    layout === 'study-plan' ||
+    layout === 'progress-history' ||
+    layout === 'progress-results' ||
+    layout === 'progress-charts'
+  )
+    return (
+      <CapturedProgressLoading
+        part={
+          layout === 'study-plan'
+            ? 'plan'
+            : layout === 'progress-history'
+              ? 'history'
+              : layout === 'progress-results'
+                ? 'results'
+                : 'charts'
+        }
+        label="Loading progress layout"
+      />
+    );
   if (layout === 'owner-quiz' || layout === 'quiz-publication')
     return (
       <CapturedOwnerQuizLoading
@@ -445,13 +558,15 @@ export function SkeletonFixture({
 }) {
   const isActivity = layout === 'vocabulary-library' || layout === 'activity-cards';
   const frameClass =
-    layout === 'source-review' || layout === 'owner-quiz' || layout === 'quiz-publication'
-      ? 'practice'
-      : layout === 'vocabulary-review'
-        ? activityReviewClassName
-        : isActivity
-          ? activityLibraryClassName
-          : 'library-shell';
+    layout === 'study-plan' || layout.startsWith('progress-')
+      ? 'practice progress-workspace'
+      : layout === 'source-review' || layout === 'owner-quiz' || layout === 'quiz-publication'
+        ? 'practice'
+        : layout === 'vocabulary-review'
+          ? activityReviewClassName
+          : isActivity
+            ? activityLibraryClassName
+            : 'library-shell';
   return (
     <SidebarProvider data-application-shell defaultOpen={!isCollapsed}>
       <Sidebar collapsible="icon" />
@@ -464,9 +579,14 @@ export function SkeletonFixture({
               name={layout + '-' + (isCollapsed ? 'collapsed' : 'expanded')}
               loading={false}
               snapshotConfig={
-                layout === 'materials' || layout === 'owner-quiz' || layout === 'quiz-publication'
-                  ? { excludeSelectors: ['details:not([open]) > :not(summary)'] }
-                  : undefined
+                layout === 'study-plan'
+                  ? { excludeSelectors: ['[data-slot=progress-indicator]'] }
+                  : layout === 'materials' ||
+                      layout === 'owner-quiz' ||
+                      layout === 'quiz-publication' ||
+                      layout.startsWith('progress-')
+                    ? { excludeSelectors: ['details:not([open]) > :not(summary)'] }
+                    : undefined
               }
             >
               <div data-capture-content>

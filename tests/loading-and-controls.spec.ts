@@ -226,6 +226,8 @@ test('client data waits reserve content and failed details can be retried withou
         item.label === 'Loading activities' ? 150 : 200,
       );
       await expect(status).not.toContainText('Private lecture');
+      if (item.label === 'Loading your study plan')
+        await expect(status).toHaveAttribute('data-captured-layout', 'study-plan');
       if (item.label === 'Opening quiz') {
         await expect(status).toHaveAttribute('data-captured-layout', 'owner-quiz');
         await page.screenshot({

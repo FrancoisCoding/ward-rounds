@@ -1,5 +1,11 @@
 {
   "app/study/overview-view.tsx": "c10f682359159c589e623114a9c9829229e85c89c7ece8523820c228910f6281",
+  "app/study/sets/[setId]/plan/study-plan-view.tsx": "df010a69e5f000121096bae03c083d08f7ca9e5b97b0cc07c35fe2a2dc1dd8dc",
+  "app/study/progress-history-view.tsx": "25b898a4374ad16cd6062f509767d777179a698d8eb966e4aef5b38a0e9a1980",
+  "app/study/history-charts.tsx": "7e89b8c88dd4322272e2de7fd4a8479365699a5d152465bc911f9a5ed77a8bd0",
+  "app/components/ui/chart.tsx": "3439dda7f84d9bd26419438f7879596948d44447d0129dbf0e226ceb1e04ea43",
+  "app/components/ui/progress.tsx": "06efcb3042309131440f8fa88cef4083dd47a4d41b3c5ab7c005df43f7a8f1e5",
+  "app/components/ui/table.tsx": "f69ae5b16dddd9066e8d746c0137c7be3674190c1a53a4eff4bd899fdd1037f3",
   "app/study/materials-view.tsx": "c8a7d4a9874f99b7efb2af7bfb12addedff3b59cdf28f2520e70553217f1664d",
   "app/study/sources/[sourceId]/source-review-view.tsx": "91d21c4f7c157ad8c5ae2e275c9b07df9341570d1f92769a73342d1364e36124",
   "app/study/selected-materials-view.tsx": "bafa9dca0ae0966c73c1ad4fbfa59db82c973a0f9715e2cdfe6545151ce5ea71",
@@ -22,7 +28,7 @@
   "app/components/study-number.tsx": "7997034d1e56ef095b0481f2e10ba08aafc423e2d58b2ca9ec69a48631a72197",
   "app/components/ui/button.tsx": "58b833eed74b17cbdef098d5862534a9a3412d135e92720eb495be2dbb95052f",
   "app/components/ui/sidebar.tsx": "445ed0c0dc5ecec2fbaf5efc7875d24875b5ea8b2cea4031f15bfd22a69790b3",
-  "app/design-preview/skeletons/fixture.tsx": "2bdc7481956e0b65c79c984e09016bc3eb10fa41cc16b20b8882c9937a84954f",
+  "app/design-preview/skeletons/fixture.tsx": "67bedb6686706eabdbbfac25bb8330c38b554981c33d86b1e1d3e8e824759ca9",
   "app/application.css": "8fdac494d2bcbfc8907aec6bf9ed210c5b46732055998c25366103ae4a36717a",
   "app/styles.css": "c6cb7c4883fc2f8b8326aad0f731e526aada36fbbcfddde454417c328f28a91d"
 }
