@@ -40,10 +40,10 @@ export default async function PublicQuizPage({ params }: TPublicQuizPage) {
 
   return (
     <QuizFocusProvider exitHref="/discover" exitLabel="Exit quiz">
-      <main className="practice" id="main">
+      <main className="practice practice-wide dot-grid" id="main">
         <QuizSecondary>
           <section
-            className="rounded-xl border border-ward-line bg-card p-4 sm:p-6"
+            className="arcade-panel p-4 sm:p-7"
             aria-labelledby="public-quiz-title"
           >
             <div className="mb-3 flex flex-wrap gap-2">

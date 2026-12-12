@@ -9,12 +9,12 @@ import { z } from 'zod';
 import { QuizPlayLayout, QuizPoints } from '@/app/components/quiz-points';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
+import { SegmentedProgress } from '@/app/components/segmented-progress';
 import { Card, CardContent } from '@/app/components/ui/card';
-import { Progress } from '@/app/components/ui/progress';
 
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient }
   from '@tanstack/react-query';
-import { Check, ClipboardList, LockKeyhole, Trophy } from 'lucide-react';
+import { Check, LockKeyhole, Play, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -32,7 +32,7 @@ import {
 
 const practiceResponseSchema = idResponse.extend({ setId: z.string(), queued: z.boolean() });
 
-const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
+const panel = 'arcade-panel p-4 sm:p-6';
 
 function ReplayActions({ quizId }: { quizId: string }) {
   const router = useRouter();
@@ -54,7 +54,7 @@ function ReplayActions({ quizId }: { quizId: string }) {
   }
 
   return (
-    <Card className="my-4 bg-ward-lavender">
+    <Card className="my-4">
       <CardContent>
         <h2 className="mb-1 text-xl">Practice missed concepts</h2>
         <p className="text-sm text-muted-foreground">
@@ -120,84 +120,127 @@ function WardMap({ quizId }: { quizId: string }) {
     start.mutate(pendingStart.current);
   }
 
+  const nextWard = wards.find(ward => ward.activeAttemptId)
+    ?? wards.find(ward => ward.isUnlocked && !ward.hasFinished)
+    ?? [...wards].reverse().find(ward => ward.isUnlocked);
+
+  function wardStatus(ward: (typeof wards)[number]) {
+    if (ward.activeAttemptId) return 'In progress';
+    if (!ward.isUnlocked) return 'Locked';
+    if (ward.bestScore !== null) return `Best ${ward.bestScore}%`;
+    return ward.hasFinished ? 'Reviewed' : 'Up next';
+  }
+
+  function wardAction(ward: (typeof wards)[number]) {
+    if (ward.activeAttemptId) {
+      return (
+        <Button asChild size="lg">
+          <Link href={soloUrl(quizId, ward.activeAttemptId)} onClick={() => audio?.begin()}>
+            <Play aria-hidden="true" className="fill-current" /> Resume ward
+          </Link>
+        </Button>
+      );
+    }
+    if (!ward.isUnlocked) return null;
+    return (
+      <Button size="lg" onClick={() => handleStart(ward.index)} disabled={start.isPending}>
+        <Play aria-hidden="true" className="fill-current" />
+        {ward.hasFinished ? 'Retry ward' : 'Start ward'}
+      </Button>
+    );
+  }
+
   return (
-    <>
-      <p className="eyebrow"><ClipboardList aria-hidden="true" /> Solo ward map</p>
-      <h1 ref={heading} tabIndex={-1}>{map.data.title}</h1>
-      <Badge variant="secondary" className="mb-4 capitalize">{map.data.difficulty} difficulty</Badge>
+    <div className="grid gap-8">
+      <div className="grid justify-items-start gap-3">
+        <p className="pixel-label m-0">Solo ward map</p>
+        <h1 ref={heading} tabIndex={-1} className="m-0">{map.data.title}</h1>
+        <Badge variant="secondary" className="px-3.5 py-1.5 text-sm font-extrabold capitalize">
+          {map.data.difficulty} difficulty
+        </Badge>
+      </div>
       {!wards.length && (
-        <p>Wards need at least two questions. Open the quiz in your
+        <p className="m-0">Wards need at least two questions. Open the quiz in your
           {' '}<Link href="/study" className="toplink">study library</Link> to review it.</p>
       )}
       {wards.length > 0 && (
-        <>
-          <Card className="my-4 gap-3 bg-ward-mint">
-            <CardContent className="grid gap-2">
-              <p className="m-0 flex items-center gap-2 font-bold">
-                <Trophy aria-hidden="true" className="text-primary" />
-                {cleared} of {wards.length} wards cleared
-              </p>
-              <Progress value={cleared} max={wards.length} aria-label="Wards cleared" />
-              {scored.questions > 0 && (
-                <p className="m-0 font-semibold">
-                  {Math.round(scored.weighted / scored.questions * 100) / 100}% best quiz accuracy
-                  <span className="ml-2 text-sm font-normal text-muted-foreground">
-                    Across {scored.questions} of {scored.available} scored questions
-                  </span>
-                </p>
-              )}
-              <p className="m-0 text-sm text-muted-foreground">
-                Reach {WARD_PASS_SCORE}% accuracy to unlock the next scored ward.
-                Earn up to 100 extra points for a fast, correct answer.
-              </p>
-            </CardContent>
-          </Card>
-        </>
-      )}
-      {wards.length > 0 && (
-        <label className="mb-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={timed} className="size-4 accent-ward-teal"
-            onChange={event => setTimed(event.target.checked)} />
-          Enable timer and speed points
-        </label>
-      )}
-      {start.error && <p role="alert">{start.error.message}</p>}
-      <ol className="grid gap-3 p-0 [list-style:none]">
-        {wards.map(ward => (
-          <li key={ward.index} className={`${panel} flex flex-wrap items-center
-              justify-between gap-3 ${ward.isUnlocked ? 'border-l-4 border-l-primary' : ''}`}>
-            <div>
-              <h2 className="text-xl">{ward.title}</h2>
-              {ward.isUnlocked && <span className="ward-unlocked inline-block rounded-md bg-ward-mint
-                px-2 py-1 text-xs font-semibold text-primary">Ready to practice</span>}
-              <p className="m-0 text-ward-muted">
-                Ward {ward.index + 1} · {ward.questionCount} questions
-                {ward.scoredQuestionCount === 0 && ' · Self-review'}
-                {ward.bestScore !== null && ` · Best ${ward.bestScore}%`}
-              </p>
-            </div>
-            {ward.activeAttemptId ? (
-              <Button asChild className="min-h-11">
-                <Link href={soloUrl(quizId, ward.activeAttemptId)} onClick={() => audio?.begin()}>Resume ward</Link>
-              </Button>
-            ) : ward.isUnlocked ? (
-              <Button className="min-h-11" onClick={() => handleStart(ward.index)}
-                disabled={start.isPending}>
-                {ward.hasFinished ? 'Retry ward' : 'Start ward'}
-              </Button>
-            ) : (
-              <span className="inline-flex items-center gap-2 text-ward-muted">
-                <LockKeyhole aria-hidden="true" /> Locked
+        <section aria-labelledby="ward-progress-heading" className={`${panel} grid gap-3.5`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="ward-progress-heading" className="m-0 flex items-center gap-2.5 text-xl">
+              <Trophy aria-hidden="true" className="text-gold" />
+              {cleared} of {wards.length} wards cleared
+            </h2>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-bold">
+              <input type="checkbox" checked={timed} className="size-5 accent-ward-teal"
+                onChange={event => setTimed(event.target.checked)} />
+              Enable timer and speed points
+            </label>
+          </div>
+          <SegmentedProgress value={cleared} max={wards.length} label="Wards cleared" />
+          {scored.questions > 0 && (
+            <p className="m-0 font-semibold">
+              {Math.round(scored.weighted / scored.questions * 100) / 100}% best quiz accuracy
+              <span className="ml-2 text-sm font-normal text-muted-foreground">
+                Across {scored.questions} of {scored.available} scored questions
               </span>
-            )}
-          </li>
-        ))}
-      </ol>
+            </p>
+          )}
+          <p className="m-0 text-ward-muted">
+            Score {WARD_PASS_SCORE}% or higher to unlock the next scored ward.
+            Fast, correct answers earn up to 100 bonus points.
+          </p>
+        </section>
+      )}
+      {start.error && <p role="alert" className="m-0">{start.error.message}</p>}
+      {wards.length > 0 && (
+        <section aria-labelledby="ward-select-heading" className="grid gap-4">
+          <h2 id="ward-select-heading" className="pixel-label m-0 text-foreground">Select a ward</h2>
+          <ol className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3.5 p-0">
+            {wards.map(ward => (
+              <li key={ward.index} className={`flex min-h-30 flex-col items-start gap-2 rounded-2xl
+                  border-2 p-4 ${ward === nextWard
+                    ? 'border-primary bg-success shadow-[0_6px_0_var(--teal-edge)]'
+                    : ward.isUnlocked ? 'border-border bg-card' : 'border-line-soft bg-rail'}`}>
+                <span aria-hidden="true" className="flex w-full items-center justify-between">
+                  <span className={`font-display text-3xl leading-none ${ward === nextWard
+                    ? 'text-primary' : ward.isUnlocked ? '' : 'text-dim'}`}>{ward.index + 1}</span>
+                  {!ward.isUnlocked && <LockKeyhole className="text-dim" />}
+                </span>
+                <h3 className="m-0 text-[0.9375rem] font-extrabold wrap-anywhere">{ward.title}</h3>
+                <p className="m-0 text-xs text-ward-muted">
+                  Ward {ward.index + 1} · {ward.questionCount} questions
+                  {ward.scoredQuestionCount === 0 && ' · Self-review'}
+                </p>
+                <p className={ward.isUnlocked ? 'ward-unlocked m-0 text-xs font-bold text-primary'
+                  : 'm-0 text-xs text-ward-muted'}>{wardStatus(ward)}</p>
+                {ward !== nextWard && wardAction(ward) && (
+                  <div className="mt-auto [&_[data-slot=button]]:h-11 [&_[data-slot=button]]:px-3
+                    [&_[data-slot=button]]:text-sm">{wardAction(ward)}</div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {nextWard && (
+        <section aria-labelledby="selected-ward-heading" className="arcade-panel arcade-panel-live
+            flex flex-wrap items-center justify-between gap-5 p-6 sm:px-7">
+          <div className="grid min-w-0 flex-1 basis-60 gap-1.5">
+            <p className="pixel-label m-0">Ward {nextWard.index + 1}</p>
+            <h2 id="selected-ward-heading" className="m-0 wrap-anywhere">{nextWard.title}</h2>
+            <p className="m-0 text-ward-muted">
+              {nextWard.questionCount} questions · {nextWard.activeAttemptId
+                ? 'Saved progress' : 'Ready to practice'}
+            </p>
+          </div>
+          {wardAction(nextWard)}
+        </section>
+      )}
       {map.data.hasMisses && <ReplayActions quizId={quizId} />}
       {!!map.data.previousAttempts?.length && (
         <section aria-labelledby="previous-attempts-heading">
           <h2 id="previous-attempts-heading">Previous attempts</h2>
-          <ul className="grid list-none gap-2 p-0">
+          <ul className="grid list-none gap-3 p-0">
             {map.data.previousAttempts.map(attempt => (
               <li className={panel} key={attempt.id}>
                 <Link href={soloUrl(quizId, attempt.id)} className="toplink">
@@ -208,7 +251,7 @@ function WardMap({ quizId }: { quizId: string }) {
           </ul>
         </section>
       )}
-    </>
+    </div>
   );
 }
 
@@ -335,12 +378,13 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
   if (saved.quizId !== quizId) return <p role="alert">This attempt belongs to another quiz.</p>;
   return (
     <>
-      <p className="eyebrow">{saved.isPreviousLayout ? 'Previous attempt'
+      <p className="pixel-label mb-1.5">{saved.isPreviousLayout ? 'Previous attempt'
         : `Ward ${saved.wardIndex + 1}`}</p>
-      <h1>{saved.title}</h1>
+      <h1 className="mb-6">{saved.title}</h1>
       {update.error && <p role="alert">{update.error.message}</p>}
       {saved.completedAt ? <WardResults attempt={saved} quizId={quizId} /> : (
-        <QuizPlayLayout points={saved.totalPoints} scoredQuestionCount={saved.scoredQuestionCount}>
+        <QuizPlayLayout points={saved.totalPoints} scoredQuestionCount={saved.scoredQuestionCount}
+          goal={`Reach ${WARD_PASS_SCORE}% accuracy to unlock the next ward.`}>
           <WardQuestion key={saved.question.id} attempt={saved} isSaving={update.isPending}
             onAnswer={(choiceIds, response) => update.mutate({
               action: 'answer', questionId: saved.question.id, choiceIds, response,

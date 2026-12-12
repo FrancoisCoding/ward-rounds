@@ -128,7 +128,7 @@ export function GameAudioProvider({ children }: { children: ReactNode }) {
 
   return (
     <AudioContext.Provider value={context}>
-      <section aria-label="Game audio" className="mb-4 rounded-lg border border-border bg-card p-3">
+      <section aria-label="Game audio" className="mb-6 rounded-[0.875rem] border-2 border-line-soft bg-rail px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button
             type="button"

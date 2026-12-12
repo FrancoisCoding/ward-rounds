@@ -279,7 +279,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   expect(added.status()).toBe(201);
 
   await page.goto('/study?view=quizzes');
-  await page.getByLabel('Difficulty').selectOption('medium');
+  await page.getByRole('radio', { name: 'Medium' }).check();
   const queueGate = Promise.withResolvers<void>();
   await page.route(`**/api/study-sets/${id}/quizzes`, async route => {
     if (route.request().method() === 'POST') await queueGate.promise;

@@ -33,7 +33,7 @@ export default async function SoloPage({
         exitHref={soloUrl(quiz.data)}
         exitLabel="Exit ward"
       >
-        <main id="main" className="practice">
+        <main id="main" className="practice practice-wide dot-grid">
           <WardWorkspace quizId={quiz.data} attemptId={saved.data ?? null} />
         </main>
       </QuizFocusProvider>

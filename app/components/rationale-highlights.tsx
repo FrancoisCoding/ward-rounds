@@ -29,7 +29,7 @@ function highlighted(text: string, excerpts: string[]) {
   return <>{merged.map(({ start, end }) => {
     const prefix = text.slice(cursor, start);
     cursor = end;
-    return <span key={start}>{prefix}<mark className="rounded-sm bg-[#fae6a3] text-foreground">
+    return <span key={start}>{prefix}<mark className="rounded-sm bg-gold text-(--on-teal)">
       {text.slice(start, end)}
     </mark></span>;
   })}{text.slice(cursor)}</>;

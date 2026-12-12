@@ -72,7 +72,7 @@ function SourceList({ detail, onReplace }: {
         </p>
       )}
       {requiresReview && (
-        <p className="rounded-lg bg-[#fbf1dd] px-3 py-2 text-sm text-[#684818]" role="status">
+        <p className="rounded-lg bg-raised px-3 py-2 text-sm text-gold" role="status">
           Some sections have missing or unreadable text. Check the original or paste a transcript
           to include it in a quiz.
         </p>

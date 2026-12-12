@@ -1,14 +1,12 @@
 import type { FormEvent, ReactNode, Ref } from 'react';
 import { Zap } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/app/components/ui/card';
-import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
 import { difficulties, type TDifficulty } from '@/lib/quiz-contract';
 
-const labels = {
-  easy: 'Easy · Recognize clear cues',
-  medium: 'Medium · Prioritize and compare',
-  hard: 'Hard · Combine cues and make decisions',
+const levels: Record<TDifficulty, { name: string; description: string; pips: string }> = {
+  easy: { name: 'Easy', description: 'Recognize clear cues.', pips: '■□□' },
+  medium: { name: 'Medium', description: 'Connect findings across a case.', pips: '■■□' },
+  hard: { name: 'Hard', description: 'Prioritize with less to go on.', pips: '■■■' },
 };
 
 interface IQuizBuilderProps {
@@ -38,57 +36,43 @@ export function QuizBuilder({
     if (canGenerate) onGenerate();
   }
   return (
-    <Card role="region" aria-labelledby="generation-heading" className="gap-4">
-      <CardHeader className="flex items-center gap-3 px-4 sm:px-6">
-        <span
-          className="grid size-10 shrink-0 place-items-center rounded-lg
-              bg-ward-mint text-primary"
-        >
-          <Zap aria-hidden="true" />
-        </span>
-        <div>
-          <h2
-            className="m-0 scroll-mt-4 text-xl"
-            id="generation-heading"
-            ref={headingRef}
-            tabIndex={-1}
-          >
-            Build a practice quiz
-          </h2>
-          <p className="m-0 text-sm text-muted-foreground">From your selected materials.</p>
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 px-4 sm:px-6">
-        {materials}
-        <form
-          className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
-          onSubmit={handleSubmit}
-        >
-          <div className="grid min-w-0 gap-1.5 text-sm font-bold">
-            <label htmlFor="quiz-difficulty">Difficulty</label>
-            <NativeSelect
-              id="quiz-difficulty"
-              className="min-h-11"
-              value={difficulty}
-              onChange={(event) => {
-                const value = difficulties.find((item) => item === event.target.value);
-                if (value) onDifficultyChange(value);
-              }}
-            >
-              {difficulties.map((value) => (
-                <NativeSelectOption key={value} value={value}>
-                  {labels[value]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+    <section aria-labelledby="generation-heading" className="arcade-panel grid min-w-0 gap-6 p-5 sm:p-7">
+      <div className="grid gap-1.5">
+        <p className="pixel-label m-0" aria-hidden="true">New game</p>
+        <h2 className="m-0 scroll-mt-4" id="generation-heading" ref={headingRef} tabIndex={-1}>
+          Build a practice quiz
+        </h2>
+      </div>
+      {materials}
+      <form className="grid min-w-0 justify-items-start gap-6" onSubmit={handleSubmit}>
+        <fieldset className="m-0 w-full">
+          <legend className="mb-3 p-0 font-extrabold">Difficulty</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {difficulties.map((value) => (
+              <label key={value} className="relative flex min-h-28 cursor-pointer flex-col gap-2.5
+                  rounded-[0.875rem] border-2 border-border bg-background p-4 text-muted-foreground
+                  has-checked:border-primary has-checked:bg-success has-checked:text-soft-ink
+                  has-focus-visible:outline-3 has-focus-visible:outline-offset-4
+                  has-focus-visible:outline-gold">
+                <input type="radio" name="difficulty" value={value} aria-label={levels[value].name}
+                  checked={difficulty === value} onChange={() => onDifficultyChange(value)}
+                  className="absolute inset-0 m-0 size-full cursor-pointer opacity-0" />
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-lg font-extrabold text-foreground">{levels[value].name}</span>
+                  <span aria-hidden="true" className={'font-pixel text-[0.625rem] '
+                    + (difficulty === value ? 'text-primary' : 'text-dim')}>{levels[value].pips}</span>
+                </span>
+                <span className="text-sm leading-snug">{levels[value].description}</span>
+              </label>
+            ))}
           </div>
-          <Button className="min-h-11 w-full font-bold" disabled={!canGenerate}>
-            <Zap aria-hidden="true" />
-            {isPending ? 'Queueing…' : 'Generate quiz'}
-          </Button>
-        </form>
-        {feedback}
-      </CardContent>
-    </Card>
+        </fieldset>
+        <Button size="lg" disabled={!canGenerate}>
+          <Zap aria-hidden="true" className="fill-current" />
+          {isPending ? 'Queueing…' : `Generate ${difficulty} quiz`}
+        </Button>
+      </form>
+      {feedback}
+    </section>
   );
 }

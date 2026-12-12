@@ -40,7 +40,7 @@ function SampleRound() {
 
   if (!question) {
     return (
-      <Card className="mt-5 border-primary/25 bg-ward-mint">
+      <Card className="arcade-panel arcade-panel-live mt-5">
         <CardContent>
           <Trophy aria-hidden="true" className="mb-3 size-8 text-primary" />
           <h2 ref={results} tabIndex={-1}>

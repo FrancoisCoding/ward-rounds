@@ -19,7 +19,7 @@ export function SelectedMaterialsFrame({
   return (
     <section
       aria-label="Selected materials"
-      className="min-w-0 rounded-lg border border-border bg-card p-4"
+      className="min-w-0 rounded-xl border-2 border-line-soft bg-background p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="m-0 text-base">Selected materials</h3>

@@ -50,7 +50,7 @@ export function SignIn({ isConfigured, hasGoogleError }: {
       <p className="text-ward-muted">Use your pilot account to open your study library.</p>
       {!isConfigured && <p role="status">Pilot sign-in is unavailable right now.</p>}
       {hasGoogleError && (
-        <p className="font-bold text-[#9b302a]" role="alert">
+        <p className="font-bold text-destructive" role="alert">
           Google sign-in could not be completed. Try again with your pilot account.
         </p>
       )}

@@ -244,7 +244,7 @@ test('paper controls, mint menus, and keyboard focus stay consistent on public a
   const email = page.getByRole('textbox', { name: 'Email', exact: true });
   await expect(email).toBeVisible();
   const paper = await email.evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(paper).toBe('rgb(255, 254, 250)');
+  expect(paper).toBe('rgb(24, 27, 54)');
   expect((await email.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await email.focus();
   await expect(email).toBeFocused();
@@ -281,7 +281,7 @@ test('paper controls, mint menus, and keyboard focus stay consistent on public a
     await menu
       .getByRole('menuitem')
       .evaluate((element) => getComputedStyle(element).backgroundColor),
-  ).toBe('rgb(231, 240, 225)');
+  ).toBe('rgb(35, 39, 80)');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });

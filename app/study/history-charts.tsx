@@ -50,7 +50,7 @@ export default function HistoryCharts({ cohort }: IHistoryChartsProps) {
                 </p>
                 <p className="mb-4 mt-1 text-xs text-muted-foreground">Latest completed result</p>
                 <ChartContainer
-                  config={{ [measure]: { label: title, color: '#215941' } }}
+                  config={{ [measure]: { label: title, color: 'var(--teal)' } }}
                   className="h-52 w-full aspect-auto [&_.recharts-surface:focus-visible]:outline-2
                 [&_.recharts-surface:focus-visible]:outline-primary"
                   role="group"
@@ -85,8 +85,8 @@ export default function HistoryCharts({ cohort }: IHistoryChartsProps) {
                       }
                       labelFormatter={(label) => fullDate.format(Number(label))}
                       contentStyle={{
-                        background: '#fffefa',
-                        borderColor: '#dce4d8',
+                        background: 'var(--paper)',
+                        borderColor: 'var(--line)',
                         borderRadius: 8,
                       }}
                     />

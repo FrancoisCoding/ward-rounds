@@ -13,10 +13,10 @@ export const metadata: Metadata = {
 export default function SampleWardPage() {
   return (
     <QuizFocusProvider initialFocused current="sample" exitHref="/study" exitLabel="Exit sample">
-      <main className="practice" id="main">
+      <main className="practice practice-wide dot-grid" id="main">
         <div className="practice-heading">
           <div>
-            <p className="eyebrow">Sample ward</p>
+            <p className="pixel-label mb-1.5">Sample ward</p>
             <h1>First shift</h1>
           </div>
           <QuizSecondary>
