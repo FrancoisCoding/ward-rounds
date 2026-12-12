@@ -302,8 +302,8 @@ the implementation must verify the installed package's behavior in this app.
   results, and lazy charts. Shared presentations preserve comparison rules and complete results
   tables; synthetic capture excludes closed table rows and all fetch/write/routing controllers.
   Same-course plan refresh failures retain confirmed tasks and date drafts with retry. Changing
-  courses creates a fresh progress scope so prior history, results-table state, and unsaved dates
-  cannot appear in the next course.
+  courses was verified to reset progress state through the existing route boundary, keeping prior
+  history, results-table state, and unsaved dates out of the next course.
 - Completed vocabulary review now has a captured header/options area, large flashcard, review
   summary, and card list using the live presentation components. Owned activity detail responses
   expose only kind/status metadata in private response headers. The client can choose this layout
