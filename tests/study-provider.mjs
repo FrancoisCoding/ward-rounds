@@ -211,7 +211,9 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
     const input = JSON.parse(await body(request));
-    await waitForGate('discovery:' + input.search_text);
+    if (await waitForGate('discovery:' + input.search_text)) {
+      return send(response, 500, { message: 'Search unavailable.' });
+    }
     const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing,
       likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0 }))
       .filter(quiz => (!input.search_text || quiz.title.toLowerCase()

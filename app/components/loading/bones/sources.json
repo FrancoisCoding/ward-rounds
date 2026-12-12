@@ -1,5 +1,8 @@
 {
   "app/study/overview-view.tsx": "c10f682359159c589e623114a9c9829229e85c89c7ece8523820c228910f6281",
+  "app/discover/discovery-view.tsx": "ab38b34f47b80a49e3a4a19fce90c4145cadf95c9284c15a678d2949bdab103f",
+  "app/discover/featured-quizzes.tsx": "0fb223f32f7231f2b319c588fbe1ece3a00dd7a6e39898778a8d90a8d66bd8e6",
+  "app/discover/quiz-discovery-card.tsx": "c84e06e53646ecad4810013b85d9ce092477248438900ba598df4d21ee6bb4c3",
   "app/study/sets/[setId]/plan/study-plan-view.tsx": "df010a69e5f000121096bae03c083d08f7ca9e5b97b0cc07c35fe2a2dc1dd8dc",
   "app/study/progress-history-view.tsx": "25b898a4374ad16cd6062f509767d777179a698d8eb966e4aef5b38a0e9a1980",
   "app/study/history-charts.tsx": "7e89b8c88dd4322272e2de7fd4a8479365699a5d152465bc911f9a5ed77a8bd0",
@@ -28,7 +31,7 @@
   "app/components/study-number.tsx": "7997034d1e56ef095b0481f2e10ba08aafc423e2d58b2ca9ec69a48631a72197",
   "app/components/ui/button.tsx": "58b833eed74b17cbdef098d5862534a9a3412d135e92720eb495be2dbb95052f",
   "app/components/ui/sidebar.tsx": "445ed0c0dc5ecec2fbaf5efc7875d24875b5ea8b2cea4031f15bfd22a69790b3",
-  "app/design-preview/skeletons/fixture.tsx": "67bedb6686706eabdbbfac25bb8330c38b554981c33d86b1e1d3e8e824759ca9",
+  "app/design-preview/skeletons/fixture.tsx": "1d6e618dc768c3801af110385959bb8bc9b5d480edcd8f1148334e6bb0716237",
   "app/application.css": "8fdac494d2bcbfc8907aec6bf9ed210c5b46732055998c25366103ae4a36717a",
   "app/styles.css": "c6cb7c4883fc2f8b8326aad0f731e526aada36fbbcfddde454417c328f28a91d"
 }
