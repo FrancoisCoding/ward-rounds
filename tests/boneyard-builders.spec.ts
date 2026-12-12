@@ -21,6 +21,10 @@ test('builder and saved-work bones follow their real presentations in both sideb
     'source-review',
     'owner-quiz',
     'quiz-publication',
+    'study-plan',
+    'progress-history',
+    'progress-results',
+    'progress-charts',
     'quiz-library',
     'quiz-history',
     'vocabulary-library',
@@ -41,7 +45,9 @@ test('builder and saved-work bones follow their real presentations in both sideb
             ? 'section[aria-labelledby=quiz-preview-heading] ol > li'
             : layout === 'quiz-publication'
               ? 'section[aria-labelledby=preview-title]'
-              : '[data-slot=card]';
+              : layout.startsWith('progress-')
+                ? 'section[aria-label="Accuracy history"]'
+                : '[data-slot=card]';
       const rootBounds = await content.boundingBox();
       const cardBounds = await content.locator(cardSelector).first().boundingBox();
       expect(rootBounds).not.toBeNull();
@@ -264,18 +270,24 @@ test('materials load inert source geometry, clear changed-course content, and re
   expect(writes).toEqual([]);
 });
 
-test('detail review geometry fits narrow phones and intermediate widths', async ({
-  page,
-}, info) => {
-  const widths =
-    info.project.name === 'phone'
-      ? [320, 390, 640]
-      : info.project.name === 'tablet'
-        ? [1024]
-        : [1440];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const layout of ['source-review', 'owner-quiz', 'quiz-publication']) {
+for (const layout of [
+  'source-review',
+  'owner-quiz',
+  'quiz-publication',
+  'study-plan',
+  'progress-history',
+  'progress-results',
+  'progress-charts',
+]) {
+  test(layout + ' geometry fits narrow phones and intermediate widths', async ({ page }, info) => {
+    const widths =
+      info.project.name === 'phone'
+        ? [320, 390, 640]
+        : info.project.name === 'tablet'
+          ? [1024]
+          : [1440];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
       for (const sidebar of ['expanded', 'collapsed']) {
         const query = '?layout=' + layout + '&sidebar=' + sidebar;
         await page.goto(fixture + query);
@@ -284,7 +296,12 @@ test('detail review geometry fits narrow phones and intermediate widths', async 
         const height = await content.evaluate((element) => element.getBoundingClientRect().height);
         await page.goto(fixture + query + '&loading=1');
         const loading = page.getByRole('status', {
-          name: layout === 'source-review' ? 'Loading source' : 'Loading quiz details',
+          name:
+            layout === 'source-review'
+              ? 'Loading source'
+              : layout === 'study-plan' || layout.startsWith('progress-')
+                ? 'Loading progress layout'
+                : 'Loading quiz details',
           exact: true,
         });
         const frame = loading.locator('svg:visible');
@@ -304,5 +321,5 @@ test('detail review geometry fits narrow phones and intermediate widths', async 
           });
       }
     }
-  }
-});
+  });
+}

@@ -3,7 +3,7 @@
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
 Boneyard loading covers overview, materials, source review, quiz builders/history,
 owner quiz details/publication, vocabulary builders/deck grids,
-and completed vocabulary review with its card list.
+completed vocabulary review with its card list, and progress/history/study-plan regions.
 Other page layouts and the persisted walkthrough remain.
 
 Tracking issue: [Spec #61](https://github.com/FrancoisCoding/ward-rounds/issues/61).
@@ -298,6 +298,12 @@ the implementation must verify the installed package's behavior in this app.
   verification. Both reuse their live presentations while capture omits highlight, editing, and
   publication controllers. Closed answer panels are excluded; publishing permissions, revision
   checks, moderation holds, and deliberate confirmations remain unchanged.
+- Progress has separate captured layouts for the plan/date form, initial history, selected-filter
+  results, and lazy charts. Shared presentations preserve comparison rules and complete results
+  tables; synthetic capture excludes closed table rows and all fetch/write/routing controllers.
+  Same-course plan refresh failures retain confirmed tasks and date drafts with retry. Changing
+  courses was verified to reset progress state through the existing route boundary, keeping prior
+  history, results-table state, and unsaved dates out of the next course.
 - Completed vocabulary review now has a captured header/options area, large flashcard, review
   summary, and card list using the live presentation components. Owned activity detail responses
   expose only kind/status metadata in private response headers. The client can choose this layout
