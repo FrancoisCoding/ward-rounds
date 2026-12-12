@@ -15,8 +15,10 @@ Open [Ward Rounds](http://localhost:3000) and choose **Play sample ward**.
 
 ## Refresh captured loading layouts
 
-The study overview, materials, source review, quiz builders/history, owner quiz details/publication,
-vocabulary builders/deck grids, completed vocabulary review, and progress/study-plan regions use Boneyard geometry captured from their actual presentation components.
+Discovery guest/member search and featured views, study overview, materials, source review,
+quiz builders/history, owner quiz details/publication,
+vocabulary builders/deck grids, completed vocabulary review, and progress/study-plan regions use
+Boneyard geometry captured from their actual presentation components.
 Generated SVG placeholders are available in server HTML, with responsive frames for both sidebar
 states. The neutral route fallback stays visible while Next resolves the session and streamed page.
 Same-course background refreshes retain verified content. Other page layouts remain tracked in

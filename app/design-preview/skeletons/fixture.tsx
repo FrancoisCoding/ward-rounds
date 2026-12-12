@@ -1,6 +1,9 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { DiscoveryView, discoveryPageClassName } from '@/app/discover/discovery-view';
+import { CapturedDiscoveryLoading } from '@/app/components/loading/captured-discovery';
+import { discoveryFiltersSchema, type TDiscoveryQuiz } from '@/lib/quiz-discovery';
 import { StudyPlanView } from '@/app/study/sets/[setId]/plan/study-plan-view';
 import { ProgressHistoryView, HistoryResults } from '@/app/study/progress-history-view';
 import HistoryCharts from '@/app/study/history-charts';
@@ -409,6 +412,28 @@ function FixtureProgressHistory() {
   );
 }
 
+const discoveryQuizzes: TDiscoveryQuiz[] = [1, 2, 3, 4, 5, 6].map((position) => ({
+  id: '30000000-0000-4000-8000-' + String(position).padStart(12, '0'),
+  title: 'Example practice quiz ' + position,
+  description: 'Practice concepts from student-shared study material.',
+  topic: 'Example topic',
+  tags: [],
+  questionCount: 20,
+  difficulty: 'medium',
+  displayName: 'Example study group',
+  likes: 4,
+}));
+function FixtureDiscovery({ showFeatured }: { showFeatured: boolean }) {
+  return (
+    <DiscoveryView
+      filters={discoveryFiltersSchema.parse(showFeatured ? {} : { q: 'example' })}
+      showFeatured={showFeatured}
+      featured={discoveryQuizzes.slice(0, 3).map((quiz) => ({ ...quiz, players: 12 }))}
+      results={{ total: 18, items: discoveryQuizzes }}
+    />
+  );
+}
+
 function FixtureContent({ layout }: { layout: TCaptureLayout }) {
   const quizRows = {
     jobs,
@@ -425,6 +450,8 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
     onDeleteTargetChange: handleFixtureAction,
     onManage: handleFixtureAction,
   };
+  if (layout.startsWith('discovery-'))
+    return <FixtureDiscovery showFeatured={layout.startsWith('discovery-featured')} />;
   if (layout === 'study-plan')
     return (
       <StudyPlanView
@@ -496,6 +523,14 @@ function FixtureContent({ layout }: { layout: TCaptureLayout }) {
 }
 
 function FixtureLoading({ layout }: { layout: TCaptureLayout }) {
+  if (layout.startsWith('discovery-'))
+    return (
+      <CapturedDiscoveryLoading
+        showFeatured={layout.startsWith('discovery-featured')}
+        isGuest={layout.endsWith('-guest')}
+        label="Loading quizzes"
+      />
+    );
   if (
     layout === 'study-plan' ||
     layout === 'progress-history' ||
@@ -557,8 +592,9 @@ export function SkeletonFixture({
   layout: TCaptureLayout;
 }) {
   const isActivity = layout === 'vocabulary-library' || layout === 'activity-cards';
-  const frameClass =
-    layout === 'study-plan' || layout.startsWith('progress-')
+  const frameClass = layout.startsWith('discovery-')
+    ? discoveryPageClassName
+    : layout === 'study-plan' || layout.startsWith('progress-')
       ? 'practice progress-workspace'
       : layout === 'source-review' || layout === 'owner-quiz' || layout === 'quiz-publication'
         ? 'practice'
@@ -567,35 +603,37 @@ export function SkeletonFixture({
           : isActivity
             ? activityLibraryClassName
             : 'library-shell';
+  const content = (
+    <main id="main" className={frameClass}>
+      {isLoading ? (
+        <FixtureLoading layout={layout} />
+      ) : (
+        <Skeleton
+          name={layout + '-' + (isCollapsed ? 'collapsed' : 'expanded')}
+          loading={false}
+          snapshotConfig={
+            layout === 'study-plan'
+              ? { excludeSelectors: ['[data-slot=progress-indicator]'] }
+              : layout === 'materials' ||
+                  layout === 'owner-quiz' ||
+                  layout === 'quiz-publication' ||
+                  layout.startsWith('progress-')
+                ? { excludeSelectors: ['details:not([open]) > :not(summary)'] }
+                : undefined
+          }
+        >
+          <div data-capture-content>
+            <FixtureContent layout={layout} />
+          </div>
+        </Skeleton>
+      )}
+    </main>
+  );
+  if (layout.endsWith('-guest')) return content;
   return (
     <SidebarProvider data-application-shell defaultOpen={!isCollapsed}>
       <Sidebar collapsible="icon" />
-      <div className="min-w-0 flex-1">
-        <main id="main" className={frameClass}>
-          {isLoading ? (
-            <FixtureLoading layout={layout} />
-          ) : (
-            <Skeleton
-              name={layout + '-' + (isCollapsed ? 'collapsed' : 'expanded')}
-              loading={false}
-              snapshotConfig={
-                layout === 'study-plan'
-                  ? { excludeSelectors: ['[data-slot=progress-indicator]'] }
-                  : layout === 'materials' ||
-                      layout === 'owner-quiz' ||
-                      layout === 'quiz-publication' ||
-                      layout.startsWith('progress-')
-                    ? { excludeSelectors: ['details:not([open]) > :not(summary)'] }
-                    : undefined
-              }
-            >
-              <div data-capture-content>
-                <FixtureContent layout={layout} />
-              </div>
-            </Skeleton>
-          )}
-        </main>
-      </div>
+      <div className="min-w-0 flex-1">{content}</div>
     </SidebarProvider>
   );
 }

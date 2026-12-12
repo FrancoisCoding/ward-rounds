@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 export const captureLayouts = [
   'study-overview',
+  'discovery-featured',
+  'discovery-search',
+  'discovery-featured-guest',
+  'discovery-search-guest',
   'materials',
   'source-review',
   'owner-quiz',

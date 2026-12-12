@@ -3,7 +3,8 @@
 Status: implementation in progress. Vocabulary choices and generation-row cleanup implemented;
 Boneyard loading covers overview, materials, source review, quiz builders/history,
 owner quiz details/publication, vocabulary builders/deck grids,
-completed vocabulary review with its card list, and progress/history/study-plan regions.
+completed vocabulary review with its card list, progress/history/study-plan regions,
+and guest/member Discovery featured/search views.
 Other page layouts and the persisted walkthrough remain.
 
 Tracking issue: [Spec #61](https://github.com/FrancoisCoding/ward-rounds/issues/61).
@@ -304,6 +305,12 @@ the implementation must verify the installed package's behavior in this app.
   Same-course plan refresh failures retain confirmed tasks and date drafts with retry. Changing
   courses was verified to reset progress state through the existing route boundary, keeping prior
   history, results-table state, and unsaved dates out of the next course.
+- Discovery has separate captured featured and filtered-search layouts for both guest and sidebar
+  surfaces. Native search, featured periods, result links/like counts, and pagination share the live
+  presentation. The existing request-scoped page-session helper selects one shell variant on the
+  server, reusing the layout's verified identity without another lookup or client measurement.
+  Neutral route loading still covers
+  unresolved identity, while known search states stream their matching captured frame.
 - Completed vocabulary review now has a captured header/options area, large flashcard, review
   summary, and card list using the live presentation components. Owned activity detail responses
   expose only kind/status metadata in private response headers. The client can choose this layout

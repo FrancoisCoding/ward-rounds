@@ -6,6 +6,7 @@ import { boneArtifactSchema, captureWidths } from '../lib/skeleton-bones';
 import { CapturedLoading } from '../app/components/loading/captured-layout';
 import { CapturedQuizLoading } from '../app/components/loading/captured-quiz';
 import { CapturedVocabularyLoading } from '../app/components/loading/captured-vocabulary';
+import { CapturedDiscoveryLoading } from '../app/components/loading/captured-discovery';
 import { CapturedProgressLoading } from '../app/components/loading/captured-progress';
 import { CapturedOwnerQuizLoading } from '../app/components/loading/captured-owner-quiz';
 import { CapturedSourceLoading } from '../app/components/loading/captured-source';
@@ -150,5 +151,29 @@ test('independent plan and history skeletons contain geometry without student da
     assert.ok(!html.includes('<input'));
     assert.ok(!html.includes('<button'));
     assert.ok(!html.includes('href='));
+  }
+});
+
+test('Discovery server geometry renders only the resolved shell and search state without fake cards or controls', () => {
+  for (const showFeatured of [true, false]) {
+    for (const isGuest of [true, false]) {
+      const html = renderToStaticMarkup(
+        createElement(CapturedDiscoveryLoading, {
+          showFeatured,
+          isGuest,
+          label: 'Loading quizzes',
+        }),
+      );
+      const name =
+        (showFeatured ? 'discovery-featured' : 'discovery-search') + (isGuest ? '-guest' : '');
+      assert.ok(html.includes('data-captured-layout="' + name + '"'));
+      assert.equal((html.match(/data-captured-layout=/g) ?? []).length, 1);
+      assert.ok(html.includes('<rect'));
+      assert.ok(!html.includes('Example'));
+      assert.ok(!html.includes('<form'));
+      assert.ok(!html.includes('<input'));
+      assert.ok(!html.includes('<button'));
+      assert.ok(!html.includes('href='));
+    }
   }
 });
