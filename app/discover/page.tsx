@@ -1,12 +1,15 @@
-import Link from 'next/link';
-import { Button } from '@/app/components/ui/button';
-import { Input } from '@/app/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/app/components/ui/native-select';
-import { Card, CardContent } from '@/app/components/ui/card';
-import { discoveryFiltersSchema, discoveryResultsSchema, discoveryUrl, featuredQuizzesSchema } from '@/lib/quiz-discovery';
-import { createSupabase } from '@/lib/server/supabase';
-import { FeaturedQuizzes } from './featured-quizzes';
-import { QuizDiscoveryCard } from './quiz-discovery-card';
+import { Suspense } from 'react';
+import { CapturedDiscoveryLoading } from '@/app/components/loading/captured-discovery';
+import { DiscoveryView, discoveryPageClassName } from './discovery-view';
+import {
+  discoveryFiltersSchema,
+  discoveryResultsSchema,
+  featuredQuizzesSchema,
+  discoveryUrl,
+  type TDiscoveryFilters,
+} from '@/lib/quiz-discovery';
+import type { createSupabase } from '@/lib/server/supabase';
+import { readPageSession } from '@/lib/server/page-session';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
@@ -18,96 +21,75 @@ export const metadata = {
 export default async function DiscoveryPage({ searchParams }: PageProps<'/discover'>) {
   const parsed = discoveryFiltersSchema.safeParse(await searchParams);
   const filters = parsed.success ? parsed.data : discoveryFiltersSchema.parse({});
-  const supabase = await createSupabase();
-  const showFeatured = parsed.success && !filters.q && !filters.difficulty
-    && !filters.topic && filters.page === 1;
+  const { supabase, user } = await readPageSession();
+  const showFeatured =
+    parsed.success && !filters.q && !filters.difficulty && !filters.topic && filters.page === 1;
+  return (
+    <main className={discoveryPageClassName} id="main">
+      <Suspense
+        key={discoveryUrl(filters, filters.page)}
+        fallback={
+          <CapturedDiscoveryLoading
+            showFeatured={showFeatured}
+            isGuest={!user?.email}
+            label="Loading quizzes"
+          />
+        }
+      >
+        <DiscoveryContent
+          supabase={supabase}
+          filters={filters}
+          showFeatured={showFeatured}
+          isValid={parsed.success}
+        />
+      </Suspense>
+    </main>
+  );
+}
+
+async function DiscoveryContent({
+  supabase,
+  filters,
+  showFeatured,
+  isValid,
+}: {
+  supabase: Awaited<ReturnType<typeof createSupabase>>;
+  filters: TDiscoveryFilters;
+  showFeatured: boolean;
+  isValid: boolean;
+}) {
   const [response, featuredResponse] = await Promise.all([
-    parsed.success && supabase ? supabase.rpc('search_public_quizzes', {
-      search_text: filters.q, difficulty_filter: filters.difficulty,
-      topic_filter: filters.topic, page_number: filters.page,
-    }) : null,
-    showFeatured && supabase ? supabase.rpc('read_featured_quizzes', {
-      window_days: filters.period === 'month' ? 30 : 7,
-    }) : null,
+    isValid && supabase
+      ? supabase.rpc('search_public_quizzes', {
+          search_text: filters.q,
+          difficulty_filter: filters.difficulty,
+          topic_filter: filters.topic,
+          page_number: filters.page,
+        })
+      : null,
+    showFeatured && supabase
+      ? supabase.rpc('read_featured_quizzes', {
+          window_days: filters.period === 'month' ? 30 : 7,
+        })
+      : null,
   ]);
   const featured = featuredQuizzesSchema.safeParse(featuredResponse?.data);
   const results = discoveryResultsSchema.safeParse(response?.data);
-  const hasError = !parsed.success || !results.success || Boolean(response?.error);
+  const hasError = !isValid || !results.success || Boolean(response?.error);
 
   return (
-    <>
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6" id="main">
-        <h1 className="text-4xl sm:text-5xl">Discover quizzes</h1>
-        <p className="text-ward-muted">Find practice shared by other nursing and medical students.</p>
-        <form action="/discover" method="get"
-          className="mb-6 grid items-end gap-3 rounded-lg border border-ward-line bg-card p-4
-            sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">
-          {filters.setId && <input type="hidden" name="setId" value={filters.setId} />}
-          {filters.period === 'month' && <input type="hidden" name="period" value="month" />}
-          <label className="grid gap-1 font-semibold">
-            Search quizzes
-            <Input name="q" defaultValue={filters.q} maxLength={160} className="min-h-11"
-              placeholder="Title, description, or tags" />
-          </label>
-          <label className="grid gap-1 font-semibold">
-            Difficulty
-            <NativeSelect name="difficulty" defaultValue={filters.difficulty} className="min-h-11">
-              <NativeSelectOption value="">All difficulties</NativeSelectOption>
-              <NativeSelectOption value="easy">Easy</NativeSelectOption>
-              <NativeSelectOption value="medium">Medium</NativeSelectOption>
-              <NativeSelectOption value="hard">Hard</NativeSelectOption>
-            </NativeSelect>
-          </label>
-          <label className="grid gap-1 font-semibold">
-            Topic
-            <Input name="topic" defaultValue={filters.topic} maxLength={80} className="min-h-11"
-              placeholder="Any topic" />
-          </label>
-          <Button className="min-h-11">Search</Button>
-        </form>
-        {showFeatured && (
-          <FeaturedQuizzes filters={filters}
-            quizzes={!featuredResponse?.error && featured.success ? featured.data : null} />
-        )}
-        {hasError ? (
-          <div role="alert">
-            <p>{parsed.success ? 'Could not load quizzes. Please try again.'
-              : 'Check your search filters and try again.'}</p>
-            <Link href={discoveryUrl(discoveryFiltersSchema.parse({ setId: filters.setId }), 1)} className="toplink">Reset search</Link>
-          </div>
-        ) : results.success && (
-          <>
-            <p role="status" className="text-sm text-ward-muted">
-              {results.data.total} {results.data.total === 1 ? 'quiz' : 'quizzes'} found
-            </p>
-            {!results.data.items.length && (
-              <Card><CardContent>
-                <h2 className="text-2xl">No quizzes found</h2>
-                <p>Try another search or clear your filters.</p>
-                <Link href={discoveryUrl(discoveryFiltersSchema.parse({ setId: filters.setId }), 1)} className="toplink">Clear filters</Link>
-              </CardContent></Card>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {results.data.items.map(quiz => (
-                <QuizDiscoveryCard key={quiz.id} quiz={quiz} />
-              ))}
-            </div>
-            <nav aria-label="Search result pages" className="mt-6 flex items-center gap-3">
-              {filters.page > 1 && (
-                <Button asChild variant="outline" className="min-h-11">
-                  <Link href={discoveryUrl(filters, filters.page - 1)}>Previous</Link>
-                </Button>
-              )}
-              {results.data.total > 12 && <span>Page {filters.page}</span>}
-              {filters.page * 12 < results.data.total && (
-                <Button asChild variant="outline" className="min-h-11">
-                  <Link href={discoveryUrl(filters, filters.page + 1)}>Next</Link>
-                </Button>
-              )}
-            </nav>
-          </>
-        )}
-      </main>
-    </>
+    <DiscoveryView
+      filters={filters}
+      showFeatured={showFeatured}
+      featured={!featuredResponse?.error && featured.success ? featured.data : null}
+      results={results.success ? results.data : null}
+      errorMessage={
+        hasError
+          ? isValid
+            ? 'Could not load quizzes. Please try again.'
+            : 'Check your search filters and try again.'
+          : undefined
+      }
+    />
   );
 }

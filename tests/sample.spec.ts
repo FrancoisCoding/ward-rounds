@@ -8,7 +8,7 @@ async function chooseBlank(page: Page, position: number, answer: string) {
 
 test('plays a sample, reviews a mistake, and replays', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Play sample ward' }).click();
+  await page.getByRole('link', { name: 'Try a sample ward first' }).click();
   await page.getByRole('radio', { name: /Document/ }).check();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByRole('heading', { name: 'Not quite' })).toBeVisible();

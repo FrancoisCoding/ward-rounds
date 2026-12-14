@@ -78,7 +78,7 @@ test('invalid or restricted device storage never prevents motion controls or stu
   await expect(controls.getByRole('radio', { name: 'Reduced motion' })).toBeChecked();
   await controls.getByRole('radio', { name: 'Motion off' }).check();
   await expect(controls.getByRole('radio', { name: 'Motion off' })).toBeChecked();
-  await page.getByRole('link', { name: 'Play sample ward', exact: true }).click();
+  await page.getByRole('link', { name: 'Try a sample ward first', exact: true }).click();
   await expect(page.getByRole('radio', { name: /Assess breathing/ })).toBeVisible();
   const game = page.getByRole('banner').getByRole('group', { name: 'Motion settings' });
   await game.getByText('Motion:', { exact: false }).click();

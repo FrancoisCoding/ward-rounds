@@ -80,7 +80,7 @@ test('study destinations preserve the selected course, browser history, and priv
   navigation = await openNavigation(page);
   await navigation.getByRole('link', { name: 'Quizzes', exact: true }).click();
   await expect(page).toHaveURL(new RegExp('view=quizzes&setId=' + course.id));
-  await expect(page.getByRole('button', { name: 'Generate quiz', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ })).toBeEnabled();
   await expect(page.getByLabel('Source title')).toHaveCount(0);
   await page.goBack();
   await expect(page.getByRole('checkbox', { name: 'Cardiac lecture', exact: true })).toBeVisible();

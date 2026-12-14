@@ -1,3 +1,4 @@
+import { activityKindHeader, activityStatusHeader } from '@/lib/study-activities';
 import { z } from 'zod';
 import { activityActionSchema } from '@/lib/study-activities';
 import { activityTransaction, readActivity, ActivityError } from '@/lib/server/activity-store';
@@ -5,7 +6,11 @@ import { activityDetail } from '@/lib/server/activity-detail';
 import { withActivityAccount, dispatchActivity } from '@/lib/server/activity-http';
 import { changeScenario } from '@/lib/server/scenario-play';
 import { changeVocabularyReview } from '@/lib/server/vocabulary-review';
-import { editVocabulary, exportVocabulary, previewVocabulary } from '@/lib/server/vocabulary-content';
+import {
+  editVocabulary,
+  exportVocabulary,
+  previewVocabulary,
+} from '@/lib/server/vocabulary-content';
 import { isSameOrigin, readJson, fail, reply } from '@/lib/server/http';
 
 export const maxDuration = 300;
@@ -32,7 +37,9 @@ export async function GET(request: Request, context: IContext) {
     activityTransaction(database, owner, async (connection) => {
       const activity = await readActivity(connection, owner, activityId);
       if (params.has('preview')) {
-        return reply(await previewVocabulary(connection, owner, activity, params.get('preview') ?? ''));
+        return reply(
+          await previewVocabulary(connection, owner, activity, params.get('preview') ?? ''),
+        );
       }
       if (params.get('export') === 'anki') {
         const archive = exportVocabulary(activity);
@@ -49,8 +56,16 @@ export async function GET(request: Request, context: IContext) {
         dispatchActivity(database, owner, activityId);
       }
       return reply(
-        await activityDetail(connection, owner, activityId, page.data, params.get('q') ?? '',
-          params.get('manage') === 'notes'),
+        await activityDetail(
+          connection,
+          owner,
+          activityId,
+          page.data,
+          params.get('q') ?? '',
+          params.get('manage') === 'notes',
+        ),
+        200,
+        { [activityKindHeader]: activity.kind, [activityStatusHeader]: activity.status },
       );
     }),
   );

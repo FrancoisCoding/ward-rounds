@@ -1,8 +1,10 @@
 'use client';
 
+import { CapturedReviewLoading } from '@/app/components/loading/captured-review';
+import { ActivityReviewHeading } from './activity-review-heading';
+import { activityKindHeader, activityStatusHeader } from '@/lib/study-activities';
 import { ContentLoading } from '@/app/components/content-loading';
 
-import Link from 'next/link';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -25,6 +27,7 @@ import { ScenarioPractice } from './scenario';
 /** Open a private study activity and poll durable generation progress. */
 export function ActivityWorkspace({ id }: { id: string }) {
   const [page, setPage] = useState(1);
+  const [pendingReviewId, setPendingReviewId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [isOptionsOpen, setOptionsOpen] = useState(false);
   const [isManagingNotes, setManagingNotes] = useState(false);
@@ -33,7 +36,7 @@ export function ActivityWorkspace({ id }: { id: string }) {
   const query = useQuery({
     queryKey: ['study-activity', id, page, search, isManagingNotes],
     retry: false,
-    placeholderData: (previous) => previous?.id === id ? previous : undefined,
+    placeholderData: (previous) => (previous?.id === id ? previous : undefined),
     queryFn: () =>
       send(
         endpoint +
@@ -43,6 +46,20 @@ export function ActivityWorkspace({ id }: { id: string }) {
           encodeURIComponent(search) +
           (isManagingNotes ? '&manage=notes' : ''),
         activityDetailSchema,
+        undefined,
+        (headers) => {
+          const metadata = activityDetailSchema.pick({ kind: true, status: true }).safeParse({
+            kind: headers.get(activityKindHeader),
+            status: headers.get(activityStatusHeader),
+          });
+          if (
+            metadata.success &&
+            metadata.data.kind === 'vocabulary' &&
+            metadata.data.status === 'completed'
+          )
+            setPendingReviewId(id);
+          else setPendingReviewId((current) => (current === id ? null : current));
+        },
       ),
     refetchInterval: (state) =>
       ['queued', 'processing'].includes(state.state.data?.status ?? '')
@@ -60,26 +77,19 @@ export function ActivityWorkspace({ id }: { id: string }) {
         <p>{query.error.message}</p>
         <Button onClick={() => query.refetch()}>Reload activity</Button>
       </div>
+    ) : pendingReviewId === id ? (
+      <CapturedReviewLoading label="Loading study activity" />
     ) : (
       <ContentLoading label="Loading study activity" layout="review" />
     );
   return (
     <div className="grid gap-5">
-      <Link
-        href={'/study/sets/' + detail.study_set_id + '/activities?kind=' + detail.kind}
-        className="toplink inline-flex min-h-11 items-center text-sm"
-      >
-        {detail.kind === 'vocabulary' ? 'Back to vocabulary decks' : 'Back to scenario history'}
-      </Link>
-      <header>
-        <p className="mb-1 text-sm font-semibold text-primary">
-          {detail.kind === 'scenario'
-            ? 'Patient scenarios · Exam mode'
-            : 'Vocabulary · Spaced recall'}
-        </p>
-        <h1 className="m-0 wrap-anywhere text-3xl">{detail.title}</h1>
-        {detail.description && <p className="whitespace-pre-wrap">{detail.description}</p>}
-      </header>
+      <ActivityReviewHeading
+        setId={detail.study_set_id}
+        kind={detail.kind}
+        title={detail.title}
+        description={detail.description}
+      />
       {['queued', 'processing'].includes(detail.status) && (
         <p role="status" className="flex gap-2">
           <LoaderCircle

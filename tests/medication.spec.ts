@@ -182,7 +182,7 @@ test('owners edit medication wording and exactly one correct option in each grou
     ).ok(),
   ).toBe(true);
   await page.goto('/study?view=quizzes&setId=' + setId);
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   await page.getByRole('link', { name: 'Open quiz', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'Clinical cues practice', exact: true }),

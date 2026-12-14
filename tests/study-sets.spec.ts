@@ -67,7 +67,7 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
   });
   expect(added.status()).toBe(201);
   await page.goto('/study?view=quizzes');
-  const generate = page.getByRole('button', { name: 'Generate quiz', exact: true });
+  const generate = page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ });
   const recovery = page.waitForRequest(request => request.method() === 'PATCH'
     && request.url().endsWith(`/api/study-sets/${id}/quizzes`)
     && request.postDataJSON().action === 'resume');
@@ -285,7 +285,7 @@ test('resumes a queued quiz after reload and opens its source citations', async 
     if (route.request().method() === 'POST') await queueGate.promise;
     await route.continue();
   });
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   try {
     await expect(page.getByRole('status').filter({ hasText: 'Generating your quiz' }).locator('svg'))
       .toBeVisible();
@@ -356,6 +356,11 @@ test('resumes a queued quiz after reload and opens its source citations', async 
 
 test('edits quiz details on a private page and preserves the draft after a stale save',
   async ({ page, request }) => {
+    async function expectPrivateRobots() {
+      await expect.poll(() => page.locator('meta[name="robots"]').evaluateAll(elements =>
+        elements.length > 0 && elements.every(element =>
+          /noindex/.test(element.getAttribute('content') ?? '')))).toBe(true);
+    }
     const signedIn = await page.request.post('/api/session', { data: {
       email: `owner-${randomUUID()}@example.test`, password: 'student-test-password',
     } });
@@ -367,11 +372,11 @@ test('edits quiz details on a private page and preserves the draft after a stale
     });
     expect(note.ok()).toBe(true);
     await page.goto(`/study?view=quizzes&setId=${setId}`);
-    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
     await page.getByRole('link', { name: 'Open quiz' }).click();
     await expect(page).toHaveURL(/\/study\/sets\/.+\/quizzes\/.+/);
     await expect(page).toHaveTitle('Quiz details | Ward Rounds');
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expectPrivateRobots();
     await expect(page.getByRole('heading', { name: 'Clinical cues practice', exact: true }))
       .toBeFocused();
 
@@ -432,7 +437,7 @@ test('edits quiz details on a private page and preserves the draft after a stale
     expect(privatePage).toMatch(/Sign in to Ward Rounds|NEXT_REDIRECT|Page not found/);
     await previewLink.click();
     await expect(page).toHaveTitle('Publication preview | Ward Rounds');
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expectPrivateRobots();
     await expect(page.getByRole('heading', { name: 'Assessment practice' })).toBeVisible();
     await page.getByText('What signals a change from baseline?', { exact: true }).click();
     await expect(page.getByText('A new symptom', { exact: false })).toContainText('Correct');
@@ -454,7 +459,7 @@ test('reviews, publishes, updates, and withdraws a quiz from its public page',
     });
     expect(note.ok()).toBe(true);
     await page.goto(`/study?view=quizzes&setId=${setId}`);
-    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
     await page.getByRole('link', { name: 'Open quiz' }).click();
     await page.getByRole('link', { name: 'Preview for publication' }).click();
     await expect(page.getByRole('heading', { name: 'Publication preview' })).toBeVisible();
@@ -551,7 +556,7 @@ test('edits bow-tie answers and recovers the draft after a stale save', async ({
   });
   expect(note.ok()).toBe(true);
   await page.goto(`/study?view=quizzes&setId=${setId}`);
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();
 

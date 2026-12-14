@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { difficulties, quizQuestionSchema, validAnswerKey } from './quiz-contract';
 
+export const activityKindHeader = 'X-Ward-Activity-Kind';
+export const activityStatusHeader = 'X-Ward-Activity-Status';
 export const activityKinds = ['scenario', 'vocabulary'] as const;
 export const cardKinds = ['basic', 'reverse', 'cloze'] as const;
 export const referenceSchema = z.object({

@@ -90,7 +90,7 @@ test('builders share confirmed materials, block pending or failed writes, and re
   });
   await page.goto(quizUrl);
   const selected = page.getByRole('region', { name: 'Selected materials', exact: true });
-  const generate = page.getByRole('button', { name: 'Generate quiz', exact: true });
+  const generate = page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ });
   await expect(selected.getByRole('listitem')).toHaveText([
     'Assessment lecture',
     'Care planning notes',

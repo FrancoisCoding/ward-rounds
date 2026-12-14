@@ -211,7 +211,9 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/rest/v1/rpc/search_public_quizzes') {
     const input = JSON.parse(await body(request));
-    await waitForGate('discovery:' + input.search_text);
+    if (await waitForGate('discovery:' + input.search_text)) {
+      return send(response, 500, { message: 'Search unavailable.' });
+    }
     const items = [...publications].map(([id, publication]) => ({ id, ...publication.listing,
       likes: publication.totalLikes ?? quizLikes.get(id)?.size ?? 0 }))
       .filter(quiz => (!input.search_text || quiz.title.toLowerCase()
@@ -474,6 +476,9 @@ async function handleRequest(request, response) {
   }
   if (url.pathname === '/rest/v1/rpc/read_own_quiz_publication') {
     const input = JSON.parse(await body(request));
+    if (await waitForGate('publication-preview:' + input.target_quiz)) {
+      return send(response, 500, { message: 'Publication visibility unavailable.' });
+    }
     const job = jobs.get(input.target_quiz);
     const isOwner = job?.owner === owner && job.setId === input.target_set;
     return send(response, 200, isOwner ? publications.get(job.id)?.status ?? null : null);

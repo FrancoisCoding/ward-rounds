@@ -16,7 +16,20 @@ test('builder and saved-work bones follow their real presentations in both sideb
   });
   const width = page.viewportSize()?.width ?? 1280;
   const frameWidth = captureWidths.filter((candidate) => candidate <= width).at(-1);
-  for (const layout of ['quiz-library', 'quiz-history', 'vocabulary-library', 'activity-cards']) {
+  for (const layout of [
+    'materials',
+    'source-review',
+    'owner-quiz',
+    'quiz-publication',
+    'study-plan',
+    'progress-history',
+    'progress-results',
+    'progress-charts',
+    'quiz-library',
+    'quiz-history',
+    'vocabulary-library',
+    'activity-cards',
+  ]) {
     for (const sidebar of ['expanded', 'collapsed']) {
       const query = '?layout=' + layout + '&sidebar=' + sidebar;
       await page.goto(fixture + query);
@@ -26,7 +39,17 @@ test('builder and saved-work bones follow their real presentations in both sideb
         (element) => element.getBoundingClientRect().height,
       );
       const cardSelector =
-        layout === 'quiz-history' ? '.quiz-task-top [data-slot=button]' : '[data-slot=card]';
+        layout === 'quiz-history'
+          ? '.quiz-task-top [data-slot=button][data-variant=outline]'
+          : layout === 'owner-quiz'
+            ? 'section[aria-labelledby=quiz-preview-heading] ol > li'
+            : layout === 'quiz-publication'
+              ? 'section[aria-labelledby=preview-title]'
+              : layout.startsWith('progress-')
+                ? 'section[aria-label="Accuracy history"]'
+                : layout === 'quiz-library'
+                ? 'section.arcade-panel'
+                : '[data-slot=card]';
       const rootBounds = await content.boundingBox();
       const cardBounds = await content.locator(cardSelector).first().boundingBox();
       expect(rootBounds).not.toBeNull();
@@ -183,3 +206,122 @@ test('quiz history loads with captured rows while the real builder remains usabl
   }
   await expect(page.getByText('Your quizzes will appear here.', { exact: true })).toBeVisible();
 });
+
+test('materials load inert source geometry, clear changed-course content, and recover a failed detail', async ({
+  page,
+}) => {
+  await page.request.post('/api/session', {
+    data: {
+      email: 'material-bones-' + randomUUID() + '@example.test',
+      password: 'student-test-password',
+    },
+  });
+  const courses = [];
+  for (const title of ['First material course', 'Second material course']) {
+    const created = await page.request.post('/api/study-sets', { data: { title } });
+    const course = studySetSchema.parse(await created.json());
+    await page.request.post('/api/study-sets/' + course.id, {
+      multipart: { title: title + ' notes', text: 'Compare assessment findings with baseline.' },
+    });
+    courses.push(course);
+  }
+  const [first, second] = courses;
+  let release: () => void = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET')
+      writes.push(request.url());
+  });
+  await page.route('**/api/study-sets/' + first.id, async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await page.goto('/study?view=materials&setId=' + first.id);
+  const loading = page.getByRole('status', { name: 'Loading study materials', exact: true });
+  try {
+    await expect(loading).toHaveAttribute('data-captured-layout', 'materials');
+    await expect(loading.locator('svg:visible')).toHaveCount(1);
+    await expect(loading.locator('input, button, a, summary')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: first.title + ' notes' })).toHaveCount(0);
+    expect(writes).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('checkbox', { name: first.title + ' notes' })).toBeChecked();
+  await page.getByRole('button', { name: 'Add material', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add source', exact: true })).toBeVisible();
+  let hasFailure = true;
+  await page.route('**/api/study-sets/' + second.id, async (route) => {
+    if (hasFailure)
+      return route.fulfill({ status: 503, json: { error: 'Material detail unavailable.' } });
+    return route.continue();
+  });
+  await page.goto('/study?view=materials&setId=' + second.id);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Material detail unavailable.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: first.title + ' notes' })).toHaveCount(0);
+  await expect(loading).toHaveCount(0);
+  hasFailure = false;
+  await page.getByRole('button', { name: 'Reload study set', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: second.title + ' notes' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Add source', exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+for (const layout of [
+  'source-review',
+  'owner-quiz',
+  'quiz-publication',
+  'study-plan',
+  'progress-history',
+  'progress-results',
+  'progress-charts',
+]) {
+  test(layout + ' geometry fits narrow phones and intermediate widths', async ({ page }, info) => {
+    const widths =
+      info.project.name === 'phone'
+        ? [320, 390, 640]
+        : info.project.name === 'tablet'
+          ? [1024]
+          : [1440];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const sidebar of ['expanded', 'collapsed']) {
+        const query = '?layout=' + layout + '&sidebar=' + sidebar;
+        await page.goto(fixture + query);
+        await page.evaluate(() => document.fonts.ready);
+        const content = page.getByRole('main').locator('[data-capture-content]');
+        const height = await content.evaluate((element) => element.getBoundingClientRect().height);
+        await page.goto(fixture + query + '&loading=1');
+        const loading = page.getByRole('status', {
+          name:
+            layout === 'source-review'
+              ? 'Loading source'
+              : layout === 'study-plan' || layout.startsWith('progress-')
+                ? 'Loading progress layout'
+                : 'Loading quiz details',
+          exact: true,
+        });
+        const frame = loading.locator('svg:visible');
+        await expect(frame).toHaveAttribute('data-captured-width', String(width));
+        const skeletonHeight = await frame.evaluate(
+          (element) => element.getBoundingClientRect().height,
+        );
+        expect(Math.abs(height - skeletonHeight)).toBeLessThan(Math.max(32, height * 0.04));
+        await expect(loading.locator('a, button, input')).toHaveCount(0);
+        await expect(loading).not.toContainText('Example');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        if (width === 320 || width === 1440)
+          await page.screenshot({
+            path: info.outputPath(layout + '-' + width + '-' + sidebar + '.png'),
+          });
+      }
+    }
+  });
+}

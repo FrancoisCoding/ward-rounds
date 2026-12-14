@@ -12,7 +12,7 @@ test('posts, edits, closes, and deletes a quiz comment', async ({ page, request 
     multipart: { title: 'Private notes', text: 'Compare clinical cues.' },
   });
   await page.goto('/study?view=quizzes&setId=' + setId);
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();
   const id = new URL(page.url()).pathname.split('/').at(-1);

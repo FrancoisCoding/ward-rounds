@@ -2,10 +2,23 @@ import { z } from 'zod';
 
 export const captureLayouts = [
   'study-overview',
+  'discovery-featured',
+  'discovery-search',
+  'discovery-featured-guest',
+  'discovery-search-guest',
+  'materials',
+  'source-review',
+  'owner-quiz',
+  'quiz-publication',
+  'study-plan',
+  'progress-history',
+  'progress-results',
+  'progress-charts',
   'quiz-library',
   'quiz-history',
   'vocabulary-library',
   'activity-cards',
+  'vocabulary-review',
 ] as const;
 export type TCaptureLayout = (typeof captureLayouts)[number];
 

@@ -1,17 +1,16 @@
 'use client';
 
+import { StudySetOverview } from './materials-view';
+import { CapturedMaterialsLoading } from '@/app/components/loading/captured-materials';
 import { ContentLoading } from '@/app/components/content-loading';
 import { CapturedQuizLoading } from '@/app/components/loading/captured-quiz';
 import { CapturedOverviewLoading } from '@/app/components/loading/captured-overview';
-
-import { hasReadableSourceText } from '@/lib/study-contract';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, type FormEvent } from 'react';
-import { StudyNumber } from '@/app/components/study-number';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { studySetSchema, type IStudySet } from '@/lib/study-contract';
@@ -22,7 +21,7 @@ import { StudyMaterials } from './materials';
 import QuizPanel from './quiz-panel';
 import { json, send } from './requests';
 import { SignIn } from './sign-in';
-import { ErrorMessage, field, sessionKey, sessionSchema, type ISetDetails } from './study-ui';
+import { ErrorMessage, field, sessionKey, sessionSchema } from './study-ui';
 
 interface IStudyWorkspaceProps {
   hasGoogleError: boolean;
@@ -32,39 +31,10 @@ interface IStudyWorkspaceProps {
 }
 
 function LibraryLoading({ label, view }: { label: string; view?: TStudyView }) {
+  if (view === 'materials') return <CapturedMaterialsLoading label={label} />;
   if (view === 'overview') return <CapturedOverviewLoading label={label} />;
   if (view === 'quizzes') return <CapturedQuizLoading label={label} part="library" />;
   return <ContentLoading label={label} layout="list" />;
-}
-
-function StudySetOverview({ detail }: { detail: ISetDetails }) {
-  const metrics = [
-    { label: 'Materials', total: detail.study_sources.length },
-    {
-      label: 'Selected',
-      total: detail.study_sources.filter((source) => source.is_selected).length,
-    },
-    {
-      label: 'Readable sections',
-      total: detail.study_sources.reduce(
-        (sum, source) =>
-          sum + source.study_source_sections.filter(hasReadableSourceText).length,
-        0,
-      ),
-    },
-  ];
-  return (
-    <ul aria-label="Study set overview" className="study-metrics">
-      {metrics.map(({ label, total }) => (
-        <li key={label}>
-          <span>{label}</span>
-          <strong>
-            <StudyNumber value={total} />
-          </strong>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function StudyLibrary({
@@ -161,7 +131,9 @@ function StudyLibrary({
       )}
       {!shouldCreate && (
         <>
-          {setId && details.isPending && <LibraryLoading label="Loading study materials" view={initialView} />}
+          {setId && details.isPending && (
+            <LibraryLoading label="Loading study materials" view={initialView} />
+          )}
           <ErrorMessage error={details.error} />
           {details.isError && (
             <Button variant="outline" onClick={() => details.refetch()}>
@@ -170,11 +142,9 @@ function StudyLibrary({
           )}
           {detail && (
             <>
-              {initialView === 'materials' && <StudySetOverview detail={detail} />}
+              {initialView === 'materials' && <StudySetOverview sources={detail.study_sources} />}
               {initialView === 'materials' && <StudyMaterials key={detail.id} detail={detail} />}
-              {initialView === 'quizzes' && (
-                <QuizPanel key={detail.id} setId={detail.id} />
-              )}
+              {initialView === 'quizzes' && <QuizPanel key={detail.id} setId={detail.id} />}
               {initialView === 'overview' && <StudyOverview key={detail.id} setId={detail.id} />}
               {(initialView === 'vocabulary' || initialView === 'progress') && (
                 <Button asChild>
@@ -198,10 +168,15 @@ export default function StudyWorkspace(props: IStudyWorkspaceProps) {
     queryFn: () => send('/api/session', sessionSchema),
   });
   if (session.isPending) return <LibraryLoading label="Opening study library" />;
-  if (session.isError) return <div className="min-h-[65svh]">
-    <ErrorMessage error={session.error} />
-    <Button variant="outline" onClick={() => session.refetch()}>Reload study library</Button>
-  </div>;
+  if (session.isError)
+    return (
+      <div className="min-h-[65svh]">
+        <ErrorMessage error={session.error} />
+        <Button variant="outline" onClick={() => session.refetch()}>
+          Reload study library
+        </Button>
+      </div>
+    );
   if (!session.data.email)
     return (
       <SignIn isConfigured={session.data.isConfigured} hasGoogleError={props.hasGoogleError} />
