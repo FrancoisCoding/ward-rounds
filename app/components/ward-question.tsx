@@ -8,7 +8,7 @@ import type { IAttemptView } from '@/lib/ward-contract';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
 import { WardCloze } from './ward-cloze';
-import { Progress } from './ui/progress';
+import { SegmentedProgress } from './segmented-progress';
 import { RationaleHighlights } from './rationale-highlights';
 import QuizCitations from './quiz-citations';
 import { useGameAudio } from './game-audio';
@@ -17,7 +17,7 @@ import { ExplanationSequence } from './explanation-sequence';
 import { MedicalAccent } from './medical-accent';
 import { QuizReward } from './quiz-reward';
 
-const panel = 'rounded-2xl border border-ward-line bg-ward-paper p-4 sm:p-6';
+const panel = 'arcade-panel p-4 sm:p-7';
 
 /** Display a count-up clock using the saved server elapsed time. */
 export function ElapsedTimer({ elapsedAtRead, elapsedMs, paused }: {
@@ -103,6 +103,12 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
     return () => clearTimeout(timeout);
   }, [isFresh]);
 
+  function choiceOutcome(id: string) {
+    if (!feedback) return undefined;
+    if (feedback.correctChoiceIds.includes(id)) return 'correct';
+    return feedback.choiceIds.includes(id) ? 'wrong' : 'dim';
+  }
+
   function handleSelection() {
     audio?.begin();
     audioCue?.('selection');
@@ -111,7 +117,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
   return (
     <>
       <section className={panel} aria-labelledby="ward-question">
-        <div className="flex flex-wrap justify-between gap-2 text-ward-muted">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-extrabold text-ward-muted">
           <span>Question {attempt.cursor + 1} of {attempt.questionCount}</span>
           {attempt.questionElapsedMs !== null && (!isShort || !attempt.usesSpeedPoints) && (
             <ElapsedTimer elapsedAtRead={attempt.questionElapsedMs}
@@ -127,8 +133,8 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
           </Button>
         )}
         {attempt.isPaused && <p role="status">Timer paused. Resume to answer.</p>}
-        <Progress className="mb-4" aria-label="Ward progress" max={attempt.questionCount}
-          value={attempt.cursor + Number(hasFeedback)} />
+        <SegmentedProgress className="mb-5" label="Ward progress" max={attempt.questionCount}
+          value={attempt.cursor + Number(hasFeedback)} current={attempt.cursor} />
         {attempt.cursor === 0 && !isLocked && <MedicalAccent kind="entrance" />}
         {question.caseStudy && (
           <aside aria-label="Patient chart" className="mb-4 rounded-lg bg-ward-mint p-3">
@@ -205,7 +211,8 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                     <p className="text-sm text-ward-muted">{question.format === 'medication'
                       ? 'Choose one answer.' : `Choose ${group.selectionCount}.`}</p>
                     {group.choices.map(choice => (
-                      <label key={choice.id} className="choice">
+                      <label key={choice.id} className="choice"
+                        data-outcome={choiceOutcome(choice.id)}>
                         <input name={group.id} type={group.selectionCount === 1 ? 'radio' : 'checkbox'}
                           checked={selected.includes(choice.id)}
                           disabled={group.selectionCount > 1 && chosen.length >= group.selectionCount
@@ -218,6 +225,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                               : checked ? [...current, choice.id]
                                 : current.filter(id => id !== choice.id));
                           }} />
+                        <span className="choice-key" aria-hidden="true" />
                         <span>{choice.text}</span>
                       </label>
                     ))}
@@ -228,7 +236,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
           ) : (
             <fieldset aria-labelledby="ward-question" disabled={isLocked || attempt.isPaused}>
               {question.choices.map(choice => (
-                <label key={choice.id} className="choice">
+                <label key={choice.id} className="choice" data-outcome={choiceOutcome(choice.id)}>
                   <input type={allowsMultiple ? 'checkbox' : 'radio'} name="ward-choice"
                     aria-disabled={isSaving || undefined}
                     checked={selected.includes(choice.id)}
@@ -242,6 +250,7 @@ export function WardQuestion({ attempt, isSaving, onAnswer, onNext, onTogglePaus
                           : current.filter(id => id !== choice.id);
                       });
                     }} />
+                  <span className="choice-key" aria-hidden="true" />
                   <span>
                     {choice.text}
                     {feedback?.correctChoiceIds.includes(choice.id) && (

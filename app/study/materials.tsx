@@ -54,9 +54,9 @@ function SourceList({
     <>
       {sources.length > 0 && <MaterialSelectionCount count={count} />}
       {requiresReview && (
-        <p className="rounded-lg bg-[#fbf1dd] px-3 py-2 text-sm text-[#684818]" role="status">
-          Some sections have missing or unreadable text. Check the original or paste a transcript to
-          include it in a quiz.
+        <p className="rounded-lg bg-raised px-3 py-2 text-sm text-gold" role="status">
+          Some sections have missing or unreadable text. Check the original or paste a transcript
+          to include it in a quiz.
         </p>
       )}
       <ErrorMessage error={materials.selectionError} />

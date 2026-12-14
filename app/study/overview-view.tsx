@@ -74,13 +74,24 @@ export function StudyOverviewView({
     <div className="grid min-w-0 gap-8">
       {overviewFeedback}
       {primary && (
-        <section aria-labelledby="continue-heading" className="study-continue">
-          <primary.Icon aria-hidden="true" className="size-6 shrink-0 text-primary" />
+        <section aria-labelledby="continue-heading"
+          className="study-continue arcade-panel arcade-panel-live">
           <div className="min-w-0 flex-1">
-            <h2 id="continue-heading" className="mb-2 mt-0 text-2xl">
+            <p className="pixel-label mb-3" aria-hidden="true">
+              {data?.resume ? 'Continue?' : 'Up next'}
+            </p>
+            <h2 id="continue-heading" className="mb-2 mt-0 text-[1.625rem]">
               {primary.title}
             </h2>
             <p className="m-0 break-words text-sm text-muted-foreground">{primary.description}</p>
+            {data?.resume && data.resume.questionCount <= 20 && (
+              <div aria-hidden="true" className="pips mt-3 max-w-44">
+                {Array.from({ length: data.resume.questionCount }, (_, index) => (
+                  <span key={index}
+                    data-state={index < data.resume!.answeredQuestions ? 'done' : undefined} />
+                ))}
+              </div>
+            )}
             {data?.resume && (
               <p className="mb-0 mt-2 text-sm text-muted-foreground">
                 {data.resume.answeredQuestions} of {data.resume.questionCount} responses saved ·
@@ -88,10 +99,10 @@ export function StudyOverviewView({
               </p>
             )}
           </div>
-          <Button asChild className="min-h-11">
+          <Button asChild size="lg">
             <Link href={primary.href}>
+              <primary.Icon aria-hidden="true" />
               {primary.action}
-              <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
         </section>
@@ -111,7 +122,7 @@ export function StudyOverviewView({
                   <span>
                     <strong>{deck.title}</strong>
                     <span>
-                      <StudyNumber value={deck.due} /> due cards
+                      <StudyNumber value={deck.due} /> due {deck.due === 1 ? 'card' : 'cards'}
                     </span>
                   </span>
                   <ArrowRight aria-hidden="true" className="size-5 shrink-0" />

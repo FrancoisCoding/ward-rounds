@@ -142,7 +142,7 @@ function CourseNavigation({
       <SidebarHeader className="gap-6 px-4 py-6">
         <div className="flex items-center justify-between gap-2">
           <Link href="/" aria-label="Ward Rounds" className="application-brand">
-            <span className="application-brand-mark">
+            <span className="brand-tile">
               <Activity className="size-5" aria-hidden="true" />
             </span>
             <span className="application-brand-name">Ward Rounds</span>
@@ -169,7 +169,7 @@ function CourseNavigation({
             >
               <SelectTrigger
                 aria-label="Study set"
-                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-3 text-left text-sm font-semibold"
+                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border-2 border-border bg-background px-3 text-left text-sm font-bold"
               >
                 <SelectValue placeholder="Choose a study set" />
                 <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
@@ -242,7 +242,7 @@ function CourseNavigation({
           </SidebarGroup>
         </nav>
         <div className="application-context px-4 pt-4">
-          <Button asChild variant="outline" className="min-h-11 w-full justify-start">
+          <Button asChild variant="outline" className="min-h-11 w-full border-dashed">
             <Link href={studyUrl('materials', selectedId) + '&create=1'}>
               <Plus aria-hidden="true" />
               New study set
@@ -291,7 +291,7 @@ export function ApplicationShell({ children, account, isModerator }: IApplicatio
                 <SidebarTrigger />
                 <Link
                   href={studyUrl('overview', currentSet)}
-                  className="text-sm font-semibold no-underline"
+                  className="inline-flex min-h-11 items-center text-sm font-bold no-underline"
                 >
                   Study library
                 </Link>

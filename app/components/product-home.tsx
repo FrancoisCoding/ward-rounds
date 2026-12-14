@@ -1,12 +1,4 @@
-import {
-  Activity,
-  ArrowRight,
-  BookOpen,
-  Check,
-  ChevronRight,
-  FileText,
-  Layers,
-} from 'lucide-react';
+import { Activity, ArrowRight, Check, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/app/components/ui/button';
 import { copyrightOwner, trustPages } from '@/lib/trust-content';
@@ -17,8 +9,8 @@ import { SiteHeader } from './site-header';
 export function ProductBrand() {
   return (
     <Link href="/design-preview" className="product-brand">
-      <span className="product-brand-mark">
-        <Activity className="size-5" aria-hidden="true" />
+      <span className="brand-tile">
+        <Activity aria-hidden="true" />
       </span>
       Ward Rounds
     </Link>
@@ -30,74 +22,59 @@ function ProductPreview() {
   const question = sampleQuestions[0];
   return (
     <figure className="product-demo" aria-label="Sample ward product preview">
-      <figcaption className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 text-xs">
-        <span className="font-semibold">
-          First shift{' '}
-          <span className="font-normal text-muted-foreground">/ Priority assessment</span>
-        </span>
-        <span className="text-primary">Sample ward</span>
+      <figcaption className="flex flex-wrap items-center justify-between gap-3 bg-raised px-5 py-3.5">
+        <span className="pixel-label">Sample ward</span>
+        <span className="text-sm font-bold text-muted-foreground">Priority assessment</span>
       </figcaption>
-      <div className="grid gap-5 p-5 sm:p-6">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Question 1 of 5</span>
-          <span>Multiple choice</span>
+      <div className="grid gap-4 p-5 sm:p-6">
+        <p className="text-[0.9375rem] font-bold text-muted-foreground">
+          Question 1 of {sampleQuestions.length}
+        </p>
+        <div className="pips" aria-hidden="true">
+          {sampleQuestions.map((item, index) => (
+            <span key={item.id} data-state={index === 0 ? 'done' : undefined} />
+          ))}
         </div>
-        <div className="h-1 rounded-full bg-muted">
-          <div className="h-full w-1/5 rounded-full bg-primary" />
-        </div>
-        <h2 className="text-xl! leading-snug!">{question.prompt}</h2>
-        <div className="grid gap-2">
+        <p className="text-xl font-extrabold leading-snug">{question.prompt}</p>
+        <div className="grid gap-2.5">
           {question.choices.slice(0, 3).map((choice, index) => (
             <div
               key={choice.id}
               className={'product-demo-answer' + (index === 0 ? ' is-selected' : '')}
             >
-              <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border text-xs">
+              <span className="product-demo-key">
                 {index === 0 ? (
-                  <Check className="size-3" aria-hidden="true" />
+                  <Check className="size-4" aria-hidden="true" />
                 ) : (
                   String.fromCharCode(65 + index)
                 )}
               </span>
               <span>{choice.text}</span>
+              {index === 0 && (
+                <span className="ml-auto text-xs font-extrabold text-primary">Correct</span>
+              )}
             </div>
           ))}
         </div>
-        <div className="rounded-lg bg-muted p-4">
-          <p className="mb-1! text-xs font-bold text-primary">Why this comes first</p>
-          <p className="text-sm leading-relaxed">{question.rationale}</p>
-          <p className="mt-3! text-xs text-muted-foreground">Sample lesson · Priority assessment</p>
+        <div className="grid gap-1.5 rounded-[0.875rem] bg-background px-4 py-4">
+          <p className="text-sm font-extrabold text-primary">Why this comes first</p>
+          <p className="leading-normal">{question.rationale}</p>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Example answer shown. Try the sample to answer for yourself.
-        </p>
+        <p className="text-xs text-dim">Example answer shown. Play the sample to answer for yourself.</p>
       </div>
     </figure>
   );
 }
 
-/** Present the approved policy destinations in a quieter, deliberately composed footer. */
+/** Present the approved policy destinations in a quiet footer. */
 export function ProductFooter() {
   return (
     <footer data-site-footer className="product-footer product-design">
-      <div className="product-container grid gap-8">
-        <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="max-w-sm">
-            <p className="text-lg font-medium">A little more ready for your next shift.</p>
-            <p className="mt-2! text-sm text-white/80">
-              Practice with your material. Understand the decisions behind each answer.
-            </p>
-          </div>
-          <Button asChild variant="secondary">
-            <Link href="/sample">
-              Try the sample ward <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
-        <p className="product-footer-wordmark" aria-hidden="true">
-          Ward Rounds.
+      <div className="product-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+        <p className="text-sm text-dim">
+          Ward Rounds © {new Date().getFullYear()} {copyrightOwner}
         </p>
-        <nav aria-label="Policies and support" className="flex flex-wrap gap-x-6 text-xs">
+        <nav aria-label="Policies and support" className="flex flex-wrap gap-x-5 text-sm font-semibold">
           <Link href="/trust">Trust Center</Link>
           {trustPages.map((page) => (
             <Link href={'/trust/' + page.slug} key={page.slug}>
@@ -105,9 +82,6 @@ export function ProductFooter() {
             </Link>
           ))}
         </nav>
-        <p className="text-xs text-white/75">
-          © {new Date().getFullYear()} {copyrightOwner}
-        </p>
       </div>
     </footer>
   );
@@ -134,149 +108,67 @@ export function ProductHome({ isPreview = false }: { isPreview?: boolean }) {
       ) : (
         <SiteHeader />
       )}
-      <main id="main" className="product-design">
+      <main id="main" className="product-design dot-grid">
         <div className="product-container">
           <section className="product-hero" aria-labelledby="product-home-title">
-            <div className="grid gap-6">
-              <p className="product-kicker text-primary">Made for the way you study medicine</p>
-              <h1 id="product-home-title">
-                Study your notes.
-                <br />
-                Think like a clinician.
-              </h1>
-              <p className="max-w-lg text-base leading-relaxed text-muted-foreground">
-                Turn your lecture slides, notes, and readings into practice that asks you to think.
-                Patient cases, quizzes, and flashcards. All grounded in your course material.
+            <div className="grid justify-items-start gap-6">
+              <p className="product-kicker">For nursing and medical students</p>
+              <h1 id="product-home-title">Study your notes. Think like a clinician.</h1>
+              <p className="max-w-lg text-lg leading-relaxed text-muted-foreground">
+                Upload your lecture slides and notes. Ward Rounds turns them into quiz levels you
+                play through, with a clear rationale after every answer.
               </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <Button asChild className="px-5">
+              <div className="flex flex-wrap items-center gap-x-7 gap-y-5">
+                <Button asChild size="lg">
                   <Link href="/study">
                     Open study library <ArrowRight aria-hidden="true" />
                   </Link>
                 </Button>
-                <Link
-                  href="/sample"
-                  className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary"
-                >
-                  Play sample ward <ChevronRight className="size-4" aria-hidden="true" />
+                <Link href="/sample" className="product-link">
+                  Try a sample ward first <ChevronRight className="size-4" aria-hidden="true" />
                 </Link>
               </div>
-              <p className="text-xs text-muted-foreground">
-                For nursing and medical students. Your uploaded materials stay private.
-              </p>
+              <p className="text-sm text-dim">Your uploaded materials stay private.</p>
             </div>
             <ProductPreview />
           </section>
-          <section className="product-workflow" aria-label="How Ward Rounds works">
-            {[
-              [
-                '01',
-                'Bring what you’re studying',
-                'Upload a lecture deck, add a PDF, or paste your notes and objectives.',
-              ],
-              [
-                '02',
-                'Put your knowledge to work',
-                'Answer clinical questions and linked patient cases in replayable wards.',
-              ],
-              [
-                '03',
-                'Know what to revisit',
-                'Review the rationale, return to your sources, and focus your next session.',
-              ],
-            ].map(([number, title, detail]) => (
-              <div key={number} className="grid gap-3">
-                <p className="product-kicker text-muted-foreground">{number} / The process</p>
-                <h2 className="text-xl!">{title}</h2>
-                <p className="text-sm text-muted-foreground">{detail}</p>
-              </div>
-            ))}
-          </section>
-          <section className="product-feature" aria-labelledby="product-review-title">
-            <div className="grid gap-5 max-w-lg">
-              <p className="product-kicker text-primary">Understanding over answer memorizing</p>
-              <h2 id="product-review-title" className="text-3xl! sm:text-4xl!">
-                The answer matters.
-                <br />
-                So does the why.
+          <section className="product-how" aria-labelledby="how-to-play">
+            <div className="flex items-center gap-4">
+              <h2 id="how-to-play" className="pixel-label text-foreground!">
+                How to play
               </h2>
-              <p className="text-muted-foreground">
-                Work through a three-stage patient case: priority action, diagnosis, and continued care.
-                Then connect each decision to its rationale. Partial credit shows exactly what you earned and what you missed.
-              </p>
-              <Link
-                href="/sample"
-                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary"
-              >
-                Step into the sample ward <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              <span className="h-0.5 flex-1 bg-line-soft" aria-hidden="true" />
             </div>
-            <div className="grid gap-0 divide-y divide-border border-y border-border">
+            <ol className="product-workflow">
               {[
-                {
-                  Icon: BookOpen,
-                  title: 'Recall it. Reveal it. Review it.',
-                  detail:
-                    'Large flip cards, spaced repetition, and Anki-compatible exports make vocabulary part of your study rhythm.',
-                },
-                {
-                  Icon: Layers,
-                  title: 'Make the next round count.',
-                  detail:
-                    'Replay a quiz, review weak areas, and use your study plan to focus the next session.',
-                },
-                {
-                  Icon: FileText,
-                  title: 'Stay connected to your sources.',
-                  detail:
-                    'Explanations point back to the material you provided, with slide and page references.',
-                },
-              ].map(({ Icon, title, detail }) => (
-                <div key={title} className="flex gap-4 py-6">
-                  <Icon className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
-                  <div className="grid gap-2">
-                    <h3>{title}</h3>
-                    <p className="text-sm text-muted-foreground">{detail}</p>
-                  </div>
-                </div>
+                [
+                  'Bring what you’re studying',
+                  'Upload a lecture deck, add a PDF, or paste your notes and objectives.',
+                ],
+                [
+                  'Play through wards',
+                  'Answer clinical questions and patient cases. Score 80% to unlock the next ward, and earn bonus points for fast, correct answers.',
+                ],
+                [
+                  'Know what to revisit',
+                  'Review the rationale, return to your sources, and focus your next session.',
+                ],
+              ].map(([title, detail], index) => (
+                <li key={title} className="arcade-panel grid content-start gap-3 p-6 shadow-none!">
+                  <span className="product-step" aria-hidden="true">{index + 1}</span>
+                  <h3 className="text-xl! font-extrabold">{title}</h3>
+                  <p className="text-muted-foreground">{detail}</p>
+                </li>
               ))}
+            </ol>
+            <div className="flex justify-center pt-4">
+              <Button asChild size="lg">
+                <Link href={isPreview ? '/design-preview?screen=workspace' : '/study'}>
+                  {isPreview ? 'Explore the workspace preview' : 'Open study library'}{' '}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
             </div>
-          </section>
-          <section
-            className="mb-8! flex flex-wrap items-center justify-between gap-4 border-t border-border pt-8"
-            aria-labelledby="community-practice-title"
-          >
-            <div className="grid gap-2">
-              <h2 id="community-practice-title" className="text-xl!">
-                Practice with the community.
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Search shared quizzes, compare high scores, and find recent student favorites.
-              </p>
-            </div>
-            <Link
-              href="/discover"
-              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary"
-            >
-              Discover community quizzes <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-          </section>
-          <section
-            className="mb-12! flex flex-col items-start justify-between gap-6 rounded-xl bg-ward-mint p-6 sm:flex-row sm:items-center sm:p-8"
-            aria-label={isPreview ? 'Preview the study workspace' : 'Open your study workspace'}
-          >
-            <div className="grid gap-2">
-              <h2>A calmer place to keep your study moving.</h2>
-              <p className="text-sm text-muted-foreground">
-                One workspace for your material, practice, and next steps.
-              </p>
-            </div>
-            <Button asChild variant="outline" className="shrink-0">
-              <Link href={isPreview ? '/design-preview?screen=workspace' : '/study'}>
-                {isPreview ? 'Explore the workspace preview' : 'Open study library'}{' '}
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
           </section>
         </div>
       </main>

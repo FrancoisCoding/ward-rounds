@@ -16,7 +16,7 @@ export function SiteHeader({
     <header className="site-header">
       <div className="site-header-inner flex-wrap">
         <Link href="/" className="site-brand">
-          <span className="site-brand-icon">
+          <span className="brand-tile">
             <Activity aria-hidden="true" />
           </span>
           <span>Ward Rounds</span>

@@ -32,7 +32,7 @@ export function QuizReward({
         <span
           aria-hidden="true"
           onAnimationEnd={() => setFlightEnded(true)}
-          className="reward-points pointer-events-none inline-block font-bold text-primary"
+          className="reward-points pointer-events-none inline-block font-bold text-gold"
         >
           +{Math.round(points * 100) / 100} points ↑
         </span>

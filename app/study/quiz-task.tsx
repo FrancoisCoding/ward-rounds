@@ -102,7 +102,12 @@ export function QuizTask({
           </time>
         </div>
         {job.status === 'completed' && (
-          <Button asChild variant="outline" className="min-h-11">
+          <Button asChild variant="link" className="min-h-11 px-2">
+            <Link href={ownerQuizUrl(setId, job.id)}>Open quiz</Link>
+          </Button>
+        )}
+        {job.status === 'completed' && (
+          <Button asChild variant="outline" className="min-h-11 border-primary bg-raised">
             <Link href={soloUrl(job.id)}>
               <CirclePlay aria-hidden="true" /> Play wards
             </Link>
@@ -153,18 +158,13 @@ export function QuizTask({
       {job.error_message && (
         <p className="mb-2 mt-3 text-sm text-destructive">{job.error_message}</p>
       )}
-      <div className="quiz-task-secondary">
-        {isActive && (
+      {isActive && (
+        <div className="quiz-task-secondary">
           <p className="m-0 text-sm text-muted-foreground">
             Your quiz will be saved here. You can return later.
           </p>
-        )}
-        {job.status === 'completed' && (
-          <Button asChild variant="ghost" className="min-h-11">
-            <Link href={ownerQuizUrl(setId, job.id)}>Open quiz</Link>
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
       <Dialog.Root open={isManualCopyOpen} onOpenChange={setIsManualCopyOpen}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-foreground/40" />

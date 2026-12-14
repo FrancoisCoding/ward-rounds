@@ -31,6 +31,9 @@ export default defineConfig({
         WARD_ROUNDS_SKELETON_CAPTURE: '1',
         SUPABASE_PROJECT_URL: 'http://127.0.0.1:3139',
         SUPABASE_PUBLISHABLE_KEY: 'local-browser-test',
+        // Keep browser tests off any real database named in a local .env file.
+        QUIZ_WORKER_DATABASE_URL: '',
+        SUPABASE_DIRECT_CONNECT_STRING: '',
       },
       reuseExistingServer: !process.env.CI,
     },

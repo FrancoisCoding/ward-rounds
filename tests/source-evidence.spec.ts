@@ -29,7 +29,7 @@ test('references disclose readable excerpts and source review preserves flagged 
   }
   const damaged = await addNote('Damaged lecture', garbled);
   await page.goto('/study?view=quizzes&setId=' + setId);
-  await expect(page.getByRole('button', { name: 'Generate quiz', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ })).toBeDisabled();
   await page.goto('/study/sources/' + damaged + '?position=1');
   await expect(page.getByRole('status').filter({ hasText: 'Text needs review.' })).toBeVisible();
   await expect(page.getByRole('main').getByText(garbled, { exact: true })).toBeHidden();

@@ -1,12 +1,12 @@
 [data-application-shell],
 body:has([data-application-shell]) [data-mobile='true'] {
-  --sidebar: #f5f6f2;
-  --sidebar-foreground: #34473f;
-  --sidebar-accent: #e6eddf;
-  --sidebar-accent-foreground: #174b36;
-  --sidebar-border: #dce4d8;
-  --sidebar-ring: #215941;
-  background: #fafbf8;
+  --sidebar: var(--rail);
+  --sidebar-foreground: var(--muted);
+  --sidebar-accent: var(--raised);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line-soft);
+  --sidebar-ring: var(--gold);
+  background: var(--canvas);
   color: var(--ink);
 }
 body:has([data-application-shell]) > [data-motion] > footer {
@@ -19,22 +19,16 @@ body:has([data-application-shell]) [data-mobile='true'] a {
 .application-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 44px;
   min-width: 44px;
+  font-family: var(--font-display);
   font-size: 18px;
-  font-weight: 700;
-  color: var(--forest);
+  color: var(--ink);
 }
-.application-brand-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background: var(--forest);
-  color: var(--paper);
+[data-application-shell] [data-slot='sidebar-container'] {
+  border-color: var(--line-soft);
+  border-right-width: 2px;
 }
 .application-header {
   display: flex;
@@ -42,15 +36,28 @@ body:has([data-application-shell]) [data-mobile='true'] a {
   justify-content: space-between;
   gap: 12px;
   min-height: 72px;
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 32px;
+  border-bottom: 2px solid var(--line-soft);
+  color: var(--muted);
 }
 [data-application-shell] [data-slot='sidebar-trigger'] {
   width: 44px;
   height: 44px;
 }
-[data-application-shell] [data-slot='sidebar-menu-button'] {
-  min-height: 44px;
+[data-application-shell] [data-slot='sidebar-menu-button'],
+body:has([data-application-shell]) [data-mobile='true'] [data-slot='sidebar-menu-button'] {
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+[data-application-shell] [data-slot='sidebar-menu-button'][data-active],
+body:has([data-application-shell]) [data-mobile='true'] [data-slot='sidebar-menu-button'][data-active] {
+  font-weight: 800;
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+[data-slot='sidebar-menu-button'][data-active] svg {
+  color: var(--teal);
 }
 [data-application-shell]
   [data-collapsible='icon']
@@ -70,7 +77,7 @@ body:has([data-application-shell]) [data-mobile='true'] a {
   transition: none;
 }
 [data-application-shell] :is(.library-shell, .practice) {
-  width: min(100% - 64px, 1120px);
+  width: min(100% - 64px, 920px);
   margin-inline: auto;
   padding-block: 40px 64px;
 }
@@ -86,17 +93,19 @@ body:has([data-application-shell]) [data-mobile='true'] a {
   gap: 24px;
 }
 .study-module-heading h1 {
-  margin: 4px 0 12px;
-  font-size: 32px;
-  letter-spacing: -0.04em;
+  margin: 8px 0;
+  font-size: clamp(28px, 4vw, 40px);
 }
 .study-module-heading p {
   margin: 0;
 }
 .study-eyebrow {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--teal);
+  overflow-wrap: anywhere;
 }
 .study-metrics {
   display: flex;
@@ -105,7 +114,7 @@ body:has([data-application-shell]) [data-mobile='true'] a {
   list-style: none;
   margin: 0;
   padding: 0 0 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--line-soft);
 }
 .study-metrics li {
   display: grid;
@@ -116,8 +125,9 @@ body:has([data-application-shell]) [data-mobile='true'] a {
   color: var(--muted);
 }
 .study-metrics strong {
-  font-size: 24px;
-  font-weight: 600;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--gold);
 }
 .study-launchers {
   display: grid;
@@ -157,32 +167,44 @@ body:has([data-application-shell]) [data-mobile='true'] a {
   margin: 0;
 }
 .study-task-list {
+  display: grid;
+  gap: 12px;
   list-style: none;
   margin: 16px 0 0;
   padding: 0;
 }
-.study-task-list li {
-  border-top: 1px solid var(--line);
-}
 .study-task-list a {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 24px;
-  padding: 20px 0;
+  gap: 18px;
+  padding: 18px 22px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+.study-task-list a:hover {
+  border-color: var(--field-line);
 }
 .study-task-list a > span {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   display: grid;
-  gap: 6px;
+  gap: 4px;
   font-size: 14px;
+}
+.study-task-list strong {
+  font-size: 17px;
+  font-weight: 800;
 }
 .study-task-list a > span > span {
   color: var(--muted);
 }
+.study-task-list a > svg {
+  color: var(--teal);
+}
 .application-footer {
-  border-top: 1px solid var(--line);
+  border-top: 2px solid var(--line-soft);
   padding: 24px 32px;
   font-size: 12px;
   color: var(--muted);
@@ -249,22 +271,25 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
 }
 
 .quiz-task {
-  border-bottom: 1px solid var(--line);
-  padding-block: 20px;
-}
-.quiz-task:first-child {
-  border-top: 1px solid var(--line);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  padding: 18px 22px;
 }
 .quiz-task-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 .quiz-task-indicator {
   display: grid;
   place-items: center;
-  width: 24px;
+  width: 48px;
+  height: 48px;
   flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--raised);
   color: var(--muted);
 }
 .quiz-task-indicator svg {
@@ -282,15 +307,15 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
-  padding-left: 36px;
+  padding-left: 60px;
   margin-top: 4px;
 }
 .material-dropzone {
   display: grid;
   justify-items: center;
   gap: 16px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
   background: var(--paper);
   padding: 32px 24px;
   text-align: center;
@@ -326,8 +351,8 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
   display: flex;
   align-items: center;
   gap: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
   padding: 12px 16px;
   background: var(--paper);
 }
@@ -360,9 +385,9 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
   }
 }
 
-[data-application-shell] .progress-workspace { max-width: 1120px; }
+[data-application-shell] .progress-workspace { max-width: 920px; }
 
-.progress-workspace h1 { font-size: 32px; line-height: 1.2; letter-spacing: -.035em; }
+.progress-workspace h1 { font-size: clamp(28px, 4vw, 40px); }
 
 .study-continue {
   min-width: 0;
@@ -370,21 +395,22 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='button'] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 24px;
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+  padding: 28px;
 }
 .study-continue > div {
-  flex-basis: 240px;
+  flex-basis: 260px;
 }
 [data-quiz-secondary][hidden],
 body:has([data-quiz-focus='true']) > [data-motion] > footer {
   display: none;
 }
 [data-quiz-focus='true'] h1 {
-  font-size: 32px;
+  font-size: clamp(26px, 4vw, 34px);
+}
+.practice.practice-wide {
+  max-width: 60rem;
 }
 .quiz-focus-help {
   width: min(100% - 32px, 960px);
@@ -414,12 +440,16 @@ body:has([data-quiz-focus='true']) > [data-motion] > footer {
   align-items: start;
   gap: 16px;
 }
+.quiz-play-aside {
+  display: grid;
+  gap: 16px;
+}
 @media (min-width: 1024px) {
   .quiz-play-layout {
-    grid-template-columns: minmax(0, 1fr) 12rem;
+    grid-template-columns: minmax(0, 1fr) 15rem;
     gap: 24px;
   }
-  .quiz-play-layout > [data-quiz-points] {
+  .quiz-play-layout > .quiz-play-aside {
     grid-column: 2;
     grid-row: 1;
   }
@@ -431,8 +461,8 @@ body:has([data-quiz-focus='true']) > [data-motion] > footer {
 
 .captured-bones { display: none; }
 .captured-collapsed { display: none; }
-.captured-bone { fill: var(--line); }
 .captured-bone-container { fill: var(--paper); stroke: var(--line); }
+.captured-bone { fill: var(--raised); }
 [data-motion='full'] .captured-bone { animation: captured-bone-pulse 1.8s ease-in-out infinite; }
 @keyframes captured-bone-pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) {

@@ -67,7 +67,7 @@ test('cancels a queued quiz, then confirms deletion from history', async ({ page
   });
   expect(added.status()).toBe(201);
   await page.goto('/study?view=quizzes');
-  const generate = page.getByRole('button', { name: 'Generate quiz', exact: true });
+  const generate = page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ });
   const recovery = page.waitForRequest(request => request.method() === 'PATCH'
     && request.url().endsWith(`/api/study-sets/${id}/quizzes`)
     && request.postDataJSON().action === 'resume');
@@ -279,13 +279,13 @@ test('resumes a queued quiz after reload and opens its source citations', async 
   expect(added.status()).toBe(201);
 
   await page.goto('/study?view=quizzes');
-  await page.getByLabel('Difficulty').selectOption('medium');
+  await page.getByRole('radio', { name: 'Medium' }).check();
   const queueGate = Promise.withResolvers<void>();
   await page.route(`**/api/study-sets/${id}/quizzes`, async route => {
     if (route.request().method() === 'POST') await queueGate.promise;
     await route.continue();
   });
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   try {
     await expect(page.getByRole('status').filter({ hasText: 'Generating your quiz' }).locator('svg'))
       .toBeVisible();
@@ -372,7 +372,7 @@ test('edits quiz details on a private page and preserves the draft after a stale
     });
     expect(note.ok()).toBe(true);
     await page.goto(`/study?view=quizzes&setId=${setId}`);
-    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
     await page.getByRole('link', { name: 'Open quiz' }).click();
     await expect(page).toHaveURL(/\/study\/sets\/.+\/quizzes\/.+/);
     await expect(page).toHaveTitle('Quiz details | Ward Rounds');
@@ -459,7 +459,7 @@ test('reviews, publishes, updates, and withdraws a quiz from its public page',
     });
     expect(note.ok()).toBe(true);
     await page.goto(`/study?view=quizzes&setId=${setId}`);
-    await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+    await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
     await page.getByRole('link', { name: 'Open quiz' }).click();
     await page.getByRole('link', { name: 'Preview for publication' }).click();
     await expect(page.getByRole('heading', { name: 'Publication preview' })).toBeVisible();
@@ -556,7 +556,7 @@ test('edits bow-tie answers and recovers the draft after a stale save', async ({
   });
   expect(note.ok()).toBe(true);
   await page.goto(`/study?view=quizzes&setId=${setId}`);
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   await page.getByRole('link', { name: 'Open quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Clinical cues practice' })).toBeVisible();
 

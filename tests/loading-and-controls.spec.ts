@@ -255,13 +255,13 @@ test('paper controls, mint menus, and keyboard focus stay consistent on public a
   const email = page.getByRole('textbox', { name: 'Email', exact: true });
   await expect(email).toBeVisible();
   const paper = await email.evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(paper).toBe('rgb(255, 254, 250)');
+  expect(paper).toBe('rgb(24, 27, 54)');
   expect((await email.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await email.focus();
   await expect(email).toBeFocused();
   expect(await email.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none');
   const google = page.getByRole('button', { name: 'Continue with Google', exact: true });
-  expect(await google.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paper);
+  expect(await google.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   await page.screenshot({ path: info.outputPath('paper-sign-in-controls.png'), fullPage: true });
   await page.goto('/discover');
   const difficulty = page.getByRole('combobox', { name: 'Difficulty', exact: true });
@@ -292,7 +292,7 @@ test('paper controls, mint menus, and keyboard focus stay consistent on public a
     await menu
       .getByRole('menuitem')
       .evaluate((element) => getComputedStyle(element).backgroundColor),
-  ).toBe('rgb(231, 240, 225)');
+  ).toBe('rgb(35, 39, 80)');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });
@@ -303,7 +303,7 @@ test('publication waits reserve review and sharing geometry without exposing dat
 }) => {
   const { id: setId } = await course(page);
   await page.goto('/study?view=quizzes&setId=' + setId);
-  await page.getByRole('button', { name: 'Generate quiz', exact: true }).click();
+  await page.getByRole('button', { name: /^Generate (easy|medium|hard) quiz$/ }).click();
   await page.getByRole('link', { name: 'Open quiz', exact: true }).click();
   await expect(
     page.getByRole('link', { name: 'Preview for publication', exact: true }),

@@ -40,13 +40,15 @@ test('builder and saved-work bones follow their real presentations in both sideb
       );
       const cardSelector =
         layout === 'quiz-history'
-          ? '.quiz-task-top [data-slot=button]'
+          ? '.quiz-task-top [data-slot=button][data-variant=outline]'
           : layout === 'owner-quiz'
             ? 'section[aria-labelledby=quiz-preview-heading] ol > li'
             : layout === 'quiz-publication'
               ? 'section[aria-labelledby=preview-title]'
               : layout.startsWith('progress-')
                 ? 'section[aria-label="Accuracy history"]'
+                : layout === 'quiz-library'
+                ? 'section.arcade-panel'
                 : '[data-slot=card]';
       const rootBounds = await content.boundingBox();
       const cardBounds = await content.locator(cardSelector).first().boundingBox();

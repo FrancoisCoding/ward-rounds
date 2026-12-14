@@ -22,7 +22,7 @@ export function QuizHistoryRows({
   onDelete,
 }: IQuizHistoryRowsProps) {
   return (
-    <ul aria-label="Quiz history" className="m-0 grid list-none gap-2 p-0">
+    <ul aria-label="Quiz history" className="m-0 grid list-none gap-3 p-0">
       {jobs.map((job) => (
         <QuizTask
           key={job.id}
