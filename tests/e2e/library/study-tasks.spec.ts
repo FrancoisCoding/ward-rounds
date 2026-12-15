@@ -84,6 +84,7 @@ test('generation rows expose only saved states and keep menus and confirmation a
       .violations,
   ).toEqual([]);
   await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(actions).toBeFocused();
 });
 
