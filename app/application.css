@@ -73,6 +73,18 @@ body:has([data-application-shell]) [data-mobile='true'] [data-slot='sidebar-menu
   :is([data-slot='sidebar-header'], [data-slot='sidebar-group']) {
   padding-inline: 8px;
 }
+[data-application-shell]
+  [data-collapsible='icon']
+  :is([data-slot='sidebar-header'] > div, .application-brand) {
+  justify-content: center;
+}
+[data-application-shell]
+  [data-collapsible='icon']
+  [data-slot='sidebar-menu-button'] {
+  justify-content: center;
+  gap: 0;
+  margin-inline: auto;
+}
 [data-application-shell] :is([data-slot='sidebar-container'], [data-slot='sidebar-gap']) {
   transition: none;
 }

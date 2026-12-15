@@ -4,9 +4,9 @@ import { Button } from '@/app/components/ui/button';
 import { difficulties, type TDifficulty } from '@/lib/quiz-contract';
 
 const levels: Record<TDifficulty, { name: string; description: string; pips: string }> = {
-  easy: { name: 'Easy', description: 'Recognize clear cues.', pips: '■□□' },
-  medium: { name: 'Medium', description: 'Connect findings across a case.', pips: '■■□' },
-  hard: { name: 'Hard', description: 'Prioritize with less to go on.', pips: '■■■' },
+  easy: { name: 'Easy', description: 'Clear cues and one decision at a time.', pips: '■□□' },
+  medium: { name: 'Medium', description: 'Weigh similar answers and pick what comes first. May include patient cases.', pips: '■■□' },
+  hard: { name: 'Hard', description: 'Several reasoning steps with competing priorities. May include patient cases.', pips: '■■■' },
 };
 
 interface IQuizBuilderProps {

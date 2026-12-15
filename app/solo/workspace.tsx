@@ -29,6 +29,7 @@ import {
   WARD_PASS_SCORE, attemptViewSchema, wardMapSchema, wardScoreboardSchema,
   type IAttemptView, type TAttemptAction,
 } from '@/lib/ward-contract';
+import { useWardAutoPause } from './use-ward-auto-pause';
 
 const practiceResponseSchema = idResponse.extend({ setId: z.string(), queued: z.boolean() });
 
@@ -370,6 +371,7 @@ function ActiveWard({ attemptId, quizId }: { attemptId: string; quizId: string }
     onError: () => client.invalidateQueries({ queryKey: key }),
   });
   useQuizFocus(!attempt.isError && !attempt.data?.completedAt);
+  useWardAutoPause(endpoint, key, attempt.data);
   useGameRun(Boolean(!attempt.isError && attempt.data && !attempt.data.completedAt
     && attempt.data.quizId === quizId), Boolean(attempt.data?.isPaused));
   if (attempt.isPending) return <HeartbeatLoading />;

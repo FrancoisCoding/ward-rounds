@@ -31,10 +31,10 @@ $env:WARD_ROUNDS_SKELETON_CAPTURE = '1'
 npm run dev -- --hostname 127.0.0.1 --port 3141
 ```
 
-In another terminal, run `npm run skeleton:capture`, then `npm run quality`. The capture command
+In another terminal, run `npm run skeleton:capture`, then `npm run skeleton:check`. The capture command
 opens a fresh browser against synthetic local fixtures, visits only the named capture pages, and
 writes geometry plus source fingerprints. It does not use a signed-in browser or create study work.
-Quality checks require recapture after the presentation or shared styles change. Keep the capture
+Recapture after the presentation or shared styles change. Keep the capture
 flag unset on hosted deployments; the fixture route otherwise returns not found.
 
 Private activity detail responses include `X-Ward-Activity-Kind` and `X-Ward-Activity-Status`
@@ -297,15 +297,32 @@ Changes to policy wording require owner approval before publication.
 ```bash
 npm run quality
 npm run typecheck
-npm run build
-npx playwright install chromium
-npm test
+npm run test:unit
 npm run test:db
+npx playwright install chromium
+npm run test:e2e
 ```
 
-The Playwright suite exercises the sample on desktop, tablet, and phone viewports. It also checks
-keyboard focus and uses axe to scan the quiz and sign-in screens. The database test runs the
-migration in isolated PostgreSQL and verifies owner access. See [the pilot specification](SPEC.md)
+Tests are grouped by what they protect:
+
+| Folder | Covers |
+| --- | --- |
+| `tests/unit` | Grading, scoring, medication rules, response validation |
+| `tests/db` | Migrations, owner access, saved play, workers |
+| `tests/e2e/auth` | Sign-in, session refresh, sign-out |
+| `tests/e2e/library` | Study sets, uploads, sources, quiz generation |
+| `tests/e2e/play` | Saved wards, public play, the sample, audio failure |
+| `tests/e2e/study` | Vocabulary, cases, overview, progress |
+| `tests/e2e/community` | Discovery, comments, likes, leaderboards, reports |
+| `tests/e2e/shell` | Home, navigation, policies, metadata, phone layout |
+
+Run one area with `npx playwright test --project=play` after `npm run build`. Browser tests run on
+desktop; tests tagged `@phone` also run on a phone viewport. Set `WARD_ROUNDS_TEST_DEV=1` to use
+the development server instead of a build. Add a test when a failure would cost a student data,
+access, a correct grade, or privacy.
+
+`npm run skeleton:check` reports whether loading skeletons are out of date. It is not part of
+`quality`; recapture when a loading screen visibly drifts. See [the pilot specification](SPEC.md)
 for the full scope and build order.
 
 [ca]: https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
