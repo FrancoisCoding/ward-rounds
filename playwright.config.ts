@@ -11,7 +11,8 @@ const serverMode = process.env.WARD_ROUNDS_TEST_DEV === '1' ? 'dev' : 'start';
 export default defineConfig({
   testDir: './tests/e2e',
   testMatch: '**/*.spec.ts',
-  workers: process.env.CI ? '100%' : undefined,
+  // Focus-return assertions race when browsers compete for CPU, so CI runs one browser per shard.
+  workers: process.env.CI ? 1 : undefined,
   forbidOnly: Boolean(process.env.CI),
   use: {
     baseURL: 'http://127.0.0.1:3141',
